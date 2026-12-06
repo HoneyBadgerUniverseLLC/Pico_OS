@@ -1,8 +1,8 @@
 # HB Link applications
 
 Pico/OS participates in the optional local HB Link room hosted by a Mac.
-Use the relay documentation in the Gizmo_OS repository:
-https://github.com/James-HoneyBadger/Gizmo_OS
+Use the relay documentation in the HB Link repository:
+https://github.com/James-HoneyBadger/HB_Link
 
 The existing physical Pico 2 W 3.0.0 firmware can use fetch BASE/PATH
 without replacement. A dedicated hblink HOST:PORT/h/ROOM PATH command

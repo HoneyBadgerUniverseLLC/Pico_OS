@@ -18,6 +18,8 @@ Clockwork PicoCalc. It runs on the Raspberry Pi Pico (RP2040), Pico 2
 
 **Hardware qualification:** Pico 2 W 3.0.0 approved on physical hardware December 4, 2026. Pico and Pico 2 3.0.0 compile successfully but require separate physical testing. See [release qualification](docs/qualification/3.0.0-QUALIFICATION.md).
 
+**Development candidate:** 3.0.1; new networking and USB BOOTSEL features require physical qualification.
+
 **Current release:** [v3.0.0](https://github.com/James-HoneyBadger/Pico_OS/releases/tag/v3.0.0). See the [changelog](docs/CHANGELOG.md) for release details.
 
 RASH (Ratel Shell), FAT-backed microSD storage, productivity apps, text and file

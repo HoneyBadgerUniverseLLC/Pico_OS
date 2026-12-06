@@ -24,6 +24,7 @@
 #include <string.h>
 
 #include "pico/stdlib.h"
+#include "pico/bootrom.h"
 #include "pico/multicore.h"
 #include "hardware/clocks.h"
 #include "hardware/watchdog.h"
@@ -884,7 +885,7 @@ static void cmd_help(const char *arg) {
 
         out_role(UI_ACCENT, "[system]");
         out_str("  help man uname sysinfo uptime clear battery backlight ramdisk\n");
-        out_str("          echo date reboot screenshot version lock sleep dmesg id\n\n");
+        out_str("          echo date reboot [bootsel] screenshot version lock sleep dmesg id\n\n");
 
         out_role(UI_ACCENT, "[shell]");
         out_str("   history alias unalias set unset env script read\n");
@@ -1720,7 +1721,17 @@ static void cmd_clear(void) {
     out_str("\x1b[2J\x1b[H");
 }
 
-static void cmd_reboot(void) {
+static void cmd_reboot(const char *arg) {
+    if(arg && *arg) {
+        if(strcmp(arg,"bootsel")) {out_str("usage: reboot [bootsel]\n");return;}
+        if(!confirm("Enter USB BOOTSEL firmware programming mode?")) {
+            out_str("Cancelled.\n");return;
+        }
+        out_str("Entering BOOTSEL; connect the Pico USB port to the Mac.\n");
+        sleep_ms(150);
+        watchdog_disable();
+        rom_reset_usb_boot(0,0);
+    }
     out_str("Rebooting...\n");
     sleep_ms(100);
     watchdog_reboot(0, 0, 100);
@@ -2859,7 +2870,7 @@ static void dispatch_single_no_glob(char *line) {
     else if (!strcmp(line, "sdinfo"))    cmd_sdinfo();
     else if (!strcmp(line, "sdread"))    cmd_sdread(arg);
     else if (!strcmp(line, "sdcheck"))   cmd_sdcheck();
-    else if (!strcmp(line, "reboot"))    cmd_reboot();
+    else if (!strcmp(line, "reboot"))    cmd_reboot(arg);
     else if (!strcmp(line, "shutdown") ||
              !strcmp(line, "halt") ||
              !strcmp(line, "poweroff")) cmd_shutdown();
