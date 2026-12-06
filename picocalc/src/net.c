@@ -593,10 +593,9 @@ struct net_tcp {
     volatile bool   connected;
     volatile bool   error;
     volatile bool   closed;
-    /* The current segment is owned by lwIP until it has been copied out.
-       Holding it (with recv callbacks paused) is what gives the TCP window
-       backpressure, instead of copying into a fixed ring and dropping the
-       overflow. */
+    /* Own one accepted pbuf until drained. lwIP retains refused data
+       (ERR_MEM); keep the callback installed to receive FIN and avoid
+       the default callback discarding data or closing the PCB. */
     struct pbuf    *pending;
     uint16_t        pending_off;
 };
@@ -620,16 +619,13 @@ static err_t _tcp_recv_cb(void *arg, struct tcp_pcb *tpcb, struct pbuf *p, err_t
         if (p) pbuf_free(p);
         return ERR_OK;
     }
+    (void)tpcb;
     if (c->pending) {
-        /* Exactly one segment is held at a time, so this cannot normally
-           happen. Dropping the connection beats silently losing bytes. */
-        pbuf_free(p);
-        c->error = true;
-        return ERR_OK;
+        /* lwIP retries this pbuf; do not free or acknowledge it here. */
+        return ERR_MEM;
     }
     c->pending = p;
     c->pending_off = 0;
-    tcp_recv(tpcb, NULL); /* pause until the caller drains this segment */
     return ERR_OK;
 }
 
@@ -647,16 +643,12 @@ static int _tcp_drain(net_tcp_t *conn, void *buf, size_t cap) {
     pbuf_copy_partial(conn->pending, buf, (u16_t)take, offset);
     conn->pending_off = (uint16_t)(offset + take);
 
+    /* Each byte is acknowledged once, including the final partial read. */
+    if (conn->pcb) tcp_recved(conn->pcb, (u16_t)take);
     if (conn->pending_off >= total) {
-        if (conn->pcb) {
-            tcp_recved(conn->pcb, total);
-            tcp_recv(conn->pcb, _tcp_recv_cb); /* accept the next segment */
-        }
         pbuf_free(conn->pending);
         conn->pending = NULL;
         conn->pending_off = 0;
-    } else if (conn->pcb) {
-        tcp_recved(conn->pcb, (u16_t)take);
     }
     return (int)take;
 }
