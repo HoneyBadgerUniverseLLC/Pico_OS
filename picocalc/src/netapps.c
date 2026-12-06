@@ -13,6 +13,7 @@
 #include "kbd.h"
 #include "credential_vault.h"
 #include "core/sha256.h"
+#include "core/hb_life.h"
 #include "mbedtls/platform_util.h"
 #include "hardware/watchdog.h"
 
@@ -775,6 +776,63 @@ void net_app_hbput(const char *arg) {
     return;
 failed:
     sys_print("hbput: transfer not verified; inspect/discard explicit offer before retry\n");
+}
+
+/* Compute a stripe locally on Pico/OS, rather than asking the relay. */
+void net_app_hblife(const char *arg) {
+    static const char hex[]="0123456789abcdef";
+    uint8_t in[10],out[8];
+    if(!arg){sys_print("hblife HEXROWS (3..10 bytes including two halos)\n");return;}
+    size_t n=strlen(arg);
+    if(n<6 || n>20 || n%2){sys_print("hblife: invalid length\n");return;}
+    for(size_t i=0;i<n/2;++i){
+        const char *hi=strchr(hex,tolower((unsigned char)arg[2*i]));
+        const char *lo=strchr(hex,tolower((unsigned char)arg[2*i+1]));
+        if(!hi||!lo){sys_print("hblife: invalid hex\n");return;}
+        in[i]=(uint8_t)(((hi-hex)<<4)|(lo-hex));
+    }
+    n=hb_life_step(in,n/2,out);
+    sys_print("HBLIFE ");
+    for(size_t i=0;i<n;++i){
+        sys_putchar(hex[out[i]>>4]);sys_putchar(hex[out[i]&15]);
+    }
+    sys_putchar('\n');
+}
+
+/* One explicitly requested Wi-Fi work unit. The relay supplies only
+ * packed cells and a bounded token; never a command or executable. */
+void net_app_hblifework(const char *arg) {
+    _http_url_t room;
+    char reply[256],token[9],rows[21],extra,path[80],result[17];
+    static const char hex[]="0123456789abcdef";
+    uint8_t in[10],out[8];
+    if(!arg || !hb_room(arg,&room) || !net_is_connected()){
+        sys_print("hblifework HOST:PORT/h/ROOM\n");return;
+    }
+    int got=hb_request(&room,"l/pico/work",reply,sizeof reply);
+    if(got<=0){sys_print("hblifework: no response\n");return;}
+    if(!strcmp(reply,"LIFE IDLE\n")){sys_print("LIFE IDLE\n");return;}
+    if(sscanf(reply,"LIFE JOB %8s %20s %c",token,rows,&extra)!=2 ||
+       strlen(token)!=8){sys_print("hblifework: invalid job\n");return;}
+    for(size_t i=0;i<8;++i)if(!strchr(hex,token[i])){
+        sys_print("hblifework: invalid token\n");return;
+    }
+    size_t n=strlen(rows);
+    if(n<6 || n>20 || n%2){sys_print("hblifework: invalid rows\n");return;}
+    for(size_t i=0;i<n/2;++i){
+        const char *hi=strchr(hex,rows[2*i]),*lo=strchr(hex,rows[2*i+1]);
+        if(!hi||!lo){sys_print("hblifework: invalid rows\n");return;}
+        in[i]=(uint8_t)(((hi-hex)<<4)|(lo-hex));
+    }
+    n=hb_life_step(in,n/2,out);
+    for(size_t i=0;i<n;++i){result[2*i]=hex[out[i]>>4];result[2*i+1]=hex[out[i]&15];}
+    result[2*n]=0;
+    snprintf(path,sizeof path,"l/pico/done/%s/%s",token,result);
+    got=hb_request(&room,path,reply,sizeof reply);
+    if(got!=14 || strcmp(reply,"LIFE ACCEPTED\n")){
+        sys_print("hblifework: result not acknowledged\n");return;
+    }
+    sys_print("HBLIFE WIFI PASS\n");
 }
 
 /* ============================================================

@@ -35,3 +35,17 @@ This is a private-LAN, non-sensitive data protocol, not encrypted
 per-device authentication. Do not use it for passwords or private files.
 The Pico 2 W candidate compiles; 1692 existing host checks pass.
 The two new native commands have not been physically qualified.
+
+## Distributed Life worker
+
+    hblife HEXROWS
+    hblifework HOST:PORT/h/ROOM
+
+The local command accepts 3 to 10 packed bytes (8 columns, bit 0 at
+x=0), with input halo rows at the top and bottom. It computes interior
+rows using fixed-edge Conway B3/S23 and prints HBLIFE followed by the
+packed result. The network command fetches one job and submits its
+locally computed result over Wi-Fi, then returns to the shell.
+No automatic background worker, firmware changes or external services.
+Compiled Pico 2 W candidate; 1700 host checks pass. Physical testing
+of these new commands remains pending.

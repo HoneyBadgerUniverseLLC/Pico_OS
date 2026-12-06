@@ -78,6 +78,7 @@ set(PICOOS_SOURCES
     src/core/lfn.c
     src/core/json.c
     src/core/sha256.c
+    src/core/hb_life.c
     src/core/mpkg.c
     src/core/theme_file.c
     src/core/mapp_image.c
