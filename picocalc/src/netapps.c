@@ -635,6 +635,41 @@ void net_app_fetch(const char *arg) {
     sys_putchar('\n');
 }
 
+/* Explicit local room and application path; no saved credentials. */
+void net_app_hblink(const char *arg) {
+    if (!arg || !*arg) {
+        sys_print("hblink HOST:PORT/h/ROOM PATH\n"
+                  "pico | pico/mac/TEXT | pico/gizmo/TEXT\n"
+                  "a/ttt/pico/gizmo | a/nim | a/life | a/tally | a/note/pico\n"
+                  "Trusted LAN; non-sensitive text only.\n");
+        return;
+    }
+    char base[96], path[97], url[208], extra;
+    unsigned a,b,c,d,port;
+    int at=0;
+    if (sscanf(arg,"%95s %96s %c",base,path,&extra)!=2 ||
+        sscanf(base,"%u.%u.%u.%u:%u/h/%n",&a,&b,&c,&d,&port,&at)!=5 ||
+        at<=0 || a>255 || b>255 || c>255 || d>255 || !port || port>65535 ||
+        !(a==10 || (a==172 && b>=16 && b<=31) || (a==192 && b==168)) ||
+        strlen(base+at)!=16) {
+        sys_print("hblink: invalid private IPv4 relay\n");return;
+    }
+    for (const char *p=base+at;*p;++p)
+        if (!((*p>='0'&&*p<='9')||(*p>='a'&&*p<='f'))) {
+            sys_print("hblink: invalid room\n");return;
+        }
+    for (const char *p=path;*p;++p) {
+        char ch=*p;
+        if (!((ch>='a'&&ch<='z')||(ch>='A'&&ch<='Z')||
+              (ch>='0'&&ch<='9')||ch=='/'||ch=='%'||ch=='.'||ch=='_'||ch=='-'||ch=='~')) {
+            sys_print("hblink: invalid path\n");return;
+        }
+    }
+    int n=snprintf(url,sizeof url,"http://%s/%s",base,path);
+    if(n<0 || (size_t)n>=sizeof url){sys_print("hblink: path too long\n");return;}
+    net_app_fetch(url);
+}
+
 /* ============================================================
  * wget — download a URL to a file on the SD card
  * ============================================================ */
