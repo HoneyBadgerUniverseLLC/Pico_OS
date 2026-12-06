@@ -18,7 +18,7 @@ Clockwork PicoCalc. It runs on the Raspberry Pi Pico (RP2040), Pico 2
 
 **Hardware qualification:** Pico 2 W 3.0.0 approved on physical hardware December 4, 2026. Pico and Pico 2 3.0.0 compile successfully but require separate physical testing. See [release qualification](docs/qualification/3.0.0-QUALIFICATION.md).
 
-**Current release:** [v3.0.0](https://github.com/James-HoneyBadger/PicoOS/releases/tag/v3.0.0). See the [changelog](docs/CHANGELOG.md) for release details.
+**Current release:** [v3.0.0](https://github.com/James-HoneyBadger/Pico_OS/releases/tag/v3.0.0). See the [changelog](docs/CHANGELOG.md) for release details.
 
 RASH (Ratel Shell), FAT-backed microSD storage, productivity apps, text and file
 utilities, three programming environments, creative tools, games, a hardware
@@ -70,9 +70,9 @@ Or do it by hand:
 
 | Board | Firmware image |
 | --- | --- |
-| Pico (RP2040) | [v3.0.0 Pico UF2 — build-tested](https://github.com/James-HoneyBadger/PicoOS/releases/download/v3.0.0/PicoOS_v3.0.0_pico.uf2) |
-| Pico 2 (RP2350) | [v3.0.0 Pico 2 UF2 — build-tested](https://github.com/James-HoneyBadger/PicoOS/releases/download/v3.0.0/PicoOS_v3.0.0_pico2.uf2) |
-| Pico 2 W (RP2350 + Wi-Fi) | [v3.0.0 Pico 2 W UF2 — hardware-approved](https://github.com/James-HoneyBadger/PicoOS/releases/download/v3.0.0/PicoOS_v3.0.0_pico2w.uf2) |
+| Pico (RP2040) | [v3.0.0 Pico UF2 — build-tested](https://github.com/James-HoneyBadger/Pico_OS/releases/download/v3.0.0/PicoOS_v3.0.0_pico.uf2) |
+| Pico 2 (RP2350) | [v3.0.0 Pico 2 UF2 — build-tested](https://github.com/James-HoneyBadger/Pico_OS/releases/download/v3.0.0/PicoOS_v3.0.0_pico2.uf2) |
+| Pico 2 W (RP2350 + Wi-Fi) | [v3.0.0 Pico 2 W UF2 — hardware-approved](https://github.com/James-HoneyBadger/Pico_OS/releases/download/v3.0.0/PicoOS_v3.0.0_pico2w.uf2) |
 
 1. Disconnect the PicoCalc from USB.
 2. Hold **BOOTSEL** while reconnecting the USB cable.
@@ -80,12 +80,12 @@ Or do it by hand:
 4. Copy the matching UF2 to the drive and wait for the reboot.
 
 Newer images are attached to
-[GitHub Releases](https://github.com/James-HoneyBadger/PicoOS/releases)
+[GitHub Releases](https://github.com/James-HoneyBadger/Pico_OS/releases)
 together with `SHA256SUMS`. The release also includes the optional SD card starter pack.
 
 ### 2. Prepare the SD card
 
-Download [sd_starter_pack.zip](https://github.com/James-HoneyBadger/PicoOS/releases/download/v3.0.0/sd_starter_pack.zip) (optional; a blank FAT card works), then copy its contents to
+Download [sd_starter_pack.zip](https://github.com/James-HoneyBadger/Pico_OS/releases/download/v3.0.0/sd_starter_pack.zip) (optional; a blank FAT card works), then copy its contents to
 the root of a FAT16- or FAT32-formatted card. It provides:
 
 ```text
@@ -265,3 +265,5 @@ Future first-party development is licensed under GNU GPL version 3 only (GPL-3.0
 ## HB Link and Honey Badger Arcade
 
 Live USB serial connectivity, byte-verified YMODEM transfers, optional preservation bundles, and new graphical HB Tetris and HB Galaga applications are available in the source tree; see the linked guide for validation scope. See [HB Link: architecture, hardware proof and usage](docs/HB-LINK.md). The stable firmware remains independent of all host utilities.
+
+Part of the [Honey Badger Universe workshop](https://github.com/James-HoneyBadger/James-HoneyBadger#philosophy--open-source-commitment). Built for curiosity; shared for anyone interested.
