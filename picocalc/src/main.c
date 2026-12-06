@@ -1004,6 +1004,8 @@ static void cmd_help(const char *arg) {
         out_str("  ifconfig                 IP/gateway/DNS info\n");
         out_str("  dns HOST                 Resolve hostname\n");
         out_str("  ntp [server]             Sync clock from NTP\n");
+        out_str("  hbput HOST:PORT/h/ROOM TO ROOTFILE\n");
+        out_str("  hbget HOST:PORT/h/ROOM FROM ID SIZE SHA256 NEWNAME\n");
         out_str("  hblink HOST:PORT/h/ROOM PATH  Shared LAN applications\n");
         out_str("  fetch URL                HTTP GET to display\n");
         out_str("  wget URL                 HTTP GET to file\n");
@@ -2867,6 +2869,8 @@ static void dispatch_single_no_glob(char *line) {
     else if (!strcmp(line, "ifconfig"))   net_app_ifconfig(arg);
     else if (!strcmp(line, "ntp"))        net_app_ntp(arg);
     else if (!strcmp(line, "dns"))        net_app_dns(arg);
+    else if (!strcmp(line, "hbput"))      net_app_hbput(arg);
+    else if (!strcmp(line, "hbget"))      net_app_hbget(arg);
     else if (!strcmp(line, "hblink"))     net_app_hblink(arg);
     else if (!strcmp(line, "fetch"))      net_app_fetch(arg);
     else if (!strcmp(line, "wget"))       net_app_wget(arg);

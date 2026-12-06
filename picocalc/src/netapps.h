@@ -15,6 +15,8 @@ void net_app_ntp(const char *arg);
 void net_app_dns(const char *arg);
 void net_app_fetch(const char *arg);
 void net_app_hblink(const char *arg);
+void net_app_hbget(const char *arg);
+void net_app_hbput(const char *arg);
 void net_app_wget(const char *arg);
 void net_app_weather(const char *arg);
 void net_app_irc(const char *arg);

@@ -14,3 +14,24 @@ of messaging with Mac and Gizmo/OS (Mac relay), a three-node shared counter,
 and a tic-tac-toe move with Gizmo/OS, observed from the Mac.
 The new hblink command is build-tested for Pico 2 W only; not flashed.
 Use only non-sensitive data on a trusted LAN. The room is ephemeral.
+
+## Native file exchange (development candidate)
+
+The optional HB Link room now supports binary offers up to 4096 bytes:
+
+    hbput HOST:PORT/h/ROOM TO ROOTFILE
+    hbget HOST:PORT/h/ROOM FROM ID SIZE SHA256 NEWNAME
+
+Use mac or gizmo as the other node and a root-level 8.3 filename. hbput
+reads the selected file and compares its locally calculated SHA-256
+with the relay's sealed digest. hbget requires the expected size and
+digest explicitly, rejects existing destinations, checks the payload
+before creating a file, then checks the saved file by reading it back.
+If readback fails, inspect the destination; it is not silently removed.
+Interrupted uploads leave a staged offer for explicit inspection or
+discard. No automatic retries or execution of received files.
+
+This is a private-LAN, non-sensitive data protocol, not encrypted
+per-device authentication. Do not use it for passwords or private files.
+The Pico 2 W candidate compiles; 1692 existing host checks pass.
+The two new native commands have not been physically qualified.

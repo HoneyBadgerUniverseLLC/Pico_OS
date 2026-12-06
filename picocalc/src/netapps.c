@@ -12,6 +12,7 @@
 #include "lcd.h"
 #include "kbd.h"
 #include "credential_vault.h"
+#include "core/sha256.h"
 #include "mbedtls/platform_util.h"
 #include "hardware/watchdog.h"
 
@@ -635,39 +636,145 @@ void net_app_fetch(const char *arg) {
     sys_putchar('\n');
 }
 
-/* Explicit local room and application path; no saved credentials. */
-void net_app_hblink(const char *arg) {
-    if (!arg || !*arg) {
-        sys_print("hblink HOST:PORT/h/ROOM PATH\n"
-                  "pico | pico/mac/TEXT | pico/gizmo/TEXT\n"
-                  "a/ttt/pico/gizmo | a/nim | a/life | a/tally | a/note/pico\n"
-                  "Trusted LAN; non-sensitive text only.\n");
-        return;
-    }
-    char base[96], path[97], url[208], extra;
+/* HB Link uses explicit private IPv4 rooms and no persistent config. */
+static bool hb_room(const char *base, _http_url_t *url) {
     unsigned a,b,c,d,port;
     int at=0;
-    if (sscanf(arg,"%95s %96s %c",base,path,&extra)!=2 ||
-        sscanf(base,"%u.%u.%u.%u:%u/h/%n",&a,&b,&c,&d,&port,&at)!=5 ||
+    if (sscanf(base,"%u.%u.%u.%u:%u/h/%n",&a,&b,&c,&d,&port,&at)!=5 ||
         at<=0 || a>255 || b>255 || c>255 || d>255 || !port || port>65535 ||
         !(a==10 || (a==172 && b>=16 && b<=31) || (a==192 && b==168)) ||
-        strlen(base+at)!=16) {
-        sys_print("hblink: invalid private IPv4 relay\n");return;
-    }
+        strlen(base+at)!=16) return false;
     for (const char *p=base+at;*p;++p)
-        if (!((*p>='0'&&*p<='9')||(*p>='a'&&*p<='f'))) {
-            sys_print("hblink: invalid room\n");return;
-        }
+        if (!((*p>='0'&&*p<='9')||(*p>='a'&&*p<='f'))) return false;
+    char full[112];
+    int n=snprintf(full,sizeof full,"http://%s",base);
+    return n>0 && (size_t)n<sizeof full && _http_parse_url(full,url);
+}
+static bool hb_path(const char *path) {
+    if (!*path) return false;
     for (const char *p=path;*p;++p) {
         char ch=*p;
         if (!((ch>='a'&&ch<='z')||(ch>='A'&&ch<='Z')||
-              (ch>='0'&&ch<='9')||ch=='/'||ch=='%'||ch=='.'||ch=='_'||ch=='-'||ch=='~')) {
-            sys_print("hblink: invalid path\n");return;
-        }
+              (ch>='0'&&ch<='9')||ch=='/'||ch=='%'||ch=='.'||ch=='_'||ch=='-'||ch=='~')) return false;
     }
-    int n=snprintf(url,sizeof url,"http://%s/%s",base,path);
-    if(n<0 || (size_t)n>=sizeof url){sys_print("hblink: path too long\n");return;}
-    net_app_fetch(url);
+    return true;
+}
+static bool hb_peer(const char *peer) {
+    return !strcmp(peer,"mac") || !strcmp(peer,"gizmo");
+}
+static bool hb_filename(const char *name) {
+    size_t n=strlen(name);
+    if (!n || n>12 || !isalnum((unsigned char)name[0])) return false;
+    unsigned stem=0,ext=0;bool dot=false;
+    for (const char *p=name;*p;++p) {
+        if (*p=='.' && !dot) {dot=true;continue;}
+        if (!(isalnum((unsigned char)*p)||*p=='_'||*p=='-')) return false;
+        if(dot) ++ext;else ++stem;
+    }
+    return stem>0 && stem<=8 && ext<=3 && (!dot||ext>0);
+}
+static int hb_request(const _http_url_t *room,const char *path,char *buf,size_t cap) {
+    _http_url_t url=*room;
+    int n=snprintf(url.path,sizeof url.path,"%s/%s",room->path,path);
+    if(n<0 || (size_t)n>=sizeof url.path)return -1;
+    return _http_get(&url,buf,cap,15000);
+}
+static void hb_digest(const void *buf,size_t len,uint8_t digest[32]) {
+    sha256_ctx_t ctx;
+    sha256_init(&ctx);sha256_update(&ctx,buf,len);sha256_final(&ctx,digest);
+}
+#define HB_FILE_MAX 4096
+/* HTTP helper buffers headers as well as body before removing headers. */
+static uint8_t hb_file_data[HB_FILE_MAX+512];
+void net_app_hblink(const char *arg) {
+    char base[96],path[97],extra;
+    _http_url_t room;
+    if (!arg || sscanf(arg,"%95s %96s %c",base,path,&extra)!=2 ||
+        !hb_room(base,&room) || !hb_path(path)) {
+        sys_print("hblink HOST:PORT/h/ROOM PATH\n"
+                  "pico | pico/mac/TEXT | pico/gizmo/TEXT\n"
+                  "a/ttt/pico/gizmo | a/nim | a/life | a/tally | a/note/pico\n"
+                  "Trusted LAN; non-sensitive text only.\n");return;
+    }
+    char full[208];
+    int n=snprintf(full,sizeof full,"http://%s/%s",base,path);
+    if(n>0 && (size_t)n<sizeof full)net_app_fetch(full);
+}
+void net_app_hbget(const char *arg) {
+    char base[96],peer[8],name[13],expected[65],extra,path[96],local[16];
+    unsigned id,size;
+    _http_url_t room;
+    if(!arg || sscanf(arg,"%95s %7s %u %u %64s %12s %c",base,peer,&id,&size,expected,name,&extra)!=6 ||
+       !hb_room(base,&room) || !hb_peer(peer) || !id || !size || size>HB_FILE_MAX ||
+       !hb_filename(name) || strlen(expected)!=64 || !net_is_connected()) {
+        sys_print("hbget HOST:PORT/h/ROOM FROM ID SIZE SHA256 NEWNAME\n");return;
+    }
+    uint8_t parsed[32],digest[32];
+    if(!sha256_parse_hex(expected,parsed)){sys_print("hbget: invalid digest\n");return;}
+    snprintf(local,sizeof local,"/%s",name);
+    fat_file_t probe;
+    if(fat_open(local,&probe)!=FAT_ERR_NOTFOUND ||
+       fat_is_dir(local)==FAT_OK){sys_print("hbget: destination must be a new root file\n");return;}
+    snprintf(path,sizeof path,"f/raw/%s/pico/%u",peer,id);
+    int got=hb_request(&room,path,(char *)hb_file_data,sizeof hb_file_data);
+    if(got<0 || (unsigned)got!=size){sys_print("hbget: size mismatch; no write\n");return;}
+    hb_digest(hb_file_data,size,digest);
+    if(!sha256_hex_equal(expected,digest)){sys_print("hbget: SHA256 mismatch; no write\n");return;}
+    if(fat_create(local,hb_file_data,size)!=FAT_OK){sys_print("hbget: create failed\n");return;}
+    /* Verify the newly created file against the explicit expected digest. */
+    if(fat_open(local,&probe)!=FAT_OK || probe.size!=size ||
+       fat_read(&probe,hb_file_data,size)!=(int32_t)size){
+        sys_print("hbget: saved file readback failed; inspect destination\n");return;
+    }
+    hb_digest(hb_file_data,size,digest);
+    if(!sha256_hex_equal(expected,digest)){
+        sys_print("hbget: saved file digest mismatch; inspect destination\n");return;
+    }
+    sys_print("HBGET PASS: saved and verified ");sys_print(local);sys_putchar('\n');
+}
+
+void net_app_hbput(const char *arg) {
+    char base[96],peer[8],name[13],extra,path[128],local[16],reply[256],hex[49],expected[65];
+    static const char digits[]="0123456789abcdef";
+    _http_url_t room;
+    if(!arg || sscanf(arg,"%95s %7s %12s %c",base,peer,name,&extra)!=3 ||
+       !hb_room(base,&room) || !hb_peer(peer) || !hb_filename(name) || !net_is_connected()){
+        sys_print("hbput HOST:PORT/h/ROOM TO ROOTFILE\n");return;
+    }
+    snprintf(local,sizeof local,"/%s",name);
+    fat_file_t file;
+    if(fat_open(local,&file)!=FAT_OK || !file.size || file.size>HB_FILE_MAX ||
+       fat_read(&file,hb_file_data,file.size)!=(int32_t)file.size){
+        sys_print("hbput: select an existing root file of 1..4096 bytes\n");return;
+    }
+    unsigned size=(unsigned)file.size,id=0,ack=0;
+    uint8_t digest[32];
+    hb_digest(hb_file_data,size,digest);sha256_hex(digest,expected);
+    snprintf(path,sizeof path,"f/begin/pico/%s/%s/%u",peer,name,size);
+    int got=hb_request(&room,path,reply,sizeof reply);
+    if(got<=0 || sscanf(reply,"FILE id %u begin",&id)!=1 || !id){
+        sys_print("hbput: offer not accepted; check relay status\n");return;
+    }
+    for(unsigned off=0;off<size;off+=24){
+        unsigned n=size-off;if(n>24)n=24;
+        for(unsigned i=0;i<n;++i){
+            uint8_t v=hb_file_data[off+i];
+            hex[2*i]=digits[v>>4];hex[2*i+1]=digits[v&15];
+        }
+        hex[2*n]=0;
+        snprintf(path,sizeof path,"f/put/pico/%s/%u/%u/%s",peer,id,off,hex);
+        got=hb_request(&room,path,reply,sizeof reply);
+        if(got<=0 || sscanf(reply,"FILE received %u",&ack)!=1 || ack!=off+n)
+            goto failed;
+    }
+    snprintf(path,sizeof path,"f/seal/pico/%s/%u",peer,id);
+    got=hb_request(&room,path,reply,sizeof reply);
+    if(got!=77 || memcmp(reply,"FILE SHA256 ",12) ||
+       memcmp(reply+12,expected,64) || reply[76]!='\n')goto failed;
+    sys_print("HBPUT PASS: sealed SHA256 ");sys_print(expected);sys_putchar('\n');
+    return;
+failed:
+    sys_print("hbput: transfer not verified; inspect/discard explicit offer before retry\n");
 }
 
 /* ============================================================
