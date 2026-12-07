@@ -137,7 +137,8 @@ void app_paint(const char *arg) {
                     uint8_t *encoded=malloc(total);
                     if (!encoded) sys_print("Insufficient save memory\n");
                     else {
-                        memcpy(encoded,"HBP4B\n",6);
+                        static const uint8_t magic[6]={'H','B','P','4','B','\n'};
+                        memcpy(encoded,magic,sizeof magic);
                         for(size_t i=0;i<bytes;i+=2) encoded[6+i/2]=(uint8_t)((canvas[i]<<4)|(canvas[i+1]&15));
                         sys_print("Saving...\n");
                         fat_result_t result=fat_create(abs,encoded,(uint32_t)total);

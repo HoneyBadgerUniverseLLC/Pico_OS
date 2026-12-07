@@ -1723,7 +1723,7 @@ static void cmd_clear(void) {
 
 static void cmd_reboot(const char *arg) {
     if(arg && *arg) {
-        if(strcmp(arg,"bootsel")) {out_str("usage: reboot [bootsel]\n");return;}
+        if(strcmp(arg,"bootsel")!=0) {out_str("usage: reboot [bootsel]\n");return;}
         if(!confirm("Enter USB BOOTSEL firmware programming mode?")) {
             out_str("Cancelled.\n");return;
         }
