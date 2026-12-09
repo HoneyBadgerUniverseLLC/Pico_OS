@@ -13,7 +13,7 @@ name: hub
 
 on:
   schedule:
-    - cron: '17 4 * * *'   # daily, off the hour
+    - cron: '17 4 * * 0'   # weekly; manual refresh is available
   workflow_dispatch:
   push:
     branches: [main, master]
