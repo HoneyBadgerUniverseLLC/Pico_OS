@@ -46,6 +46,7 @@
 #include "core/path_util.h"
 #include "core/shell_parse.h"
 #include "core/lfn.h"
+#include "core/pinmap.h"
 #include "hal/hal.h"
 #include "pipe.h"
 #include "metrics.h"
@@ -2263,7 +2264,15 @@ static void dispatch_ex(char *line, bool record_history) {
     var_expand(line, LINE_BUF);
 
     if (record_history) {
+#ifdef PICO_CYW43_SUPPORTED
+        /* Redact only the history copy, never the command being executed. */
+        char history_line[LINE_BUF];
+        copy_cstr(history_line, sizeof history_line, line);
+        net_mask_wifi_password(history_line);
+        hist_push(history_line);
+#else
         hist_push(line);
+#endif
         /* Write-test isolation: history stays in RAM until validated. */
     }
 
@@ -3139,6 +3148,12 @@ static void _run_screensaver(void) {
 }
 
 /* Core 1 owns periodic UI composition, audio output, and Wi-Fi polling. */
+/* Core 1 runs the CYW43/lwIP stack via the net RPC worker. The default core 1
+ * stack is the 4 KiB SCRATCH_X bank whose bottom edge is the top of main SRAM:
+ * an overflow during wifi join/DHCP walks silently into the heap and corrupts
+ * both cores. Give core 1 a dedicated 8 KiB stack in main RAM instead. */
+static uint32_t _core1_stack[2048];
+
 static void _core1_entry(void) {
     core1_service_set_running(true);
     uint32_t last_status_ms = 0;
@@ -3186,16 +3201,25 @@ int main(void) {
 #endif
     stdio_init_all();
     sleep_ms(250);
-    printf("BOOT: watchdog reset=%d\n", watchdog_enable_caused_reboot());
+    bool reset_watchdog = watchdog_caused_reboot();
+    bool reset_timeout = watchdog_enable_caused_reboot();
+    printf("BOOT: watchdog reset=%d timeout=%d\n", reset_watchdog, reset_timeout);
 
     puts("BOOT: stdio ready");
     hal_init();
 
+#ifdef PICO_CYW43_SUPPORTED
+    /* GP23 is WL_REG_ON on wireless boards: the SDK exclusively owns it. */
+    pinmap_select_wlan(true);
+#else
+    pinmap_select_wlan(false);
     gpio_init(PICO_PIN_PS);
     gpio_set_dir(PICO_PIN_PS, GPIO_OUT);  // NOLINT(clang-analyzer-core.FixedAddressDereference)
     gpio_put(PICO_PIN_PS, 1);
+#endif
 
     g_boot_time = get_absolute_time();
+    dmesg_log(reset_timeout ? "Reset: watchdog timeout" : reset_watchdog ? "Reset: watchdog requested" : "Reset: other or power-on");
     strncpy(_sys_cwd, _cwd, sizeof _sys_cwd - 1);
     _sys_cwd[sizeof _sys_cwd - 1] = '\0';
 
@@ -3207,6 +3231,9 @@ int main(void) {
     puts("BOOT: LCD initialized");
     _lcd_ready = true;
     (void)ramdisk_init();
+    multicore_launch_core1_with_stack(_core1_entry, _core1_stack,
+                                      sizeof _core1_stack);
+    puts("BOOT: core1 launched");
     ui_theme_defer_paint(true);
 
     const char *target_name =
@@ -3274,6 +3301,13 @@ int main(void) {
     /* Optional startup profile: aliases, variables, prompt, startup commands. */
     if (_fat_mounted) shell_run_script("/PROFILE.CFG", true);
 
+    /* Arm the hardware watchdog before the boot-time network phase and app
+     * autostart: a hang there must reset into a diagnosable
+     * "Reset: watchdog timeout" boot rather than wedge the unit. 8 s gives
+     * ample headroom for slow SD ops and rendering; the connect path, RPC
+     * waits, and interactive input loops all service the watchdog. */
+    watchdog_enable(8000, true);
+
 #ifdef PICO_CYW43_SUPPORTED
     /* Boot-time WiFi auto-connect + NTP sync (best-effort, fire-and-forget).
      * Bounded by the connect/sync timeouts inside; total ~12s worst case. */
@@ -3294,12 +3328,11 @@ int main(void) {
 #endif
 
     /* Run autorun script + startup app from settings, if any. */
+    watchdog_update();
     if (_fat_mounted) app_boot();
+    watchdog_update();
     if (_fat_mounted) app_planner_remind();
 
-    puts("BOOT: single-core diagnostic mode");
-    /* Isolate core1 queue and LCD synchronization during hardware bring-up. */
-    (void)_core1_entry;
     /* Enable status bar on last LCD row */
     _statusbar_enabled = true;
     _draw_status_bar();
@@ -3312,10 +3345,7 @@ int main(void) {
     int hist_browse = -1;  /* -1 = not browsing history */
     int cursor = 0;        /* cursor position within line */
 
-    /* Enable hardware watchdog: 8 seconds, pause-on-debug.
-     * 8 s gives ample headroom for slow SD ops, rendering, and idle games
-     * while still catching genuine hangs. */
-    watchdog_enable(8000, true);
+    /* Watchdog was armed before the boot network phase above. */
 
     /* Idle backlight dim — saves the LCD/CYW43 a little power */
     uint32_t last_activity_ms = sys_time_ms();

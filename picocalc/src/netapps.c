@@ -13,6 +13,7 @@
 #include "kbd.h"
 
 #include "pico/stdlib.h"
+#include "pico/error.h"
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -124,23 +125,36 @@ int net_app_wifi_autoconnect(void) {
 }
 
 /* ============================================================
- * Helper: read a line from keyboard (blocking, with echo)
+ * Input helpers (merged USB CDC + physical keyboard)
  * ============================================================ */
+
+/* Non-blocking merged input: USB CDC first, then the physical keyboard and
+ * its key-repeat state. Mirrors the shell's own input path. */
+static int _net_getchar_nowait(void) {
+    int ch = getchar_timeout_us(0);
+    if (ch != PICO_ERROR_TIMEOUT) return ch;
+    ch = kbd_getc();
+    if (ch >= 0) return ch;
+    return kbd_get_repeat();
+}
+
+/* Blocking line input with optional hidden echo. sys_getchar() merges USB and
+ * keyboard input and services the watchdog while it waits. */
 static int _net_readline(const char *prompt, char *buf, int cap, bool hide) {
     sys_print(prompt);
     int idx = 0;
     while (idx < cap - 1) {
-        watchdog_update();
-        int ch = kbd_getc();
-        if (ch < 0) { sleep_ms(5); continue; }
+        int ch = sys_getchar();
         if (ch == '\r' || ch == '\n') break;
         if (ch == 8 || ch == 127) {
             if (idx > 0) { idx--; sys_putchar(8); sys_putchar(' '); sys_putchar(8); }
             continue;
         }
         if (ch == 0x03) return -1; /* Ctrl+C */
-        buf[idx++] = (char)ch;
-        sys_putchar(hide ? '*' : (char)ch);
+        if (isprint((unsigned char)ch)) {
+            buf[idx++] = (char)ch;
+            sys_putchar(hide ? '*' : (char)ch);
+        }
     }
     buf[idx] = '\0';
     sys_putchar('\n');
@@ -279,7 +293,7 @@ void net_app_wifi(const char *arg) {
             if (_net_readline("SSID: ", ssid, 33, false) < 0) return;
         }
         if (!pass[0]) {
-            _net_readline("Password: ", pass, 65, true);
+            if (_net_readline("Password: ", pass, 65, true) < 0) return;
         }
 
         sys_print("Connecting to ");
@@ -287,7 +301,8 @@ void net_app_wifi(const char *arg) {
         sys_print("...\n");
 
         if (net_init() < 0) { sys_print("WiFi init failed\n"); return; }
-        if (net_wifi_connect(ssid, pass[0] ? pass : NULL, 15000) == 0) {
+        int rc = net_wifi_connect(ssid, pass[0] ? pass : NULL, 15000);
+        if (rc == 0) {
             strncpy(_wifi_ssid, ssid, sizeof _wifi_ssid - 1);
             _wifi_ssid[sizeof _wifi_ssid - 1] = '\0';
             strncpy(_wifi_pass, pass, sizeof _wifi_pass - 1);
@@ -302,13 +317,79 @@ void net_app_wifi(const char *arg) {
             sys_putchar('\n');
             sys_print("Credentials saved to /WIFI.CFG\n");
         } else {
-            sys_print("Connection failed\n");
+            char msg[100];
+            const char *reason = rc == PICO_ERROR_BADAUTH ? "authentication rejected" :
+                rc == PICO_ERROR_TIMEOUT ? "connection or IP assignment timed out" :
+                "connection failed";
+            snprintf(msg, sizeof msg, "WiFi: %s (error %d)\n", reason, rc);
+            sys_print(msg);
         }
         return;
     }
 
     sys_print("wifi: unknown subcommand\n");
     sys_print("Usage: wifi connect|disconnect|scan|status|saved|forget\n");
+}
+
+/* ============================================================
+ * History scrubbing for inline credentials
+ * ============================================================ */
+
+/* Mask an inline `wifi connect SSID PASSWORD` credential in place so the
+ * password is never recorded in shell history (RAM or /HISTORY.LOG).
+ * Parsing deliberately mirrors net_app_wifi(): the SSID is the first
+ * whitespace-delimited token after `connect`, and everything after it in the
+ * same chain segment is the password. */
+void net_mask_wifi_password(char *line) {
+    if (!line) return;
+
+    for (char *seg = line; *seg;) {
+        while (*seg == ' ' || *seg == '\t') seg++;
+        if (!*seg) break;
+
+        /* End of this chain segment is an unquoted ';', '&&' or '||'. */
+        char *end = seg;
+        char quote = 0;
+        while (*end) {
+            char c = *end;
+            if (quote) {
+                if (c == quote) quote = 0;
+            } else if (c == '"' || c == '\'') {
+                quote = c;
+            } else if (c == ';' ||
+                       (c == '&' && end[1] == '&') ||
+                       (c == '|' && end[1] == '|')) {
+                break;
+            }
+            end++;
+        }
+
+        char *p = seg;
+        while (*p == ' ' || *p == '\t') p++;
+        char *cmd = p;
+        while (*p && *p != ' ' && *p != '\t') p++;
+        bool is_wifi = (p - cmd == 4) && strncmp(cmd, "wifi", 4) == 0;
+
+        while (*p == ' ' || *p == '\t') p++;
+        char *sub = p;
+        while (*p && *p != ' ' && *p != '\t') p++;
+        bool is_connect = (p - sub >= 7) && strncmp(sub, "connect", 7) == 0;
+
+        if (is_wifi && is_connect) {
+            while (*p == ' ' || *p == '\t') p++;
+            char *ssid = p;
+            while (*p && *p != ' ' && *p != '\t') p++;
+            while (*p == ' ' || *p == '\t') p++;
+            /* Only mask when a password token is actually present after the
+               SSID (interactive `wifi connect` prompts instead). */
+            if (p > ssid && p < end) {
+                for (char *q = p; q < end; q++) *q = '*';
+            }
+        }
+
+        if (!*end) break;
+        seg = end + ((*end == ';') ? 1 : 2);
+    }
 }
 
 /* ============================================================
@@ -777,7 +858,7 @@ void net_app_irc(const char *arg) {
         }
 
         /* Check for keyboard input */
-        int ch = kbd_getc();
+        int ch = _net_getchar_nowait();
         if (ch < 0) { net_poll(); continue; }
 
         if (ch == '\r' || ch == '\n') {
@@ -913,7 +994,7 @@ void net_app_telnet(const char *arg) {
         }
 
         /* Send keyboard input */
-        int ch = kbd_getc();
+        int ch = _net_getchar_nowait();
         if (ch < 0) { net_poll(); continue; }
         if (ch == 0x03) break; /* Ctrl+C */
         char c = (char)ch;

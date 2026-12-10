@@ -12,6 +12,8 @@
 
 #include "pico/stdlib.h"
 #include "pico/cyw43_arch.h"
+#include "hardware/watchdog.h"
+#include "pico/error.h"
 
 #include "lwip/tcp.h"
 #include "lwip/udp.h"
@@ -62,14 +64,23 @@ static int _net_init_impl(void) {
     if (_net_inited) return 0;
     if (cyw43_arch_init_with_country(CYW43_COUNTRY_WORLDWIDE)) return -1;
     cyw43_arch_enable_sta_mode();
+    /* PM2 power-save mode makes WPA2 association on the CYW43439 flaky on
+       some access points; disable it while bringing the link up. */
+    cyw43_wifi_pm(&cyw43_state, CYW43_NO_POWERSAVE_MODE);
+    /* On the Pico 2 W the SMPS low-ripple PWM mode lives behind a CYW43 GPIO.
+       Drive it high once the chip is up to reduce 3V3 ripple for the radio. */
+#ifdef CYW43_WL_GPIO_SMPS_PIN
+    cyw43_arch_gpio_put(CYW43_WL_GPIO_SMPS_PIN, 1);
+#endif
     _net_inited = true;
     return 0;
 }
 
 static void _net_poll_impl(void) {
+    if (!core1_is_worker()) watchdog_update();
     if (_net_inited) {
+        /* SDK async context already services lwIP timeouts. */
         cyw43_arch_poll();
-        sys_check_timeouts();
     }
 }
 
@@ -82,23 +93,59 @@ static bool _net_is_connected_impl(void) {
            (cyw43_tcpip_link_status(&cyw43_state, CYW43_ITF_STA) == CYW43_LINK_UP);
 }
 
+/* Poll a bounded connection attempt rather than blocking inside the SDK
+ * longer than the firmware watchdog interval. Mirrors the SDK's
+ * cyw43_arch_wifi_connect_bssid_until state machine (including re-joining on
+ * CYW43_LINK_NONET) while servicing the hardware watchdog. */
 static int _net_wifi_connect_impl(const char *ssid, const char *password,
                                  int timeout_ms) {
-    if (!_net_inited) { if (net_init() < 0) return -1; }
+    if (!_net_inited && _net_init_impl() < 0) return PICO_ERROR_CONNECT_FAILED;
+    _wifi_connected = false;
+    if (!ssid || !*ssid) return PICO_ERROR_INVALID_ARG;
+    if (timeout_ms <= 0) return PICO_ERROR_TIMEOUT;
 
-    int rc = cyw43_arch_wifi_connect_timeout_ms(ssid, password,
-                CYW43_AUTH_WPA2_AES_PSK, (uint32_t)timeout_ms);
-    if (rc == 0) {
-        _wifi_connected = true;
-        return 0;
+    uint32_t auth = password && *password ? CYW43_AUTH_WPA2_AES_PSK : CYW43_AUTH_OPEN;
+    cyw43_wifi_pm(&cyw43_state, CYW43_NO_POWERSAVE_MODE);
+
+    absolute_time_t deadline = make_timeout_time_ms((uint32_t)timeout_ms);
+    watchdog_update();
+
+    int rc = cyw43_arch_wifi_connect_async(ssid, password, auth);
+    if (rc) {
+        cyw43_wifi_leave(&cyw43_state, CYW43_ITF_STA);
+        return rc;
     }
-    /* Retry with open auth if WPA2 failed */
-    if (password == NULL || password[0] == '\0') {
-        rc = cyw43_arch_wifi_connect_timeout_ms(ssid, NULL,
-                    CYW43_AUTH_OPEN, (uint32_t)timeout_ms);
-        if (rc == 0) { _wifi_connected = true; return 0; }
+
+    while (true) {
+        watchdog_update();
+        _net_poll_impl();
+        int status = cyw43_tcpip_link_status(&cyw43_state, CYW43_ITF_STA);
+        if (status == CYW43_LINK_UP) {
+            _wifi_connected = true;
+            return 0;
+        }
+        if (status == CYW43_LINK_BADAUTH) {
+            rc = PICO_ERROR_BADAUTH;
+            break;
+        }
+        if (status == CYW43_LINK_FAIL) {
+            rc = PICO_ERROR_CONNECT_FAILED;
+            break;
+        }
+        if (status == CYW43_LINK_NONET) {
+            /* No matching AP yet: re-issue the join, as the SDK does, while
+               the outer deadline keeps the attempt bounded. */
+            rc = cyw43_arch_wifi_connect_async(ssid, password, auth);
+            if (rc) break;
+        }
+        if (time_reached(deadline)) {
+            rc = PICO_ERROR_TIMEOUT;
+            break;
+        }
+        sleep_ms(20);
     }
-    return -1;
+    cyw43_wifi_leave(&cyw43_state, CYW43_ITF_STA);
+    return rc ? rc : PICO_ERROR_TIMEOUT;
 }
 
 static void _net_wifi_disconnect_impl(void) {
@@ -115,6 +162,10 @@ typedef struct {
     net_scan_cb_t cb;
     void         *ctx;
 } _scan_ctx_t;
+
+/* The driver can retain the callback after our timeout. Use static storage
+ * and clear client pointers before returning to the caller. */
+static _scan_ctx_t _scan_context;
 
 static int _scan_result_cb(void *env, const cyw43_ev_scan_result_t *result) {
     _scan_ctx_t *sc = (_scan_ctx_t *)env;
@@ -137,19 +188,25 @@ static int _scan_result_cb(void *env, const cyw43_ev_scan_result_t *result) {
 static int _net_wifi_scan_impl(net_scan_cb_t cb, void *ctx) {
     if (!_net_inited) { if (net_init() < 0) return -1; }
 
-    _scan_ctx_t sc = { .cb = cb, .ctx = ctx };
+    if (cyw43_wifi_scan_active(&cyw43_state)) return PICO_ERROR_RESOURCE_IN_USE;
+    _scan_context = (_scan_ctx_t){ .cb = cb, .ctx = ctx };
     cyw43_wifi_scan_options_t opts = {0};
-    int rc = cyw43_wifi_scan(&cyw43_state, &opts, &sc, _scan_result_cb);
-    if (rc != 0) return -1;
+    int rc = cyw43_wifi_scan(&cyw43_state, &opts, &_scan_context, _scan_result_cb);
+    if (rc != 0) {
+        _scan_context = (_scan_ctx_t){0};
+        return rc;
+    }
 
     /* Poll until scan completes (up to 10 seconds) */
     absolute_time_t deadline = make_timeout_time_ms(10000);
     while (cyw43_wifi_scan_active(&cyw43_state)) {
-        if (absolute_time_diff_us(get_absolute_time(), deadline) < 0) break;
+        if (time_reached(deadline)) break;
         net_poll();
         sleep_ms(50);
     }
-    return 0;
+    bool active = cyw43_wifi_scan_active(&cyw43_state);
+    _scan_context = (_scan_ctx_t){0};
+    return active ? PICO_ERROR_TIMEOUT : 0;
 }
 
 /* ============================================================

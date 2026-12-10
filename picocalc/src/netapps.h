@@ -24,4 +24,8 @@ void net_app_telnet(const char *arg);
  * Loads /WIFI.CFG on first call. Safe to call from boot. */
 int  net_app_wifi_autoconnect(void);
 
+/* Mask an inline `wifi connect SSID PASSWORD` credential in `line` (edited in
+ * place) so the password never lands in shell history. */
+void net_mask_wifi_password(char *line);
+
 #endif /* PICO_CYW43_SUPPORTED */

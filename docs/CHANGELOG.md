@@ -4,6 +4,12 @@ All notable changes to **Pico/OS** are documented here.
 
 ## Unreleased
 
+- Fix Pico 2 W wireless bring-up: restore the Core 1 worker so the CYW43/lwIP stack is polled continuously, disable CYW43 power-save and enable SMPS low-ripple mode before association, and drive connection attempts from a bounded, watchdog-servicing state machine (re-joining on `LINK_NONET`) instead of a blocking SDK call.
+- Run Core 1 on a dedicated 8 KiB stack in main SRAM instead of the 4 KiB SCRATCH_X bank: the CYW43/lwIP worker's call depth could overflow past the bank edge into the heap and hard-hang the unit shortly after boot.
+- Arm the hardware watchdog before boot-time WiFi auto-connect and app autostart so a hang in that phase resets into a diagnosable boot instead of wedging until power-cycle.
+- Accept interactive Wi-Fi credentials from USB serial as well as the physical keyboard, and mask inline `wifi connect` passwords so they never persist in shell history or `/HISTORY.LOG`.
+- Report Wi-Fi authentication and timeout failures separately from generic connection failures.
+
 - Name the native command interpreter RASH (Ratel Shell); update startup banner, help and documentation without changing command semantics.
 
 - Pico/OS branding and PicoOS build artifacts.
