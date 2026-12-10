@@ -113,6 +113,16 @@ if (CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     endif()
     set_source_files_properties(${PICOOS_SOURCES}
         PROPERTIES COMPILE_OPTIONS "${PICOOS_WARNINGS}")
+    # The original RP2040 has the tightest firmware growth budget.
+    # Optimize cold shell tools for size, without changing the SDK or hot paths.
+    if (PICO_PLATFORM STREQUAL "rp2040")
+        set_property(SOURCE
+            src/apps/app_tools.c src/apps/app_mpkg.c src/apps/app_setup.c
+            src/apps/app_util.c src/apps/app_settings.c src/apps/app_editor.c
+            src/apps/app_langs.c src/apps/app_productivity.c src/apps/app_system.c
+            src/apps/app_builtins.c src/apps/app_hw.c src/apps/text.c src/apps/hex.c src/apps/fs.c
+            APPEND PROPERTY COMPILE_OPTIONS "$<$<CONFIG:Release>:-Os>")
+    endif()
 endif()
 
 option(PICOOS_SD_READ_ONLY "Disable SD writes for recovery builds" OFF)
