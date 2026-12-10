@@ -504,7 +504,7 @@ static void app_xfer(const char *arg, bool ymodem) {
                 }
                 copy_cstr(path, sizeof path, named);
             }
-            char line[96];
+            char line[sizeof path + 32];
             snprintf(line, sizeof line, "Received %d bytes -> %s", result, path);
             ui_ok(line);
         }

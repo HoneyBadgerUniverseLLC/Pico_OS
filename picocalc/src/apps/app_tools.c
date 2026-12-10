@@ -502,7 +502,8 @@ void app_base64(const char *arg) {
                 memcpy(out_path, path, copy);
                 out_path[copy] = '\0';
             } else if (plen + 4 < sizeof out_path) {
-                snprintf(out_path, sizeof out_path, "%s.dec", path);
+                memcpy(out_path, path, plen);
+                memcpy(out_path + plen, ".dec", 5);
             }
         }
 
