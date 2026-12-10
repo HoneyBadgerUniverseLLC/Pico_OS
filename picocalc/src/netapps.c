@@ -647,8 +647,15 @@ static bool hb_room(const char *base, _http_url_t *url) {
         strlen(base+at)!=16) return false;
     for (const char *p=base+at;*p;++p)
         if (!((*p>='0'&&*p<='9')||(*p>='a'&&*p<='f'))) return false;
+    /* lwIP accepts octal and other noncanonical spellings. Reject them
+     * before forwarding the URL, so the private-address check and connection
+     * refer to exactly the same IPv4 address. */
+    char prefix[32];
+    int n=snprintf(prefix,sizeof prefix,"%u.%u.%u.%u:%u/h/",a,b,c,d,port);
+    if (n!=at || n<0 || (size_t)n>=sizeof prefix || memcmp(base,prefix,(size_t)n))
+        return false;
     char full[112];
-    int n=snprintf(full,sizeof full,"http://%s",base);
+    n=snprintf(full,sizeof full,"http://%s",base);
     return n>0 && (size_t)n<sizeof full && _http_parse_url(full,url);
 }
 static bool hb_path(const char *path) {
@@ -735,7 +742,10 @@ void net_app_hbget(const char *arg) {
 }
 
 void net_app_hbput(const char *arg) {
-    char base[96],peer[8],name[13],extra,path[128],local[16],reply[256],hex[49],expected[65];
+    char base[96],peer[8],name[13],extra,path[128],local[16],hex[49],expected[65];
+    /* The transport buffers headers before removing them. Preserve the same
+     * header allowance used by the file-download buffer, off the shell stack. */
+    static char reply[256+512];
     static const char digits[]="0123456789abcdef";
     _http_url_t room;
     if(!arg || sscanf(arg,"%95s %7s %12s %c",base,peer,name,&extra)!=3 ||

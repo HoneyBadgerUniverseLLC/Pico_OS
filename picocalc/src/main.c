@@ -1907,7 +1907,9 @@ bool sys_output_captured(void) {
 #define NET_COMMAND_LIST(X) \
     X("wifi", "net") X("ping", "net") X("ifconfig", "net") X("ntp", "net") X("dns", "net") \
     X("fetch", "net") X("wget", "net") X("weather", "net") X("irc", "net") X("netstat", "net") \
-    X("telnet", "net") X("mpkg", "net")
+    X("telnet", "net") X("mpkg", "net") \
+    X("hblink", "net") X("hbget", "net") X("hbput", "net") \
+    X("hblife", "net") X("hblifework", "net")
 #else
 #define NET_COMMAND_LIST(X)
 #endif
@@ -2952,6 +2954,7 @@ static int read_input(void) {
  */
 static int read_input_blocking(void) {
     for (;;) {
+        watchdog_update();
         int ch = read_input();
         if (ch < 0) { sys_sleep(20); continue; }
         if (ch == 0x03 || ch == 0x1B) return 0; /* Ctrl-C / Esc */
