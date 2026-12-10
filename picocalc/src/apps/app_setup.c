@@ -90,7 +90,9 @@ static void _step_name(void) {
         size_t len = strlen(_state.name);
         if (len + 2 >= sizeof _state.name) continue;
         char candidate[ONBOARDING_NAME_MAX];
-        snprintf(candidate, sizeof candidate, "%s%c", _state.name, (char)ch);
+        memcpy(candidate, _state.name, len);
+        candidate[len] = (char)ch;
+        candidate[len + 1] = '\0';
         /* Only commit characters that keep the name valid, so the field can
            never hold something the settings file would reject. */
         if (onboarding_name_valid(candidate)) {

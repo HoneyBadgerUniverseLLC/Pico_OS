@@ -434,7 +434,7 @@ void app_uniq(const char *arg) {
                          || (uniq_only && run == 1);
                 if (emit) {
                     if (count_mode) {
-                        char out[APP_TOKEN_MAX + 8];
+                        char out[APP_TOKEN_MAX + 16];
                         snprintf(out, sizeof out, "%4u %s", run, prev);
                         print_line(out);
                     } else {
@@ -456,7 +456,7 @@ void app_uniq(const char *arg) {
                  || (uniq_only && run == 1);
         if (emit) {
             if (count_mode) {
-                char out[APP_TOKEN_MAX + 8];
+                char out[APP_TOKEN_MAX + 16];
                 snprintf(out, sizeof out, "%4u %s", run, prev);
                 print_line(out);
             } else {
