@@ -30,6 +30,7 @@ SOURCES := \
 	$(SRC_DIR)/core/datetime.c \
 	$(SRC_DIR)/core/json.c \
 	$(SRC_DIR)/core/sha256.c \
+	$(SRC_DIR)/core/hb_life.c \
 	$(SRC_DIR)/core/mpkg.c \
 	$(SRC_DIR)/core/theme_file.c \
 	$(SRC_DIR)/core/mapp_image.c \

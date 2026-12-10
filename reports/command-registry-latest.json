@@ -248,6 +248,26 @@
     "source": "shell completion"
   },
   {
+    "name": "hbget",
+    "source": "shell completion"
+  },
+  {
+    "name": "hblife",
+    "source": "shell completion"
+  },
+  {
+    "name": "hblifework",
+    "source": "shell completion"
+  },
+  {
+    "name": "hblink",
+    "source": "shell completion"
+  },
+  {
+    "name": "hbput",
+    "source": "shell completion"
+  },
+  {
     "name": "head",
     "source": "shell completion"
   },

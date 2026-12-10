@@ -24,6 +24,7 @@
 #include <string.h>
 
 #include "pico/stdlib.h"
+#include "pico/bootrom.h"
 #include "pico/multicore.h"
 #include "hardware/clocks.h"
 #include "hardware/watchdog.h"
@@ -884,7 +885,7 @@ static void cmd_help(const char *arg) {
 
         out_role(UI_ACCENT, "[system]");
         out_str("  help man uname sysinfo uptime clear battery backlight ramdisk\n");
-        out_str("          echo date reboot screenshot version lock sleep dmesg id\n\n");
+        out_str("          echo date reboot [bootsel] screenshot version lock sleep dmesg id\n\n");
 
         out_role(UI_ACCENT, "[shell]");
         out_str("   history alias unalias set unset env script read\n");
@@ -1004,6 +1005,11 @@ static void cmd_help(const char *arg) {
         out_str("  ifconfig                 IP/gateway/DNS info\n");
         out_str("  dns HOST                 Resolve hostname\n");
         out_str("  ntp [server]             Sync clock from NTP\n");
+        out_str("  hblifework HOST:PORT/h/ROOM  Wi-Fi Life work unit\n");
+        out_str("  hblife HEXROWS           Local packed Life stripe\n");
+        out_str("  hbput HOST:PORT/h/ROOM TO ROOTFILE\n");
+        out_str("  hbget HOST:PORT/h/ROOM FROM ID SIZE SHA256 NEWNAME\n");
+        out_str("  hblink HOST:PORT/h/ROOM PATH  Shared LAN applications\n");
         out_str("  fetch URL                HTTP GET to display\n");
         out_str("  wget URL                 HTTP GET to file\n");
         out_str("  weather [location]       Fetch weather\n");
@@ -1715,7 +1721,17 @@ static void cmd_clear(void) {
     out_str("\x1b[2J\x1b[H");
 }
 
-static void cmd_reboot(void) {
+static void cmd_reboot(const char *arg) {
+    if(arg && *arg) {
+        if(strcmp(arg,"bootsel")!=0) {out_str("usage: reboot [bootsel]\n");return;}
+        if(!confirm("Enter USB BOOTSEL firmware programming mode?")) {
+            out_str("Cancelled.\n");return;
+        }
+        out_str("Entering BOOTSEL; connect the Pico USB port to the Mac.\n");
+        sleep_ms(150);
+        watchdog_disable();
+        rom_reset_usb_boot(0,0);
+    }
     out_str("Rebooting...\n");
     sleep_ms(100);
     watchdog_reboot(0, 0, 100);
@@ -1891,7 +1907,9 @@ bool sys_output_captured(void) {
 #define NET_COMMAND_LIST(X) \
     X("wifi", "net") X("ping", "net") X("ifconfig", "net") X("ntp", "net") X("dns", "net") \
     X("fetch", "net") X("wget", "net") X("weather", "net") X("irc", "net") X("netstat", "net") \
-    X("telnet", "net") X("mpkg", "net")
+    X("telnet", "net") X("mpkg", "net") \
+    X("hblink", "net") X("hbget", "net") X("hbput", "net") \
+    X("hblife", "net") X("hblifework", "net")
 #else
 #define NET_COMMAND_LIST(X)
 #endif
@@ -2854,7 +2872,7 @@ static void dispatch_single_no_glob(char *line) {
     else if (!strcmp(line, "sdinfo"))    cmd_sdinfo();
     else if (!strcmp(line, "sdread"))    cmd_sdread(arg);
     else if (!strcmp(line, "sdcheck"))   cmd_sdcheck();
-    else if (!strcmp(line, "reboot"))    cmd_reboot();
+    else if (!strcmp(line, "reboot"))    cmd_reboot(arg);
     else if (!strcmp(line, "shutdown") ||
              !strcmp(line, "halt") ||
              !strcmp(line, "poweroff")) cmd_shutdown();
@@ -2866,6 +2884,11 @@ static void dispatch_single_no_glob(char *line) {
     else if (!strcmp(line, "ifconfig"))   net_app_ifconfig(arg);
     else if (!strcmp(line, "ntp"))        net_app_ntp(arg);
     else if (!strcmp(line, "dns"))        net_app_dns(arg);
+    else if (!strcmp(line, "hblifework")) net_app_hblifework(arg);
+    else if (!strcmp(line, "hblife"))     net_app_hblife(arg);
+    else if (!strcmp(line, "hbput"))      net_app_hbput(arg);
+    else if (!strcmp(line, "hbget"))      net_app_hbget(arg);
+    else if (!strcmp(line, "hblink"))     net_app_hblink(arg);
     else if (!strcmp(line, "fetch"))      net_app_fetch(arg);
     else if (!strcmp(line, "wget"))       net_app_wget(arg);
     else if (!strcmp(line, "weather"))    net_app_weather(arg);
@@ -2931,6 +2954,7 @@ static int read_input(void) {
  */
 static int read_input_blocking(void) {
     for (;;) {
+        watchdog_update();
         int ch = read_input();
         if (ch < 0) { sys_sleep(20); continue; }
         if (ch == 0x03 || ch == 0x1B) return 0; /* Ctrl-C / Esc */
