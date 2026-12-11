@@ -224,7 +224,10 @@ void net_app_wifi(const char *arg) {
     if (!strcmp(arg, "scan")) {
         sys_print("Scanning WiFi networks...\n");
         if (net_init() < 0) { sys_print("WiFi init failed\n"); return; }
-        net_wifi_scan(_scan_print_cb, NULL);
+        int rc = net_wifi_scan(_scan_print_cb, NULL);
+        if (rc == PICO_ERROR_TIMEOUT) sys_print("WiFi scan timed out; results may be incomplete.\n");
+        else if (rc == PICO_ERROR_RESOURCE_IN_USE) sys_print("Previous WiFi scan is still active.\n");
+        else if (rc != 0) sys_print("WiFi scan failed.\n");
         return;
     }
 
