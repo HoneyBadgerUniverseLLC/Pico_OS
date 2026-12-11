@@ -22,7 +22,7 @@ runtime0 (pico-sdk) -- vector table, .data copy, .bss zero
 main()  [src/main.c]
    |- set_sys_clock_khz()             # 133 MHz on RP2040, 150 MHz on RP2350
    |- stdio_init_all()                # USB-CDC + UART
-   |- gpio_init(PICO_PIN_PS) -> 1     # power-stable pin high
+   |- select board pin map; drive GP23 high only on non-wireless boards
    |- kbd_init()                      # I2C1 to STM32 co-processor
    |- lcd_init()                      # SPI to ILI9488 + framebuffer
    |- sleep_ms(1200)                  # allow SD card to settle

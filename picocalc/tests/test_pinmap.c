@@ -40,15 +40,18 @@ void test_pinmap(void) {
     CHECK_EQ(pinmap_role(PINMAP_PIN_COUNT), PIN_ROLE_FREE);
     CHECK(!pinmap_is_reserved(-3));
 
-    /* Pico W: the radio bus takes GP24, GP25 and GP29. */
+    /* Pico W: the radio owns GP23, GP24, GP25 and GP29. */
     pinmap_select_wlan(true);
     CHECK(pinmap_has_wlan());
+    CHECK_EQ(pinmap_role(23), PIN_ROLE_CYW43);
+    CHECK(pinmap_is_reserved(23));
     CHECK_EQ(pinmap_role(24), PIN_ROLE_CYW43);
     CHECK_EQ(pinmap_role(25), PIN_ROLE_CYW43);
     CHECK_EQ(pinmap_role(29), PIN_ROLE_CYW43);
     CHECK_EQ(pinmap_free_count(), 9);
     pinmap_select_wlan(false);
     CHECK(!pinmap_has_wlan());
+    CHECK_EQ(pinmap_role(23), PIN_ROLE_BOARD);
 
     /* UART: uart1 is fully free, uart0 borrows the console. */
     pinmap_placement_t place;

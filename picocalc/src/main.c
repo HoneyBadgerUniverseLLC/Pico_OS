@@ -53,6 +53,7 @@
 #include "core/path_util.h"
 #include "core/shell_parse.h"
 #include "core/lfn.h"
+#include "core/pinmap.h"
 #include "hal/hal.h"
 #include "pipe.h"
 #include "metrics.h"
@@ -3250,9 +3251,15 @@ int main(void) {
 
     hal_init();
 
+#ifdef PICO_CYW43_SUPPORTED
+    /* GP23 is WL_REG_ON on wireless boards; leave it to the CYW43 SDK. */
+    pinmap_select_wlan(true);
+#else
+    pinmap_select_wlan(false);
     gpio_init(PICO_PIN_PS);
     gpio_set_dir(PICO_PIN_PS, GPIO_OUT);  // NOLINT(clang-analyzer-core.FixedAddressDereference)
     gpio_put(PICO_PIN_PS, 1);
+#endif
 
     g_boot_time = get_absolute_time();
     strncpy(_sys_cwd, _cwd, sizeof _sys_cwd - 1);

@@ -162,30 +162,7 @@ int net_app_wifi_autoconnect(void) {
 /* ============================================================
  * Helper: read a line from keyboard (blocking, with echo)
  * ============================================================ */
-static int _net_readline(const char *prompt, char *buf, int cap, bool hide) {
-    sys_print(prompt);
-    int idx = 0;
-    while (idx < cap - 1) {
-        watchdog_update();
-        /* Accept the USB console as well as the keypad so credentials can be
-         * pasted from a terminal when the keypad layout is in doubt. Edits are
-         * still echoed as '*' with hide=true. */
-        int ch = getchar_timeout_us(0);
-        if (ch < 0) ch = kbd_getc();
-        if (ch < 0) { sleep_ms(5); continue; }
-        if (ch == '\r' || ch == '\n') break;
-        if (ch == 8 || ch == 127) {
-            if (idx > 0) { idx--; sys_putchar(8); sys_putchar(' '); sys_putchar(8); }
-            continue;
-        }
-        if (ch == 0x03) return -1; /* Ctrl+C */
-        buf[idx++] = (char)ch;
-        sys_putchar(hide ? '*' : (char)ch);
-    }
-    buf[idx] = '\0';
-    sys_putchar('\n');
-    return idx;
-}
+#include "net_readline_impl.h"
 
 /* ============================================================
  * wifi — connect, disconnect, scan, status
@@ -224,7 +201,10 @@ void net_app_wifi(const char *arg) {
     if (!strcmp(arg, "scan")) {
         sys_print("Scanning WiFi networks...\n");
         if (net_init() < 0) { sys_print("WiFi init failed\n"); return; }
-        net_wifi_scan(_scan_print_cb, NULL);
+        int rc = net_wifi_scan(_scan_print_cb, NULL);
+        if (rc == PICO_ERROR_TIMEOUT) sys_print("WiFi scan timed out; results may be incomplete.\n");
+        else if (rc == PICO_ERROR_RESOURCE_IN_USE) sys_print("Previous WiFi scan is still active.\n");
+        else if (rc != 0) sys_print("WiFi scan failed.\n");
         return;
     }
 

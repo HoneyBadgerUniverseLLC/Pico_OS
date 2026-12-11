@@ -65,7 +65,7 @@ The SD driver bit-bangs the SPI0 pins; the configured nominal clock is
 
 | Pin  | Function                                                |
 |------|---------------------------------------------------------|
-| GP23 | `PICO_PIN_PS` — must be driven HIGH for stable operation |
+| GP23 | Non-wireless Pico: power mode pin, driven HIGH. Pico W: CYW43 radio enable, managed by the SDK. |
 
 ## Power Consumption (rough, full-bright)
 
@@ -113,8 +113,8 @@ available to the Hardware Workbench (`hw pins`, `gpio`, `pwm`, `i2cdetect`):
 | Pico / Pico 2 | GP2, GP3, GP4, GP5, GP8, GP9, GP20, GP21, GP24, GP25, GP28, GP29 |
 | Pico 2 W | GP2, GP3, GP4, GP5, GP8, GP9, GP20, GP21, GP28 |
 
-On Pico 2 W the radio owns GP24, GP25 and GP29. GP23 is shared: it is the
-board's power-stable pin and the radio enable line.
+On Pico 2 W the radio owns GP23, GP24, GP25 and GP29. The SDK controls GP23;
+non-wireless boards use that pin for the power mode.
 
 `hw pins` reports the placement of each interface, including when a placement
 borrows the console:

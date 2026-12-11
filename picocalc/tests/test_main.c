@@ -39,6 +39,7 @@ void test_xmodem(void);
 void test_workbench(void);
 void test_probe_util(void);
 void test_fuzz(void);
+void test_net_readline(void);
 
 int main(void) {
     RUN(test_strutil);
@@ -71,6 +72,7 @@ int main(void) {
     RUN(test_workbench);
     RUN(test_probe_util);
     RUN(test_fuzz);
+    RUN(test_net_readline);
 
     printf("\n%d checks, %d failure(s)\n", test_checks, test_failures);
     return test_failures == 0 ? 0 : 1;
