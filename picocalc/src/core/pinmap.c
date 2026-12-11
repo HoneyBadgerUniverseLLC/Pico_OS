@@ -9,7 +9,7 @@
  *   GP22         SD card detect
  *   GP23         board power-stable pin (also WL_ON on Pico W)
  *   GP26/GP27    PWM   audio left/right
- *   GP24/25/29   CYW43439 bus on Pico W only
+ *   GP23/24/25/29 CYW43439 bus on Pico W only
  *   GP0/GP1      UART0 console (stdio)
  */
 
@@ -51,7 +51,7 @@ static const pin_role_t _base_roles[PINMAP_PIN_COUNT] = {
 };
 
 /* Pins the wireless chip needs; unavailable on Pico W builds. */
-static const int _cyw43_pins[] = {24, 25, 29};
+static const int _cyw43_pins[] = {23, 24, 25, 29};
 
 static bool _wlan = false;
 
