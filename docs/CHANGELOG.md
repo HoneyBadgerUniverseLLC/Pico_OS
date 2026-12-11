@@ -10,6 +10,7 @@ The format follows Keep a Changelog and Semantic Versioning.
 - Detach timed-out Wi-Fi scan callbacks safely, reject overlapping scans, and report incomplete scans instead of success.
 - Reject nonpositive Wi-Fi connection timeouts before starting a join.
 - Report DHCP startup errors immediately rather than waiting for an impossible lease.
+- Consume the full Wi-Fi prompt line at capacity and reject overlong input rather than passing leftover bytes to the next prompt.
 - Exact candidate still requires physical wireless and recovery testing.
 
 ## [3.0.0] - 2026-12-04
