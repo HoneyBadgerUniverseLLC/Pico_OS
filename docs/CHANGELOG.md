@@ -9,6 +9,7 @@ The format follows Keep a Changelog and Semantic Versioning.
 - Reconcile the Pico 2 W wireless GPIO reservations with the current credential vault and boot recovery.
 - Detach timed-out Wi-Fi scan callbacks safely, reject overlapping scans, and report incomplete scans instead of success.
 - Reject nonpositive Wi-Fi connection timeouts before starting a join.
+- Report DHCP startup errors immediately rather than waiting for an impossible lease.
 - Exact candidate still requires physical wireless and recovery testing.
 
 ## [3.0.0] - 2026-12-04

@@ -194,8 +194,15 @@ static int _net_wifi_join_once(const char *ssid, const char *password,
                     printf("NETDIAG: +%ldms starting DHCP outside poll\n",
                            _net_elapsed_ms(start));
                     int dhcp_rc = dhcp_start(nif);
-                    *dhcp_started = true;
                     printf("NETDIAG: dhcp_start rc=%d\n", dhcp_rc);
+                    if (dhcp_rc != ERR_OK) {
+                        /* No DHCP client was started. Let the outer failure
+                         * path clean up the join instead of waiting for a lease
+                         * that cannot arrive. */
+                        rc = PICO_ERROR_CONNECT_FAILED;
+                        break;
+                    }
+                    *dhcp_started = true;
                 }
             }
             if (now == CYW43_LINK_BADAUTH) { rc = PICO_ERROR_BADAUTH; break; }
