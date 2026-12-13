@@ -13,6 +13,7 @@ current aliases (packages and pkg) before the 3.2 correction.
 | Sprite studio | PARTIAL: indexed canvas, formats, bounded import and undo host-tested; graphical UI needs hardware |
 | Tiny C refinement | PASS (host): blocks, arrays, shifts, diagnostics, cancellation, all bundled samples and line-editor run; full-screen Ctrl+R is build-verified, hardware pending |
 | BASIC programs | PASS (host): every bundled BASIC sample runs through the real interpreter |
+| Forth programs | PASS (host): stack, arithmetic, definitions, comparison, emit, comments and bye |
 | Organizer and dashboard | PARTIAL: daily dashboard, launcher and shared scratch arena host-tested; hardware verification pending |
 | Legacy tool polish | PASS (host): keyed dashboard menu, live clock, stopwatch with laps and pomodoro countdown share the UI chrome; hardware visuals pending |
 | All-target builds and hardware acceptance | PARTIAL: all three targets build from the 3.2 tree; PicoCalc hardware qualification pending |
@@ -24,7 +25,7 @@ serializers now live in `core/organizer.c` and are exercised directly by
 `test_organizer.c`: strict numeric fields, record and field limits,
 malformed records, and comment retention across rewrites. Habit dates use
 real calendar arithmetic; a rewritable document whose comments exceed the
-preservation pool is refused instead of overwriting the file. All 3909 host
+preservation pool is refused instead of overwriting the file. All 3948 host
 checks pass under ASan/UBSan. `test_apps_organizer.c` drives each organizer
 command through its real entry point against the in-memory FAT card: add,
 complete, undo, delete and purge mutations; comment retention; field limits;
@@ -68,6 +69,12 @@ joined by `;` or `,`, with a trailing separator continuing the line) and
 string variables or floating point now use integer-only equivalents with the
 same purpose. All fifteen bundled programs run without a diagnostic; the
 guessing game consumes a scripted answer.
+
+Forth qualification compiles `app_tools.c` into the host suite and runs
+source files through the real interpreter (`test_forth.c`): stack operators,
+arithmetic and modulus, comparison flags, colon definitions with nested
+calls, `emit`, backslash comments, `bye` termination and unknown-word
+reporting.
 
 On December 13, 2026 the official Arm GNU Toolchain 16.2.Rel1 built all
 three firmware targets from this tree: pico 419640 text / 181072 bss,

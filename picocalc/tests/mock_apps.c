@@ -12,6 +12,7 @@
 #include "core/path_util.h"
 #include "kbd.h"
 #include "mapp.h"
+#include "pipe.h"
 #include "syscall.h"
 #include "ui/ui.h"
 
@@ -195,6 +196,37 @@ bool app_run(const char *cmd, const char *arg) {
 
 int kbd_battery_percent(void) {
     return 82;
+}
+
+void kbd_clear_repeat(void) {}
+
+bool pipe_input_active(void) {
+    return false;
+}
+
+int pipe_input_read(void *dst, size_t cap) {
+    (void)dst;
+    (void)cap;
+    return -1;
+}
+
+bool shell_run_command(const char *cmdline) {
+    (void)cmdline;
+    return false;
+}
+
+int load_file_bytes(const char *path, uint8_t *buf, size_t cap, uint32_t *out_len,
+                    const char *label) {
+    (void)label;
+    if (!buf || cap == 0 || !out_len) return -1;
+    char abs[APP_TOKEN_MAX];
+    path_make_abs(_sys_cwd, path, abs, sizeof abs);
+    fat_file_t file;
+    if (fat_open(abs, &file) != FAT_OK || file.size >= cap) return -1;
+    int32_t n = fat_read(&file, buf, file.size);
+    if (n < 0 || (uint32_t)n != file.size) return -1;
+    *out_len = (uint32_t)n;
+    return 0;
 }
 
 void kbd_set_backlight(uint8_t level) {

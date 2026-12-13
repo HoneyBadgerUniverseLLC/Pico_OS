@@ -52,6 +52,13 @@ void audio_note(audio_wave_t wave, int freq_hz, int duration_ms, int volume, int
 
 void audio_stop(void) {}
 
+void audio_init(void) {}
+
+void audio_beep(int freq_hz, int duration_ms) {
+    (void)freq_hz;
+    (void)duration_ms;
+}
+
 void gfx_present_lcd(const gfx_surface_t *surface, int32_t x, int32_t y) {
     (void)surface;
     (void)x;

@@ -133,3 +133,44 @@ void lcd_putc(char c) {
 
 void lcd_lock(void) {}
 void lcd_unlock(void) {}
+
+void lcd_draw_pixel(uint16_t x, uint16_t y, uint32_t color) {
+    (void)x;
+    (void)y;
+    (void)color;
+}
+
+void lcd_fill_rect(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint32_t color) {
+    (void)x;
+    (void)y;
+    (void)w;
+    (void)h;
+    (void)color;
+}
+
+void lcd_draw_rect(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint32_t color) {
+    (void)x;
+    (void)y;
+    (void)w;
+    (void)h;
+    (void)color;
+}
+
+void lcd_blit_row(uint16_t x, uint16_t y, uint16_t w, const uint8_t *rgb888) {
+    (void)x;
+    (void)y;
+    (void)w;
+    (void)rgb888;
+}
+
+void lcd_cursor_enable(bool enable, bool block) {
+    (void)enable;
+    (void)block;
+}
+
+bool lcd_cursor_enabled(void) {
+    return false;
+}
+bool lcd_cursor_is_block(void) {
+    return false;
+}
