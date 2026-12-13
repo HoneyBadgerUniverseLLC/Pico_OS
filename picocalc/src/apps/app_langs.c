@@ -13,6 +13,7 @@
 #include "apps/app_internal.h"
 #include "audio.h"
 #include "core/expr.h"
+#include "core/source_split.h"
 #include "core/gfx.h"
 #include "gfx_lcd.h"
 #include "lcd.h"
@@ -63,6 +64,19 @@ static int g_basic_capacity;
 static int g_basic_count = 0;
 static basic_env_t g_basic_env;
 static tinyc_env_t g_tinyc_env;
+static int g_tinyc_line;
+#define TINYC_LINE_STMTS 8
+
+static void tinyc_exec_line(char *line);
+
+static void tinyc_error(const char *message) {
+    char out[96];
+    if (g_tinyc_line > 0)
+        snprintf(out, sizeof out, "TinyC: line %d: %s", g_tinyc_line, message);
+    else
+        snprintf(out, sizeof out, "TinyC: %s", message);
+    print_line(out);
+}
 
 /* ---- BASIC graphics mode --------------------------------------------- */
 
@@ -1407,7 +1421,7 @@ static void tinyc_print_arg(const char *src) {
     } else {
         bool ok = false;
         int v = expr_eval(s, expr_lookup_tinyc, &g_tinyc_env, &ok);
-        if (!ok) print_line("TinyC: bad expression");
+        if (!ok) tinyc_error("bad expression");
         else {
             char out[48];
             snprintf(out, sizeof out, "%d", v);
@@ -1447,6 +1461,7 @@ static void tinyc_exec_stmt(char *stmt) {
 
     if (ci_eq(s, "help")) {
         print_line("TinyC: int x = 1; x = x + 1; print(x); if (x > 0) print(x);");
+        print_line("       Separate statements with ';'. Ctrl-C interrupts a loop.");
         print_line("       while (x > 0) x = x - 1; for (i = 0; i < 3; i = i + 1) print(i);");
         print_line("       break; continue; int arr[4]; arr[0] = 42; print(arr[0]);");
         print_line("       vars; clear; exit;");
@@ -1477,7 +1492,7 @@ static void tinyc_exec_stmt(char *stmt) {
         char *open = strchr(s, '(');
         char *close = strrchr(s, ')');
         if (!open || !close || close <= open) {
-            print_line("TinyC: usage: if (expr) statement");
+            tinyc_error("usage: if (expr) statement");
             return;
         }
         char expr[APP_TOKEN_MAX];
@@ -1488,12 +1503,12 @@ static void tinyc_exec_stmt(char *stmt) {
         bool ok = false;
         int cond = expr_eval(expr, expr_lookup_tinyc, &g_tinyc_env, &ok);
         if (!ok) {
-            print_line("TinyC: bad if condition");
+            tinyc_error("bad if condition");
             return;
         }
         if (cond) {
             char *body = (char *)skip_ws(close + 1);
-            if (*body) tinyc_exec_stmt(body);
+            if (*body) tinyc_exec_line(body);
         }
         return;
     }
@@ -1501,22 +1516,41 @@ static void tinyc_exec_stmt(char *stmt) {
         char *open = strchr(s, '(');
         char *close = strrchr(s, ')');
         if (!open || !close || close <= open) {
-            print_line("TinyC: usage: while (expr) statement");
+            tinyc_error("usage: while (expr) statement");
             return;
         }
         char expr[APP_TOKEN_MAX];
         char body[APP_TOKEN_MAX];
+        char *stmts[TINYC_LINE_STMTS];
         size_t elen = (size_t)(close - open - 1);
         if (elen >= sizeof expr) elen = sizeof expr - 1;
         memcpy(expr, open + 1, elen);
         expr[elen] = '\0';
         strncpy(body, skip_ws(close + 1), sizeof body - 1);
         body[sizeof body - 1] = '\0';
-        for (int guard = 0; guard < 1024; guard++) {
+        int nstmt = source_split_statements(body, stmts, TINYC_LINE_STMTS);
+        if (nstmt < 0) {
+            tinyc_error("too many statements in loop body");
+            return;
+        }
+        for (int guard = 0;; guard++) {
+            if (guard >= 1024) {
+                tinyc_error("loop limit reached (1024 iterations)");
+                break;
+            }
+            if (sys_interrupted()) {
+                sys_clear_interrupt();
+                tinyc_error("interrupted");
+                g_tinyc_env.stop = true;
+                break;
+            }
             bool ok = false;
             int cond = expr_eval(expr, expr_lookup_tinyc, &g_tinyc_env, &ok);
             if (!ok || !cond || g_tinyc_env.stop) break;
-            tinyc_exec_stmt(body);
+            for (int k = 0; k < nstmt; k++) {
+                tinyc_exec_stmt(stmts[k]);
+                if (g_tinyc_env.stop || g_tinyc_env.brk || g_tinyc_env.cont) break;
+            }
             if (g_tinyc_env.brk) {
                 g_tinyc_env.brk = false;
                 break;
@@ -1530,7 +1564,7 @@ static void tinyc_exec_stmt(char *stmt) {
         char *open = strchr(s, '(');
         char *close = strrchr(s, ')');
         if (!open || !close || close <= open) {
-            print_line("TinyC: usage: for (init; cond; step) statement");
+            tinyc_error("usage: for (init; cond; step) statement");
             return;
         }
         char inner[APP_TOKEN_MAX];
@@ -1542,7 +1576,7 @@ static void tinyc_exec_stmt(char *stmt) {
         char *semi1 = strchr(inner, ';');
         char *semi2 = semi1 ? strchr(semi1 + 1, ';') : NULL;
         if (!semi1 || !semi2) {
-            print_line("TinyC: usage: for (init; cond; step) statement");
+            tinyc_error("usage: for (init; cond; step) statement");
             return;
         }
         *semi1 = '\0';
@@ -1553,18 +1587,37 @@ static void tinyc_exec_stmt(char *stmt) {
         char *step = (char *)skip_ws(semi2 + 1);
         char *body = (char *)skip_ws(close + 1);
 
+        char *stmts[TINYC_LINE_STMTS];
+        int nstmt = source_split_statements(body, stmts, TINYC_LINE_STMTS);
+        if (nstmt < 0) {
+            tinyc_error("too many statements in loop body");
+            return;
+        }
         if (*init) tinyc_exec_stmt(init);
-        for (int guard = 0; guard < 1024 && !g_tinyc_env.stop; guard++) {
+        for (int guard = 0;; guard++) {
+            if (guard >= 1024) {
+                tinyc_error("loop limit reached (1024 iterations)");
+                break;
+            }
+            if (sys_interrupted()) {
+                sys_clear_interrupt();
+                tinyc_error("interrupted");
+                g_tinyc_env.stop = true;
+                break;
+            }
             if (*cond) {
                 bool ok = false;
                 int c = expr_eval(cond, expr_lookup_tinyc, &g_tinyc_env, &ok);
                 if (!ok) {
-                    print_line("TinyC: bad for condition");
+                    tinyc_error("bad for condition");
                     return;
                 }
                 if (!c) break;
             }
-            tinyc_exec_stmt(body);
+            for (int k = 0; k < nstmt; k++) {
+                tinyc_exec_stmt(stmts[k]);
+                if (g_tinyc_env.stop || g_tinyc_env.brk || g_tinyc_env.cont) break;
+            }
             if (g_tinyc_env.stop) break;
             if (g_tinyc_env.brk) {
                 g_tinyc_env.brk = false;
@@ -1586,7 +1639,7 @@ static void tinyc_exec_stmt(char *stmt) {
     if (strncmp(s, "int", 3) == 0 && isspace((unsigned char)s[3])) {
         s = (char *)skip_ws(s + 3);
         if (!isalpha((unsigned char)*s) && *s != '_') {
-            print_line("TinyC: expected variable name");
+            tinyc_error("expected variable name");
             return;
         }
         size_t i = 0;
@@ -1598,7 +1651,7 @@ static void tinyc_exec_stmt(char *stmt) {
             bool ok = false;
             value = expr_eval(s + 1, expr_lookup_tinyc, &g_tinyc_env, &ok);
             if (!ok) {
-                print_line("TinyC: bad initializer");
+                tinyc_error("bad initializer");
                 return;
             }
         }
@@ -1616,7 +1669,7 @@ static void tinyc_exec_stmt(char *stmt) {
             bool ok = false;
             int value = expr_eval(p + 1, expr_lookup_tinyc, &g_tinyc_env, &ok);
             if (!ok) {
-                print_line("TinyC: bad assignment");
+                tinyc_error("bad assignment");
                 return;
             }
             tinyc_set_var(&g_tinyc_env, name, value);
@@ -1624,7 +1677,20 @@ static void tinyc_exec_stmt(char *stmt) {
         }
     }
 
-    print_line("TinyC: unknown statement");
+    tinyc_error("unknown statement");
+}
+
+static void tinyc_exec_line(char *line) {
+    char *statements[TINYC_LINE_STMTS];
+    int count = source_split_statements(line, statements, TINYC_LINE_STMTS);
+    if (count < 0) {
+        tinyc_error("too many statements on one line");
+        return;
+    }
+    for (int i = 0; i < count; i++) {
+        tinyc_exec_stmt(statements[i]);
+        if (g_tinyc_env.stop || g_tinyc_env.brk || g_tinyc_env.cont) break;
+    }
 }
 
 void app_tinyc(const char *arg) {
@@ -1636,11 +1702,21 @@ void app_tinyc(const char *arg) {
         int n = read_text_file(path, file_buf, sizeof file_buf, "tcc");
         if (n < 0) return;
         char *saveptr = NULL;
-        for (char *line = strtok_r(file_buf, "\n", &saveptr); line; line = strtok_r(NULL, "\n", &saveptr)) {
+        int line_no = 0;
+        for (char *line = strtok_r(file_buf, "\n", &saveptr); line;
+             line = strtok_r(NULL, "\n", &saveptr)) {
+            line_no++;
+            g_tinyc_line = line_no;
             rtrim_in_place(line);
-            tinyc_exec_stmt(line);
+            if (sys_interrupted()) {
+                sys_clear_interrupt();
+                tinyc_error("interrupted");
+                break;
+            }
+            tinyc_exec_line(line);
             if (g_tinyc_env.stop) break;
         }
+        g_tinyc_line = 0;
         g_tinyc_env.stop = false;
         return;
     }
@@ -1650,7 +1726,7 @@ void app_tinyc(const char *arg) {
     while (!g_tinyc_env.stop) {
         char line[APP_TOKEN_MAX];
         if (app_read_line("TinyC> ", line, sizeof line) < 0) break;
-        tinyc_exec_stmt(line);
+        tinyc_exec_line(line);
     }
     g_tinyc_env.stop = false;
 }

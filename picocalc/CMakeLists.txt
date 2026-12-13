@@ -79,6 +79,7 @@ set(PICOOS_SOURCES
     src/core/datetime.c
     src/core/organizer.c
     src/core/sprite.c
+    src/core/source_split.c
     src/core/lfn.c
     src/core/json.c
     src/core/sha256.c

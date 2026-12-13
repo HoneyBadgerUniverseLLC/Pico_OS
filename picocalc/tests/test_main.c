@@ -27,6 +27,7 @@ void test_fat(void);
 void test_apps_organizer(void);
 void test_organizer(void);
 void test_sprite(void);
+void test_source_split(void);
 void test_datetime(void);
 void test_ramdisk(void);
 void test_json(void);
@@ -67,6 +68,7 @@ int main(void) {
     RUN(test_apps_organizer);
     RUN(test_organizer);
     RUN(test_sprite);
+    RUN(test_source_split);
     RUN(test_datetime);
     RUN(test_ramdisk);
     RUN(test_json);

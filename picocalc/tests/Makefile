@@ -31,6 +31,7 @@ SOURCES := \
 	$(SRC_DIR)/core/datetime.c \
 	$(SRC_DIR)/core/organizer.c \
 	$(SRC_DIR)/core/sprite.c \
+	$(SRC_DIR)/core/source_split.c \
 	$(SRC_DIR)/core/json.c \
 	$(SRC_DIR)/core/sha256.c \
 	$(SRC_DIR)/core/hb_life.c \

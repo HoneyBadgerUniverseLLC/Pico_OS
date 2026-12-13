@@ -609,6 +609,11 @@ n = n + 1;
 vars
 ```
 
+Separate several statements on one line with `;`; semicolons inside a
+`for (...)` header or a string literal are left alone. File diagnostics
+name the failing line. A loop stops after 1024 iterations, and Ctrl-C
+interrupts a running loop.
+
 ## 12. Network Commands (Pico 2W Only)
 
 If you are running the Pico 2W firmware build, the following WiFi and network commands are available.

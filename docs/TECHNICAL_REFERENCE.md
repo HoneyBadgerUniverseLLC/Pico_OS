@@ -219,6 +219,7 @@ Supported areas include:
 - comparisons and conditions
 - `if` and `while`
 - `print`, `puts`, `vars`, and `clear`
+- one line split into up to eight top-level `;`-separated statements
 
 Main limits:
 
@@ -226,6 +227,8 @@ Main limits:
 - no heap or dynamic linking
 - no separate compilation model
 - bounded arrays and an intentionally small syntax surface
+- loops stop after 1024 iterations; Ctrl-C interrupts a running loop
+- file diagnostics name the source line
 
 ## 10. Network Layer (Pico 2W Only)
 
