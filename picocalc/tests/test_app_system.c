@@ -1,0 +1,72 @@
+/*
+ * test_app_system.c — dashboard, clock and timer screens on the virtual LCD.
+ */
+#include "apps/app_internal.h"
+#include "fat.h"
+#include "lcd.h"
+#include "mock_apps.h"
+#include "mock_lcd.h"
+#include "test_sd.h"
+#include "test_util.h"
+
+#include <string.h>
+
+static void reset_app(void) {
+    test_sd_format();
+    CHECK_EQ(fat_mount(), FAT_OK);
+    mock_apps_reset();
+    mock_lcd_reset();
+    mock_lcd_capture_on_clear(true);
+}
+
+void test_app_system(void) {
+    /* Status is in the header; a letter shortcut dispatches its app. */
+    reset_app();
+    mock_apps_push_key('b');
+    mock_apps_push_key(0x1B);
+    app_dashboard(NULL);
+    CHECK_STR_EQ(mock_apps_last_command(), "browse");
+    CHECK(strstr(mock_lcd_captured_row(0), "82%") != NULL);
+    CHECK(strstr(mock_lcd_captured_row(0), "00:00:00") != NULL);
+
+    /* Arrow keys navigate the same list and Enter dispatches the selection. */
+    reset_app();
+    mock_apps_push_key(0x0E);
+    mock_apps_push_key('\r');
+    mock_apps_push_key(0x1B);
+    app_dashboard(NULL);
+    CHECK_STR_EQ(mock_apps_last_command(), "notes");
+
+    /* A shortcut letter wins over the j/k/w/s navigation aliases. */
+    reset_app();
+    mock_apps_push_key('j');
+    mock_apps_push_key(0x1B);
+    app_dashboard(NULL);
+    CHECK_STR_EQ(mock_apps_last_command(), "journal");
+
+    /* Stopwatch keeps its header, live time and lap list on screen. */
+    reset_app();
+    mock_apps_push_key('l');
+    mock_apps_push_key('q');
+    app_stopwatch(NULL);
+    CHECK(strstr(mock_lcd_captured_row(0), "Stopwatch") != NULL);
+    CHECK(strstr(mock_lcd_captured_row(2), "00:00.000") != NULL);
+    CHECK(strstr(mock_lcd_captured_row(4), "lap  1") != NULL);
+    CHECK(strstr(mock_lcd_captured_row(LCD_ROWS - 1), "L lap") != NULL);
+
+    /* Clock redraws on entry and shows the uptime readout. */
+    reset_app();
+    mock_apps_push_key('q');
+    app_clock(NULL);
+    CHECK(strstr(mock_lcd_captured_row(0), "Clock") != NULL);
+    CHECK(strstr(mock_lcd_captured_row(1), "00:00:00") != NULL);
+    CHECK(strstr(mock_lcd_captured_row(LCD_ROWS - 1), "C Calendar") != NULL);
+
+    /* Pomodoro shows the phase, countdown and quit affordance. */
+    reset_app();
+    mock_apps_push_key('q');
+    app_pomodoro("1 1");
+    CHECK(strstr(mock_lcd_captured_row(0), "Pomodoro #1  WORK") != NULL);
+    CHECK(strstr(mock_lcd_captured_row(3), "01:00 remaining") != NULL);
+    CHECK(strstr(mock_lcd_captured_row(LCD_ROWS - 1), "Q Quit") != NULL);
+}

@@ -21,6 +21,7 @@ SOURCES := \
 	$(SRC_DIR)/apps/app_shared.c \
 	$(SRC_DIR)/apps/app_productivity.c \
 	$(SRC_DIR)/apps/app_editor.c \
+	$(SRC_DIR)/apps/app_system.c \
 	$(SRC_DIR)/apps/app_langs.c \
 	$(SRC_DIR)/core/expr.c \
 	$(SRC_DIR)/core/shell_parse.c \
@@ -31,6 +32,7 @@ SOURCES := \
 	$(SRC_DIR)/core/textutil.c \
 	$(SRC_DIR)/core/history.c \
 	$(SRC_DIR)/core/datetime.c \
+	$(SRC_DIR)/core/clockface.c \
 	$(SRC_DIR)/core/organizer.c \
 	$(SRC_DIR)/core/sprite.c \
 	$(SRC_DIR)/core/source_split.c \
@@ -50,6 +52,7 @@ SOURCES := \
 	$(SRC_DIR)/core/xmodem.c \
 	$(SRC_DIR)/core/i2cdetect.c \
 	$(SRC_DIR)/core/workbench.c \
+	$(SRC_DIR)/ui/ui.c \
 	$(SRC_DIR)/fat.c \
 	$(SRC_DIR)/core/lfn.c \
 	$(SRC_DIR)/ramdisk.c
@@ -63,7 +66,7 @@ BIN := build/run_tests
 
 all: run
 
-$(BIN): $(SOURCES) $(TEST_SOURCES) $(SUPPORT_SOURCES) test_util.h $(SRC_DIR)/net_readline_impl.h $(SRC_DIR)/core/legacy_text.h $(SRC_DIR)/core/organizer.h test_sd.h mock_apps.h stubs/pico/stdlib.h stubs/hardware/watchdog.h
+$(BIN): $(SOURCES) $(TEST_SOURCES) $(SUPPORT_SOURCES) test_util.h $(SRC_DIR)/net_readline_impl.h $(SRC_DIR)/core/legacy_text.h $(SRC_DIR)/core/organizer.h test_sd.h mock_apps.h mock_lcd.h stubs/pico/stdlib.h stubs/hardware/watchdog.h
 	@mkdir -p build
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(SOURCES) $(TEST_SOURCES) $(SUPPORT_SOURCES) -o $@ $(LDFLAGS)
 

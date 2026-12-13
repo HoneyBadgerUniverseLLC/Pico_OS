@@ -39,10 +39,6 @@ int read_text_file(const char *path, char *buf, size_t cap, const char *label) {
     return legacy_text_read(abs, buf, cap);
 }
 
-void lcd_cls(uint32_t bg) {
-    (void)bg;
-}
-
 void audio_note(audio_wave_t wave, int freq_hz, int duration_ms, int volume, int attack_ms,
                 int release_ms, int voice) {
     (void)wave;

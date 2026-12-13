@@ -28,13 +28,14 @@ Key modules:
 - `apps/fs.c`, `apps/text.c`, and `apps/hex.c` — filesystem, text, and hex utilities
 - `apps/app_shared.c` and `apps/app_util.c` — shared app helpers
 - `core/` — portable, host-tested parsing, path, text, filename, history, and date logic
+- `core/clockface.c` — bounded uptime, stopwatch, countdown and battery readouts
 - `fat.c` and `fat.h` — FAT16/FAT32 filesystem operations
 - `syscall.c` and syscall headers — app-facing portability and I/O helpers
 - `sd.c` — SD-card block transport
 - `lcd.c` — display drawing and console rendering
 - `kbd.c` — keyboard input, battery reporting, and backlight control
 - `hal/` — hardware abstraction used during platform initialization
-- `ui/ui.c` — semantic colors, menus, headers, footers, and notifications
+- `ui/ui.c` — semantic colors, menus (arrow or accelerator keys), headers, footers, and notifications
 - `net.c` and `net.h` — Wi-Fi, TCP, DNS, ICMP, NTP, HTTP, and verified HTTPS (Pico 2W only)
 - `netapps.c` and `netapps.h` — network application commands (Pico 2W only)
 

@@ -118,6 +118,11 @@ const char *ui_notice(void);
 int ui_menu(const char *title, const char *subtitle,
             const char *const *items, int count, int initial);
 
+/* As ui_menu(), but `keys` (count characters, 0 = none) lets a letter pick a
+   row directly. Arrow keys still move the selection. */
+int ui_menu_accel(const char *title, const char *subtitle, const char *const *items,
+                  const char *keys, int count, int initial);
+
 #ifdef __cplusplus
 }
 #endif

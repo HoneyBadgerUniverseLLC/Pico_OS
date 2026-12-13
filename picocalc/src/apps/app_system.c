@@ -10,12 +10,35 @@
 #include <string.h>
 
 #include "apps/app_internal.h"
+#include "core/clockface.h"
 #include "core/launcher.h"
 #include "kbd.h"
 #include "lcd.h"
 #include "mapp.h"
 #include "syscall.h"
 #include "ui/ui.h"
+
+/* Non-blocking key read: serial input first, then the keypad. Legacy tools
+   draw live values, so they cannot block inside sys_getchar(). */
+static int system_poll_key(void) {
+    int ch = getchar_timeout_us(0);
+    if (ch < 0) ch = kbd_getc();
+    if (ch < 0) ch = kbd_get_repeat();
+    return ch;
+}
+
+/* Draw one LCD row below the header. The row is padded so a shorter value
+   clears the previous one; these rows sit outside the console cursor. */
+static void system_row(int row, const char *text, ui_role_t role) {
+    char line[LCD_COLS + 1];
+    size_t len = strlen(text);
+    if (len > LCD_COLS - 2) len = LCD_COLS - 2;
+    line[0] = ' ';
+    memcpy(line + 1, text, len);
+    memset(line + 1 + len, ' ', (size_t)(LCD_COLS - 1 - len));
+    line[LCD_COLS] = '\0';
+    lcd_draw_str(0, (uint16_t)(row * LCD_CHAR_H), line, ui_color(role), ui_bg());
+}
 
 void app_terminal(const char *arg) {
     (void)arg;
@@ -70,93 +93,73 @@ void app_cal(const char *arg) {
 
 void app_clock(const char *arg) {
     (void)arg;
-    while (1) {
-        uint32_t uptime = sys_time_ms() / 1000U;
-        uint32_t hh = (uptime / 3600U) % 24U;
-        uint32_t mm = (uptime / 60U) % 60U;
-        uint32_t ss = uptime % 60U;
-        int ref_month = build_month_local();
-        int ref_year = build_year_local();
+    ui_set_fullscreen(true);
+    uint32_t next_refresh = 0;
+    for (;;) {
+        uint32_t now = sys_time_ms();
+        if ((int32_t)(now - next_refresh) >= 0) {
+            char value[32];
+            ui_clear();
+            ui_header("Clock", "c calendar");
+            clockface_hms(now, value, sizeof value);
+            ui_label_value("uptime", value);
+            snprintf(value, sizeof value, "%s %d", month_name_local(build_month_local()),
+                     build_year_local());
+            ui_label_value("date ref", value);
+            ui_line(UI_MUTED, "  No RTC yet; build date unless set with date.");
+            ui_footer("C Calendar  Q Quit");
+            next_refresh = now + 1000U;
+        }
 
-        sys_clear();
-        sys_print("Pico/OS clock\n\n");
-        char line[96];
-        snprintf(line, sizeof line, "Uptime clock: %02lu:%02lu:%02lu\n",
-                 (unsigned long)hh, (unsigned long)mm, (unsigned long)ss);
-        sys_print(line);
-        snprintf(line, sizeof line, "Date ref: %s %d build default\n\n",
-                 month_name_local(ref_month), ref_year);
-        sys_print(line);
-        sys_print("Press c for calendar, q to quit, any other key to refresh.\n");
-
-        int ch = sys_getchar();
+        int ch = system_poll_key();
         if (ch == 'q' || ch == 'Q' || ch == 0x03) break;
-        if (ch == 'c' || ch == 'C') app_cal(NULL);
+        if (ch == 'c' || ch == 'C') {
+            app_cal(NULL);
+            next_refresh = 0;
+        }
+        sleep_ms(50);
     }
+    ui_set_fullscreen(false);
     sys_clear();
 }
 
+/* Dashboard actions. Each letter matches the historical shortcut key, so a
+   single keystroke still opens the same app; arrow keys and Enter navigate
+   the list for users who do not remember the letters. */
+static const char *const _dash_labels[] = {
+    "b  Browse files",  "n  Notes",        "d  Tasks",        "p  Planner",
+    "j  Journal",       "u  Habits",       "m  Bookmarks",    "g  Games",
+    "y  Sprite editor", "z  Terminal",     "c  Calculator",   "s  Samples",
+    "t  Clock",         "h  Home launcher",
+};
+static const char *const _dash_commands[] = {
+    "browse", "notes", "todo", "planner", "journal", "habits", "bookmarks",
+    "games",  "sprite", "term", "calc",   "samples", "clock",  "home",
+};
+static const char _dash_keys[] = "bndpjumgyzcsth";
+
+_Static_assert(sizeof _dash_labels / sizeof _dash_labels[0] ==
+                   sizeof _dash_commands / sizeof _dash_commands[0],
+               "dashboard labels and commands must match");
+_Static_assert(sizeof _dash_labels / sizeof _dash_labels[0] == sizeof _dash_keys - 1,
+               "dashboard accelerators must match the row count");
+
 void app_dashboard(const char *arg) {
     (void)arg;
-    while (1) {
-        int pct = kbd_battery_percent();
-        uint32_t uptime = sys_time_ms();
-
-        sys_clear();
+    const int count = (int)(sizeof _dash_labels / sizeof _dash_labels[0]);
+    int sel = 0;
+    for (;;) {
         const app_settings_state_t *settings = app_settings_get();
-        char line[128];
-        snprintf(line, sizeof line, "%s\n\n",
-                 *settings->device_name ? settings->device_name : "Pico/OS dashboard");
-        sys_print(line);
+        char title[32];
+        char status[24];
+        snprintf(title, sizeof title, "%s",
+                 *settings->device_name ? settings->device_name : "Pico/OS");
+        clockface_status(kbd_battery_percent(), sys_time_ms(), status, sizeof status);
 
-        snprintf(line, sizeof line, "Battery: %s\n", (pct >= 0) ? "available" : "unavailable");
-        sys_print(line);
-        if (pct >= 0) {
-            snprintf(line, sizeof line, "Charge:  %d%%\n", pct);
-            sys_print(line);
-        }
-        snprintf(line, sizeof line, "Uptime:  %lu ms\n", (unsigned long)uptime);
-        sys_print(line);
-        snprintf(line, sizeof line, "Path:    %.96s\n", _sys_cwd);
-        sys_print(line);
-        snprintf(line, sizeof line, "Screen:  %dx%d chars\n", sys_getscreenw(), sys_getscreenh());
-        sys_print(line);
-
-        sys_print("\nShortcuts:\n");
-        sys_print("  b browse files\n");
-        sys_print("  n notes\n");
-        sys_print("  j journal\n");
-        sys_print("  u habits\n");
-        sys_print("  p planner\n");
-        sys_print("  m bookmarks\n");
-        sys_print("  g games\n");
-        sys_print("  y sprite editor\n");
-        sys_print("  z terminal\n");
-        sys_print("  c calculator\n");
-        sys_print("  s samples\n");
-        sys_print("  t clock and calendar\n");
-        sys_print("  h home launcher\n");
-        sys_print("  r refresh\n");
-        sys_print("  q quit\n\n");
-        sys_print("Choice: ");
-
-        int ch = sys_getchar();
-        sys_putchar('\n');
-        if (ch == 'q' || ch == 'Q' || ch == 0x03) break;
-        if (ch == 'r' || ch == 'R') continue;
-        if (ch == 'b' || ch == 'B') app_browse(NULL);
-        else if (ch == 'n' || ch == 'N') app_notes(NULL);
-        else if (ch == 'j' || ch == 'J') app_journal(NULL);
-        else if (ch == 'u' || ch == 'U') app_habits(NULL);
-        else if (ch == 'p' || ch == 'P') app_planner(NULL);
-        else if (ch == 'm' || ch == 'M') app_bookmarks(NULL);
-        else if (ch == 'g' || ch == 'G') app_games(NULL);
-        else if (ch == 'y' || ch == 'Y') app_sprite(NULL);
-        else if (ch == 'z' || ch == 'Z') app_terminal(NULL);
-        else if (ch == 'c' || ch == 'C') app_calc(NULL);
-        else if (ch == 's' || ch == 'S') app_samples(NULL);
-        else if (ch == 't' || ch == 'T') app_clock(NULL);
-        else if (ch == 'h' || ch == 'H') app_home(NULL);
+        int choice = ui_menu_accel(title, status, _dash_labels, _dash_keys, count, sel);
+        if (choice < 0) break;
+        sel = choice;
+        if (!app_run(_dash_commands[choice], "")) mapp_run(_dash_commands[choice]);
     }
     sys_clear();
 }
@@ -343,37 +346,34 @@ void app_home(const char *arg) {
 
 void app_sysmon(const char *arg) {
     (void)arg;
-    while (1) {
+    ui_set_fullscreen(true);
+    for (;;) {
         int pct = kbd_battery_percent();
-        uint32_t uptime_ms = sys_time_ms();
-        uint32_t uptime_s = uptime_ms / 1000U;
-
-        sys_clear();
+        char value[96];
+        ui_clear();
         const app_settings_state_t *settings = app_settings_get();
-        char line[128];
-        snprintf(line, sizeof line, "%s - system\n\n",
-                 *settings->device_name ? settings->device_name : "Pico/OS");
-        sys_print(line);
+        ui_header(*settings->device_name ? settings->device_name : "Pico/OS", "system");
 
-        snprintf(line, sizeof line, "Battery: %s\n", (pct >= 0) ? "present" : "unknown");
-        sys_print(line);
+        ui_label_value("battery", pct >= 0 ? "present" : "unknown");
         if (pct >= 0) {
-            snprintf(line, sizeof line, "Charge:  %d%%\n", pct);
-            sys_print(line);
+            snprintf(value, sizeof value, "%d%%", pct);
+            ui_label_value("charge", value);
         }
-        snprintf(line, sizeof line, "Uptime:  %lu ms (%lu s)\n",
-                 (unsigned long)uptime_ms, (unsigned long)uptime_s);
-        sys_print(line);
-        snprintf(line, sizeof line, "CWD:     %.96s\n", _sys_cwd);
-        sys_print(line);
-        snprintf(line, sizeof line, "Cols:    %d\nRows: %d\n", sys_getscreenw(), sys_getscreenh());
-        sys_print(line);
-        sys_print("\nKeys: r refresh, d dashboard, q quit\n");
+        clockface_hms(sys_time_ms(), value, sizeof value);
+        ui_label_value("uptime", value);
+        ui_label_value("cwd", _sys_cwd);
+        snprintf(value, sizeof value, "%dx%d chars", sys_getscreenw(), sys_getscreenh());
+        ui_label_value("screen", value);
+        ui_footer("R Refresh  D Dashboard  Q Quit");
 
         int ch = sys_getchar();
         if (ch == 'q' || ch == 'Q' || ch == 0x03) break;
-        if (ch == 'd' || ch == 'D') app_dashboard(NULL);
+        if (ch == 'd' || ch == 'D') {
+            app_dashboard(NULL);
+            ui_set_fullscreen(true);
+        }
     }
+    ui_set_fullscreen(false);
     sys_clear();
 }
 
@@ -394,47 +394,75 @@ void app_id(const char *arg) {
 }
 
 /* Stopwatch — Space=start/stop, L=lap, R=reset, Q=quit */
+#define STOPWATCH_LAPS_MAX 6
+
 void app_stopwatch(const char *arg) {
     (void)arg;
     bool running = false;
     uint32_t start_ms = 0;
     uint32_t accum_ms = 0;
-    int laps = 0;
-    sys_clear();
-    sys_print("Pico/OS stopwatch\n");
-    sys_print("Space=start/stop  L=lap  R=reset  Q=quit\n\n");
+    uint32_t laps[STOPWATCH_LAPS_MAX];
+    int laps_shown = 0;
+    int lap_serial = 0;
+    bool redraw_laps = false;
+
+    ui_set_fullscreen(true);
+    ui_clear();
+    ui_header("Stopwatch", "Space start/stop");
+    ui_footer("Space start/stop  L lap  R reset  Q quit");
+
     for (;;) {
         uint32_t now = running ? (sys_time_ms() - start_ms + accum_ms) : accum_ms;
-        uint32_t mm = now / 60000U;
-        uint32_t ss = (now / 1000U) % 60U;
-        uint32_t ms = now % 1000U;
-        char line[40];
-        snprintf(line, sizeof line, "\r%02lu:%02lu.%03lu  %s   ",
-                 (unsigned long)mm, (unsigned long)ss, (unsigned long)ms,
-                 running ? "RUN " : "STOP");
-        sys_print(line);
-        int ch = kbd_getc();
+        char value[24];
+        char line[48];
+        clockface_elapsed(now, value, sizeof value);
+        snprintf(line, sizeof line, "%s  %s", value, running ? "RUN " : "STOP");
+        system_row(2, line, UI_ACCENT);
+
+        if (redraw_laps) {
+            redraw_laps = false;
+            for (int i = 0; i < STOPWATCH_LAPS_MAX; i++) {
+                if (i >= laps_shown) {
+                    system_row(4 + i, "", UI_MUTED);
+                    continue;
+                }
+                clockface_elapsed(laps[i], value, sizeof value);
+                snprintf(line, sizeof line, "lap %2d  %s", lap_serial - laps_shown + 1 + i,
+                         value);
+                system_row(4 + i, line, UI_MUTED);
+            }
+        }
+
+        int ch = system_poll_key();
         if (ch == 'q' || ch == 'Q' || ch == 0x03) break;
         if (ch == ' ') {
-            if (running) { accum_ms = now; running = false; }
-            else         { start_ms = sys_time_ms(); running = true; }
+            if (running) {
+                accum_ms = now;
+                running = false;
+            } else {
+                start_ms = sys_time_ms();
+                running = true;
+            }
         } else if (ch == 'r' || ch == 'R') {
-            running = false; accum_ms = 0; laps = 0;
-            sys_clear();
-            sys_print("Pico/OS stopwatch\n");
-            sys_print("Space=start/stop  L=lap  R=reset  Q=quit\n\n");
+            running = false;
+            accum_ms = 0;
+            laps_shown = 0;
+            lap_serial = 0;
+            redraw_laps = true;
         } else if (ch == 'l' || ch == 'L') {
-            laps++;
-            sys_putchar('\n');
-            char ln[48];
-            snprintf(ln, sizeof ln, "  lap %2d  %02lu:%02lu.%03lu\n",
-                     laps,
-                     (unsigned long)mm, (unsigned long)ss, (unsigned long)ms);
-            sys_print(ln);
+            lap_serial++;
+            if (laps_shown < STOPWATCH_LAPS_MAX) {
+                laps[laps_shown++] = now;
+            } else {
+                memmove(laps, laps + 1, (STOPWATCH_LAPS_MAX - 1) * sizeof laps[0]);
+                laps[STOPWATCH_LAPS_MAX - 1] = now;
+            }
+            redraw_laps = true;
         }
         sleep_ms(50);
     }
-    sys_putchar('\n');
+    ui_set_fullscreen(false);
+    sys_clear();
 }
 
 /* Pomodoro timer — 25 min work / 5 min break, Q quits early. */
@@ -449,40 +477,47 @@ void app_pomodoro(const char *arg) {
             if (b >= 1 && b <= 60) break_min = (int)b;
         }
     }
+
+    ui_set_fullscreen(true);
     for (int round = 1;; round++) {
         for (int phase = 0; phase < 2; phase++) {
             int total = (phase == 0 ? work_min : break_min) * 60;
-            const char *label = (phase == 0) ? "WORK " : "BREAK";
-            sys_clear();
-            char hdr[64];
-            snprintf(hdr, sizeof hdr,
-                     "Pomodoro #%d  %s  %d min total\nQ=quit\n\n",
-                     round, label, total / 60);
-            sys_print(hdr);
+            const char *label = (phase == 0) ? "WORK" : "BREAK";
+            char header[32];
+            snprintf(header, sizeof header, "Pomodoro #%d  %s", round, label);
+            ui_clear();
+            ui_header(header, "q quit");
+            ui_footer("Q Quit  Backlight flashes at each phase change");
+
             uint32_t start = sys_time_ms();
             for (;;) {
                 uint32_t elapsed = (sys_time_ms() - start) / 1000U;
                 if ((int)elapsed >= total) break;
                 int rem = total - (int)elapsed;
-                char line[40];
-                snprintf(line, sizeof line, "\r%s  %02d:%02d remaining ",
-                         label, rem / 60, rem % 60);
-                sys_print(line);
-                int ch = kbd_getc();
+                char value[16];
+                char line[56];
+                clockface_countdown((uint32_t)rem, value, sizeof value);
+                snprintf(line, sizeof line, "%s remaining  %d min total", value, total / 60);
+                system_row(3, line, UI_ACCENT);
+
+                int ch = system_poll_key();
                 if (ch == 'q' || ch == 'Q' || ch == 0x03) {
-                    sys_putchar('\n');
+                    ui_set_fullscreen(false);
+                    sys_clear();
                     return;
                 }
                 sleep_ms(250);
             }
-            sys_putchar('\n');
+
             /* Beep three times via backlight flash */
             for (int i = 0; i < 3; i++) {
-                kbd_set_backlight(0);   sleep_ms(120);
-                kbd_set_backlight(255); sleep_ms(120);
+                kbd_set_backlight(0);
+                sleep_ms(120);
+                kbd_set_backlight(255);
+                sleep_ms(120);
             }
-            sys_print(phase == 0 ? "** Take a break! **\n"
-                                 : "** Back to work! **\n");
+            system_row(5, phase == 0 ? "** Take a break! **" : "** Back to work! **",
+                       UI_SUCCESS);
             sleep_ms(1500);
         }
     }

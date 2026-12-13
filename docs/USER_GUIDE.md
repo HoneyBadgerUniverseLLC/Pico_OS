@@ -385,7 +385,10 @@ A simple menu for jumping into the most common tools.
 dashboard
 ```
 
-Shows system status, path information, and app shortcuts.
+A full-screen menu of the common tools. The header shows the device name,
+battery charge and uptime. Each row keeps its historical shortcut letter:
+press the letter, or move with Up and Down and press Enter. Esc or Q
+returns to the shell.
 
 ### System monitor
 
@@ -393,7 +396,23 @@ Shows system status, path information, and app shortcuts.
 sysmon
 ```
 
-Provides a more detailed status readout.
+Shows battery state, charge, uptime, working directory and screen size.
+R refreshes, D opens the dashboard and Q returns to the shell.
+
+### Clock, stopwatch and timer
+
+```text
+clock
+stopwatch
+pomodoro [work] [break]
+```
+
+`clock` keeps a live uptime readout; C opens the calendar and Q quits.
+`stopwatch` (also `timer`) shows elapsed time; Space starts or stops,
+L records a lap, R resets and Q quits. The last six laps stay on screen.
+`pomodoro` alternates work and break phases (25 and 5 minutes by default),
+shows the remaining time, flashes the backlight at each change and quits
+on Q. These tools never modify files.
 
 ## 8. Creative and Fun Tools
 

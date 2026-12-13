@@ -4,6 +4,7 @@
 
 #include "ui/ui.h"
 
+#include <ctype.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -371,8 +372,11 @@ const char *ui_notice(void) {
 
 /* ---- Menu -------------------------------------------------------------- */
 
-int ui_menu(const char *title, const char *subtitle,
-            const char *const *items, int count, int initial) {
+/* Shared menu loop. When `keys` is not NULL, a matching letter selects that
+   row immediately; accelerators take precedence over the j/k/w/s navigation
+   aliases so arrow keys remain the way to move. */
+static int _menu_impl(const char *title, const char *subtitle, const char *const *items,
+                      const char *keys, int count, int initial) {
     if (!items || count <= 0) return -1;
 
     ui_set_fullscreen(true);
@@ -416,18 +420,40 @@ int ui_menu(const char *title, const char *subtitle,
 
         int ch = sys_getchar();
         if (ch == 'q' || ch == 'Q' || ch == 0x1B || ch == 0x03) break;
+        if (ch == '\r' || ch == '\n') {
+            result = sel;
+            break;
+        }
+        if (keys && ch > 0x20 && ch < 0x7F) {
+            char want = (char)tolower((unsigned char)ch);
+            int key_count = (int)strlen(keys);
+            for (int i = 0; i < count && i < key_count; i++) {
+                if (keys[i] && (char)tolower((unsigned char)keys[i]) == want) {
+                    result = i;
+                    break;
+                }
+            }
+            if (result >= 0) break;
+        }
         if (ch == 'k' || ch == 'w' || ch == 0x10 || ch == 0xB5) {
             if (sel > 0) sel--;
         } else if (ch == 'j' || ch == 's' || ch == 0x0E || ch == 0xB4) {
             if (sel + 1 < count) sel++;
-        } else if (ch == '\r' || ch == '\n') {
-            result = sel;
-            break;
         }
     }
 
     ui_set_fullscreen(false);
     return result;
+}
+
+int ui_menu(const char *title, const char *subtitle,
+            const char *const *items, int count, int initial) {
+    return _menu_impl(title, subtitle, items, NULL, count, initial);
+}
+
+int ui_menu_accel(const char *title, const char *subtitle, const char *const *items,
+                  const char *keys, int count, int initial) {
+    return _menu_impl(title, subtitle, items, keys, count, initial);
 }
 
 /* ============================================================

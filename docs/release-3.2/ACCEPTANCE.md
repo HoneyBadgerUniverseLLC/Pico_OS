@@ -13,7 +13,7 @@ current aliases (packages and pkg) before the 3.2 correction.
 | Sprite studio | PARTIAL: indexed canvas, formats, bounded import and undo host-tested; graphical UI needs hardware |
 | Tiny C refinement | PASS (host): blocks, arrays, shifts, diagnostics, cancellation, all bundled samples and line-editor run; full-screen Ctrl+R is build-verified, hardware pending |
 | Organizer and dashboard | PARTIAL: daily dashboard, launcher and shared scratch arena host-tested; hardware verification pending |
-| Legacy tool polish | Pending |
+| Legacy tool polish | PASS (host): keyed dashboard menu, live clock, stopwatch with laps and pomodoro countdown share the UI chrome; hardware visuals pending |
 | All-target builds and hardware acceptance | PARTIAL: all three targets build from the 3.2 tree; PicoCalc hardware qualification pending |
 
 December 13, 2026: `make test`, `make doc-consistency-check`,
@@ -23,7 +23,7 @@ serializers now live in `core/organizer.c` and are exercised directly by
 `test_organizer.c`: strict numeric fields, record and field limits,
 malformed records, and comment retention across rewrites. Habit dates use
 real calendar arithmetic; a rewritable document whose comments exceed the
-preservation pool is refused instead of overwriting the file. All 3733 host
+preservation pool is refused instead of overwriting the file. All 3787 host
 checks pass under ASan/UBSan. `test_apps_organizer.c` drives each organizer
 command through its real entry point against the in-memory FAT card: add,
 complete, undo, delete and purge mutations; comment retention; field limits;
@@ -47,6 +47,19 @@ stack frames, and a daily dashboard summarizes tasks, planner, journal,
 habits and bookmarks and launches each app. Other application modules are
 not yet covered this way.
 
+Milestone 5 polishes the legacy tools. `core/clockface.c` formats uptime,
+stopwatch, countdown and battery readouts with bounded output;
+`test_clockface.c` covers minute, hour and 24-hour boundaries plus small
+buffers. `ui_menu_accel()` keeps arrow and Enter navigation while letting a
+letter select a row, so the dashboard retains its historical shortcut keys.
+The dashboard, clock, system monitor, stopwatch and pomodoro share the same
+header/footer chrome and non-blocking key polling, and the stopwatch keeps
+its last six laps on screen. The host suite now compiles the real
+`ui/ui.c` and `app_system.c` against a virtual text LCD, so
+`test_app_system.c` asserts the drawn header, live readout, lap rows and
+accelerator dispatch. Visual appearance on the PicoCalc LCD is still
+unverified.
+
 On December 13, 2026 the official Arm GNU Toolchain 16.2.Rel1 built all
 three firmware targets from this tree: pico 419640 text / 181072 bss,
 pico2 433448 / 244700 and pico2w 1065744 / 332440. All fit the flash and
@@ -56,11 +69,11 @@ pico2 and pico2w against the committed Mellivora-era baselines
 decision at release candidate time. No physical device or user data was
 modified. Hardware acceptance remains required.
 
-After the Tiny C editor integration, the installed official Arm GNU
-Toolchain 14.3.Rel1 rebuilt all three targets and produced each UF2: pico
-427380 text / 181072 bss, pico2 434092 / 244700 and pico2w 1062060 /
-332440. BSS matches the 16.2.Rel1 figures, so the editor integration adds
-no static RAM; the text difference includes the compiler change. The
+After the Tiny C editor integration and the legacy-tool polish, the
+installed official Arm GNU Toolchain 14.3.Rel1 rebuilt all three targets and
+produced each UF2: pico 427380 text / 181072 bss, pico2 433028 / 244700 and
+pico2w 1060996 / 332440. BSS matches the 16.2.Rel1 figures, so these changes
+add no static RAM; the text difference includes the compiler change. The
 16.2.Rel1 toolchain is no longer present in this environment, so the text
 figures are not a like-for-like comparison. With this build `make size-gate`
 flags text regressions for pico and pico2 against the committed

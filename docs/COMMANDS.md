@@ -271,13 +271,13 @@ without one, so the indexer always records a digest (from a published
 | `2048`                     | 2048 sliding-tile game                            |
 | `minesweeper` / `mines`    | Minesweeper                                       |
 | `games` / `game`          | Game launcher                                        |
-| `stopwatch` / `timer`     | Elapsed-time utility                                 |
-| `pomodoro`                | Focus timer workflow                                 |
+| `stopwatch` / `timer`     | Elapsed time: Space start/stop, L lap, R reset       |
+| `pomodoro`                | Focus timer with work and break countdown phases     |
 | `samples` / `demos`        | Sample programs                                   |
 | `units VALUE FROM TO`      | Convert length, weight, or temperature units      |
 | `pass [N]` / `password [N]`| Generate a random password of N characters        |
-| `home` / `launcher` / `dashboard` | Visual launchers                            |
-| `sysmon` / `monitor` / `status` | System monitor                               |
+| `home` / `launcher` / `dashboard` | Launcher; dashboard is a keyed status menu          |
+| `sysmon` / `monitor` / `status` | Detailed system status                            |
 | `term` / `terminal` / `tty` / `serial` | Full-screen VT100/ANSI serial terminal |
 | `rawterm`                  | Minimal byte pass-through (no emulation)          |
 | `theme`                    | Choose color theme (`noir`, `paper`, `green`, ...) |

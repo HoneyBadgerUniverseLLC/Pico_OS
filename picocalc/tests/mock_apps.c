@@ -4,7 +4,6 @@
 #include "mock_apps.h"
 
 #include <ctype.h>
-#include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -12,6 +11,7 @@
 #include "apps/app_internal.h"
 #include "core/path_util.h"
 #include "kbd.h"
+#include "mapp.h"
 #include "syscall.h"
 #include "ui/ui.h"
 
@@ -21,7 +21,9 @@ int64_t _sys_epoch_offset_ms = 1;
 
 static char _output[16384];
 static size_t _output_len;
+static char _line[256];
 static char _last_line[256];
+static char _last_command[32];
 static char _browsed_path[256];
 static int _today_year = 2026;
 static int _today_month = 12;
@@ -33,6 +35,8 @@ static int _empty_polls;
 static char _lines[16][128];
 static int _line_count;
 static int _line_pos;
+static bool _esc;
+static bool _csi;
 
 static void capture(const char *text) {
     if (!text) return;
@@ -44,12 +48,15 @@ static void capture(const char *text) {
         _output[_output_len] = '\0';
     }
     snprintf(_last_line, sizeof _last_line, "%s", text);
+    _line[0] = '\0';
 }
 
 void mock_apps_reset(void) {
     _output[0] = '\0';
     _output_len = 0;
+    _line[0] = '\0';
     _last_line[0] = '\0';
+    _last_command[0] = '\0';
     _browsed_path[0] = '\0';
     _sys_cwd[0] = '/';
     _sys_cwd[1] = '\0';
@@ -61,6 +68,8 @@ void mock_apps_reset(void) {
     _empty_polls = 0;
     _line_count = 0;
     _line_pos = 0;
+    _esc = false;
+    _csi = false;
 }
 
 void mock_apps_push_key(int key) {
@@ -96,18 +105,43 @@ void mock_apps_putc(char c) {
         _output[_output_len] = '\0';
     }
     if (c == '\n') {
-        _last_line[0] = '\0';
+        if (_line[0]) snprintf(_last_line, sizeof _last_line, "%s", _line);
+        _line[0] = '\0';
         return;
     }
-    size_t len = strlen(_last_line);
-    if (len + 1 < sizeof _last_line) {
-        _last_line[len] = c;
-        _last_line[len + 1] = '\0';
+    size_t len = strlen(_line);
+    if (len + 1 < sizeof _line) {
+        _line[len] = c;
+        _line[len + 1] = '\0';
+    }
+
+    /* Mirror the console into the virtual LCD, suppressing ANSI sequences
+       the way syscall.c does on hardware. */
+    if (_esc) {
+        _csi = c == '[';
+        _esc = false;
+        return;
+    }
+    if (_csi) {
+        if ((unsigned char)c >= 0x40 && (unsigned char)c <= 0x7E) _csi = false;
+        return;
+    }
+    if ((unsigned char)c == 0x1B) {
+        _esc = true;
+        return;
+    }
+    if (c == '\n' || c == '\r' || c == '\b' ||
+        ((unsigned char)c >= 0x20 && (unsigned char)c <= 0x7E)) {
+        lcd_putc(c);
     }
 }
 
 const char *mock_apps_last_line(void) {
-    return _last_line;
+    return _line[0] ? _line : _last_line;
+}
+
+const char *mock_apps_last_command(void) {
+    return _last_command;
 }
 
 int app_read_line(const char *prompt, char *buf, size_t size) {
@@ -151,37 +185,43 @@ const app_settings_state_t *app_settings_get(void) {
     return &settings;
 }
 
-void ui_ok(const char *msg) {
-    capture(msg);
+bool app_run(const char *cmd, const char *arg) {
+    (void)arg;
+    snprintf(_last_command, sizeof _last_command, "%s", cmd ? cmd : "");
+    return true;
 }
 
-void ui_error(const char *what, const char *detail) {
-    char line[256];
-    snprintf(line, sizeof line, "%s: %s", what ? what : "error", detail ? detail : "");
-    capture(line);
+int kbd_battery_percent(void) {
+    return 82;
 }
 
-void ui_line(ui_role_t role, const char *s) {
-    (void)role;
-    capture(s ? s : "");
+void kbd_set_backlight(uint8_t level) {
+    (void)level;
 }
 
-void ui_title(const char *title) {
-    capture(title ? title : "");
+int write_text_file(const char *path, const char *buf, const char *label) {
+    (void)path;
+    (void)buf;
+    (void)label;
+    return -1;
 }
 
-void ui_notify(const char *msg) {
-    (void)msg;
+int32_t mapp_discover(void) {
+    return 0;
 }
 
-void ui_printf(ui_role_t role, const char *fmt, ...) {
-    (void)role;
-    char line[256];
-    va_list ap;
-    va_start(ap, fmt);
-    vsnprintf(line, sizeof line, fmt, ap);
-    va_end(ap);
-    capture(line);
+int32_t mapp_catalog_truncated(void) {
+    return 0;
+}
+
+const mapp_app_t *mapp_catalog_get(uint32_t index) {
+    (void)index;
+    return NULL;
+}
+
+bool mapp_run(const char *name) {
+    (void)name;
+    return false;
 }
 
 bool str_contains_ci(const char *hay, const char *needle) {
@@ -248,4 +288,31 @@ int build_month_local(void) {
 }
 int build_day_local(void) {
     return _today_day;
+}
+
+const char *month_name_local(int month) {
+    static const char *const months[] = {
+        "January", "February", "March",     "April",   "May",      "June",
+        "July",    "August",   "September", "October", "November", "December",
+    };
+    if (month < 1 || month > 12) return "Unknown";
+    return months[month - 1];
+}
+
+int days_in_month_local(int month, int year) {
+    static const int days[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    if (month < 1 || month > 12) return 30;
+    bool leap = ((year % 4 == 0) && (year % 100 != 0)) || (year % 400 == 0);
+    return days[month - 1] + (month == 2 && leap ? 1 : 0);
+}
+
+int day_of_week_local(int y, int m, int d) {
+    if (m < 3) {
+        m += 12;
+        y--;
+    }
+    int k = y % 100;
+    int j = y / 100;
+    int h = (d + (13 * (m + 1)) / 5 + k + k / 4 + j / 4 + 5 * j) % 7;
+    return (h + 6) % 7;
 }

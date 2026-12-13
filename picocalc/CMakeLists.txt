@@ -77,6 +77,7 @@ set(PICOOS_SOURCES
     src/core/textutil.c
     src/core/history.c
     src/core/datetime.c
+    src/core/clockface.c
     src/core/organizer.c
     src/core/sprite.c
     src/core/source_split.c
