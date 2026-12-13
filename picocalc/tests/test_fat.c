@@ -1,4 +1,5 @@
 #include "core/filehash.h"
+#include "core/legacy_text.h"
 #include "core/workspace.h"
 #include <stdlib.h>
 #include "core/lfn.h"
@@ -372,6 +373,27 @@ void test_fat(void) {
 
     CHECK_EQ(fat_unlink("/BIG.BIN"), FAT_OK);
     CHECK_EQ(fat_unlink("/ODD.BIN"), FAT_OK);
+
+    /* The same bounded reader is used by all five legacy organizers. */
+    char text[16];
+    CHECK_EQ(legacy_text_read("/MISSING.TXT", text, sizeof text), 0);
+    CHECK_STR_EQ(text, "");
+    CHECK_EQ(fat_create("/EMPTY.TXT", (const uint8_t *)"", 0), FAT_OK);
+    CHECK_EQ(legacy_text_read("/EMPTY.TXT", text, sizeof text), 0);
+    CHECK_EQ(fat_create("/TODO.TXT", (const uint8_t *)"[ ] task", 8), FAT_OK);
+    CHECK_EQ(legacy_text_read("/TODO.TXT", text, sizeof text), 8);
+    CHECK_STR_EQ(text, "[ ] task");
+    CHECK_EQ(legacy_text_read("/TODO.TXT", text, 9), 8);
+    CHECK_EQ(legacy_text_read("/TODO.TXT", text, 8), LEGACY_TEXT_TOO_LARGE);
+    CHECK_EQ(legacy_text_read("/TODO.TXT", text, 0), LEGACY_TEXT_ERROR);
+    CHECK_EQ(fat_create("/BAD.TXT", (const uint8_t *)"a\0b", 3), FAT_OK);
+    CHECK_EQ(legacy_text_read("/BAD.TXT", text, sizeof text), LEGACY_TEXT_BINARY);
+    CHECK_EQ(legacy_text_read("/OTHER", text, sizeof text), LEGACY_TEXT_ERROR);
+    fake_read_error_lba = ROOT_DIR_LBA;
+    CHECK_EQ(legacy_text_read("/TODO.TXT", text, sizeof text), LEGACY_TEXT_ERROR);
+    fake_read_error_lba = -1;
+    CHECK_EQ(legacy_text_read("/TODO.TXT", text, sizeof text), 8);
+    CHECK_STR_EQ(text, "[ ] task");
 
     fake_read_error_lba = ROOT_DIR_LBA;
     CHECK_EQ(fat_ls("/", capture_entry, &listing), FAT_ERR_IO);

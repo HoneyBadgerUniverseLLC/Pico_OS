@@ -1,0 +1,9 @@
+{
+  "folders": [{"path": "."}],
+  "settings": {"files.exclude": {"**/build": true, "**/build-pico2": true, "**/build-pico2w": true}},
+  "tasks": {"version": "2.0.0", "tasks": [
+    {"label": "Host tests", "type": "shell", "command": "make test", "group": "test", "problemMatcher": []},
+    {"label": "Quality checks", "type": "shell", "command": "make quality-check", "problemMatcher": []},
+    {"label": "All firmware targets", "type": "shell", "command": "make all-targets", "group": "build", "problemMatcher": []}
+  ]}
+}

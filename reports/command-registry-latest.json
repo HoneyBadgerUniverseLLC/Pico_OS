@@ -428,6 +428,10 @@
     "source": "shell completion"
   },
   {
+    "name": "packages",
+    "source": "app dispatch"
+  },
+  {
     "name": "pager",
     "source": "shell completion"
   },
@@ -454,6 +458,10 @@
   {
     "name": "ping",
     "source": "shell completion"
+  },
+  {
+    "name": "pkg",
+    "source": "app dispatch"
   },
   {
     "name": "plan",

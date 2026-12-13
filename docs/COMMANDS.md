@@ -165,7 +165,7 @@ For the user-friendly tour, see [USER_GUIDE.md](USER_GUIDE.md).
 | `hbput` | `hbput HOST:PORT/h/ROOM TO ROOTFILE`: send an existing root 8.3 file of 1–4096 bytes to mac or gizmo; verify the relay digest. Inspect failed offers before retrying. |
 | `hblife` | `hblife HEXROWS`: compute a packed Life stripe locally from 3–10 hex-encoded bytes including two halo rows. |
 | `hblifework` | `hblifework HOST:PORT/h/ROOM`: request one bounded Life work unit over Wi-Fi and submit its computed result. |
-| `mpkg`                           | Package manager (see below)                  |
+| `mpkg` / `packages` / `pkg`      | Package manager (see below)                  |
 | `netstat`                        | Show open sockets                            |
 
 ### mpkg — package manager

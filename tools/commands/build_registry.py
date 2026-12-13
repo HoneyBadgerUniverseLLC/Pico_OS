@@ -32,9 +32,9 @@ def extract_shell_cmds(text: str):
 
 
 def extract_app_cmds(text: str):
-    m = re.search(r"static\s+bool\s+app_dispatch_named\s*\([^)]*\)\s*\{[^{}]*?\bapp_cmd_entry_t\s+table\[\]\s*=\s*\{(.*?)\};", text, re.S)
+    m = re.search(r"\bapp_cmd_entry_t\s+table\[\]\s*=\s*\{(.*?)\};", text, re.S)
     if not m:
-        return []
+        raise ValueError("Application dispatch table not found")
     body = m.group(1)
     return re.findall(r'\{\s*"([^"]+)"\s*,', body)
 
