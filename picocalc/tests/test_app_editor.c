@@ -63,6 +63,34 @@ void test_app_editor(void) {
     app_edit("/Q.TC");
     CHECK(printed("14\n"));
 
+    /* A dirty quit offers save, discard or cancel. */
+    reset_card();
+    CHECK(put_file("/D.TC", "int x = 1;"));
+    mock_apps_push_line("append int y = 2;");
+    mock_apps_push_line("quit");
+    mock_apps_push_key('d');
+    app_edit("/D.TC");
+    CHECK(get_file("/D.TC", text, sizeof text));
+    CHECK_STR_EQ(text, "int x = 1;");
+
+    reset_card();
+    CHECK(put_file("/C.TC", "int x = 1;"));
+    mock_apps_push_line("append int y = 2;");
+    mock_apps_push_line("quit");
+    mock_apps_push_key('c');
+    mock_apps_push_line("quit!");
+    app_edit("/C.TC");
+    CHECK(printed("cancelled"));
+
+    reset_card();
+    CHECK(put_file("/S.TC", "int x = 1;"));
+    mock_apps_push_line("append int y = 2;");
+    mock_apps_push_line("quit");
+    mock_apps_push_key('s');
+    app_edit("/S.TC");
+    CHECK(get_file("/S.TC", text, sizeof text));
+    CHECK_STR_EQ(text, "int x = 1;\nint y = 2;");
+
     /* An empty buffer reports instead of running. */
     reset_card();
     mock_apps_push_line("run");

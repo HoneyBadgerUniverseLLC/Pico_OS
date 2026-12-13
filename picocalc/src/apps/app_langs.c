@@ -93,6 +93,7 @@ static int tinyc_brace_delta(const char *s) {
 }
 
 static void tinyc_exec_line(char *line);
+static bool tinyc_interrupt(void);
 
 static void tinyc_error(const char *message) {
     char out[96];
@@ -1767,7 +1768,7 @@ static void tinyc_exec_stmt(char *stmt) {
                 tinyc_error("loop limit reached (1024 iterations)");
                 break;
             }
-            if (sys_interrupted()) {
+            if (tinyc_interrupt()) {
                 sys_clear_interrupt();
                 tinyc_error("interrupted");
                 g_tinyc_env.stop = true;
@@ -1825,7 +1826,7 @@ static void tinyc_exec_stmt(char *stmt) {
                 tinyc_error("loop limit reached (1024 iterations)");
                 break;
             }
-            if (sys_interrupted()) {
+            if (tinyc_interrupt()) {
                 sys_clear_interrupt();
                 tinyc_error("interrupted");
                 g_tinyc_env.stop = true;
@@ -1901,6 +1902,15 @@ static void tinyc_exec_stmt(char *stmt) {
     tinyc_error("unknown statement");
 }
 
+/* Ctrl-C from the console or keypad. Applications run without the shell's
+   line reader, so long loops must poll for the interrupt themselves. */
+static bool tinyc_interrupt(void) {
+    if (sys_interrupted()) return true;
+    int ch = getchar_timeout_us(0);
+    if (ch == PICO_ERROR_TIMEOUT) ch = kbd_getc();
+    return ch == 0x03;
+}
+
 static void tinyc_exec_line(char *line) {
     char *statements[TINYC_LINE_STMTS];
     int count = source_split_statements(line, statements, TINYC_LINE_STMTS);
@@ -1930,7 +1940,7 @@ void app_tinyc_source(char *source) {
          line = strtok_r(NULL, "\n", &saveptr)) {
         line_no++;
         rtrim_in_place(line);
-        if (sys_interrupted()) {
+        if (tinyc_interrupt()) {
             sys_clear_interrupt();
             tinyc_error("interrupted");
             break;

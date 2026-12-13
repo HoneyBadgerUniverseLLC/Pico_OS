@@ -39,6 +39,13 @@ void test_tinyc(void) {
     run_source("int x = 1;\nbad statement\n");
     CHECK(strstr(mock_apps_output(), "TinyC: line 2: unknown statement") != NULL);
 
+    /* Ctrl-C is polled even when no shell line reader is active. */
+    reset_card();
+    char loop_src[] = "int i = 0;\nwhile (i < 1000000) { i = i + 1; }\nprint(i);\n";
+    mock_apps_push_key(0x03);
+    app_tinyc_source(loop_src);
+    CHECK(strstr(mock_apps_output(), "interrupted") != NULL);
+
     /* Multiple statements on one line. */
     run("int x = 1; x = x + 4; print(x);\n");
     CHECK_STR_EQ(mock_apps_output(), "5\n");

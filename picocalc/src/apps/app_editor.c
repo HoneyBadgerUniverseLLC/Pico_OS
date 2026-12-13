@@ -276,7 +276,8 @@ void app_edit(const char *arg) {
             print_line("run                 execute the buffer as Tiny C");
             print_line("save                write file to disk");
             print_line("saveas PATH         write to a different file");
-            print_line("quit or quit!       leave editor");
+            print_line("quit                leave; prompts if unsaved");
+            print_line("quit!               leave and discard changes");
         } else if (ci_eq(cmd, "status") || ci_eq(cmd, "info")) {
             editor_status(&g_editor);
         } else if (ci_eq(cmd, "list") || ci_eq(cmd, "view")) {
@@ -342,8 +343,17 @@ void app_edit(const char *arg) {
         } else if (ci_eq(cmd, "quit!") || ci_eq(cmd, "q!")) {
             break;
         } else if (ci_eq(cmd, "quit") || ci_eq(cmd, "exit") || ci_eq(cmd, "q")) {
-            if (g_editor.dirty) print_line("edit: unsaved changes; use save or quit!");
-            else break;
+            if (!g_editor.dirty) break;
+            /* A single-key choice beats requiring '!' on a handheld keyboard. */
+            print_line("unsaved changes: S save, D discard, C cancel");
+            int key = sys_getchar();
+            if (key == 's' || key == 'S') {
+                if (editor_save(&g_editor, g_editor.path)) break;
+            } else if (key == 'd' || key == 'D') {
+                break;
+            } else {
+                print_line("edit: cancelled");
+            }
         } else {
             print_line("edit: unknown command (type help)");
         }

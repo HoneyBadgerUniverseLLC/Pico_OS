@@ -192,7 +192,7 @@ static void paint(screen_t *s) {
         row(s, y, buf, n == line ? margin+(int)(col-s->left) : -1, margin);
     }
     row(s, LCD_ROWS-2, *s->message ? s->message : "^K Cut  ^U Paste  ^Z Undo  ^L Numbers", -1, 0);
-    row(s, LCD_ROWS-1, " ^S Save ^R Run ^W Find ^O Mode ^X Exit", -1, 0);
+    row(s, LCD_ROWS-1, " ^S Save ^R Run ^W Find ^X/Esc Exit", -1, 0);
 }
 
 static bool save_screen(screen_t *s) {
@@ -257,7 +257,7 @@ static void edit_loop(screen_t *s) {
         size_t p = b->pos;
         bool ok = true;
         switch (k) {
-        case 24: case 3:
+        case 24: case 3: case 27:
             if (!b->dirty) {
                 if ((s->exists || s->owns) && !checkpoint_write(s, false)) ui_notify("Session not updated");
                 return;

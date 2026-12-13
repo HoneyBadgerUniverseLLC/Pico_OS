@@ -25,7 +25,7 @@ serializers now live in `core/organizer.c` and are exercised directly by
 `test_organizer.c`: strict numeric fields, record and field limits,
 malformed records, and comment retention across rewrites. Habit dates use
 real calendar arithmetic; a rewritable document whose comments exceed the
-preservation pool is refused instead of overwriting the file. All 3948 host
+preservation pool is refused instead of overwriting the file. All 3961 host
 checks pass under ASan/UBSan. `test_apps_organizer.c` drives each organizer
 command through its real entry point against the in-memory FAT card: add,
 complete, undo, delete and purge mutations; comment retention; field limits;
@@ -76,6 +76,14 @@ arithmetic and modulus, comparison flags, colon definitions with nested
 calls, `emit`, backslash comments, `bye` termination and unknown-word
 reporting.
 
+Hardware feedback after the first flash found the editors hard to leave.
+Tiny C loops ran without the shell line reader and could not see Ctrl-C, the
+full-screen editor ignored Esc, and a dirty line-editor `quit` required
+`quit!`. Tiny C now polls the console and keypad in its loop guards, Esc
+exits the screen editor with the usual discard confirmation, and `quit`
+offers S save, D discard or C cancel. `test_app_editor.c` covers the three
+choices and `test_tinyc.c` covers the Ctrl-C path.
+
 On December 13, 2026 the official Arm GNU Toolchain 16.2.Rel1 built all
 three firmware targets from this tree: pico 419640 text / 181072 bss,
 pico2 433448 / 244700 and pico2w 1065744 / 332440. All fit the flash and
@@ -87,8 +95,8 @@ modified. Hardware acceptance remains required.
 
 After the Tiny C editor integration and the legacy-tool polish, the
 installed official Arm GNU Toolchain 14.3.Rel1 rebuilt all three targets and
-produced each UF2: pico 427508 text / 181072 bss, pico2 433268 / 244700 and
-pico2w 1061236 / 332440. BSS matches the 16.2.Rel1 figures, so these changes
+produced each UF2: pico 428020 text / 181072 bss, pico2 433628 / 244700 and
+pico2w 1061604 / 332440. BSS matches the 16.2.Rel1 figures, so these changes
 add no static RAM; the text difference includes the compiler change. The
 16.2.Rel1 toolchain is no longer present in this environment, so the text
 figures are not a like-for-like comparison. With this build `make size-gate`
