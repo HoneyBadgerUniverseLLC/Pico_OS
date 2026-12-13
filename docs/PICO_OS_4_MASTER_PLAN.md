@@ -34,7 +34,7 @@ Governing principles, in priority order:
 
 ## Current baseline
 
-Source `20feae1` on `origin/development/pico-4.0.0`, 2026-12-13.
+Baseline `20feae1`; current work is on `development/pico-4.0.0`. The measured build in the qualification record includes the boot and `kbdtest` increments.
 
 - Host tests: 4200 checks, 0 failures under ASan/UBSan.
 - All three firmware targets build with Arm GNU 14.3.Rel1 and patched Pico

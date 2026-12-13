@@ -16,7 +16,7 @@ A skipped or unavailable test is not a pass.
 
 | Item | Value |
 | --- | --- |
-| Source | `20feae1` on `development/pico-4.0.0` |
+| Baseline | `20feae1`; measured build follows the boot and `kbdtest` increments on `development/pico-4.0.0` |
 | Compiler | Arm GNU Toolchain 14.3.Rel1 (`arm-none-eabi-gcc` 14.3.1) |
 | Host analysis | Homebrew LLVM 19.1.7 (`clang-tidy`, `clang-format`) |
 | CMake / Make | 4.1.0 / GNU Make 3.81, macOS |
