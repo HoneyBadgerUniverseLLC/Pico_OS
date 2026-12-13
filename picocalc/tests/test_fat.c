@@ -15,6 +15,7 @@
 
 static uint8_t fake_disk[FAKE_SECTOR_COUNT][512];
 static sd_result_t fake_init_result = SD_OK;
+static int32_t writes_left = -1;
 static int32_t fake_read_error_lba = -1;
 
 sd_result_t sd_init(void) {
@@ -29,6 +30,8 @@ sd_result_t sd_read_block(uint32_t lba, uint8_t *buf) {
 
 sd_result_t sd_write_block(uint32_t lba, const uint8_t *buf) {
     if (lba >= FAKE_SECTOR_COUNT) return SD_ERROR;
+    if (writes_left == 0) return SD_ERROR;
+    if (writes_left > 0) writes_left--;
     memcpy(fake_disk[lba], buf, 512);
     return SD_OK;
 }
@@ -126,6 +129,39 @@ void test_fat(void) {
     CHECK_EQ(fat_ls("/", capture_entry, &partition_listing), FAT_OK);
     CHECK_EQ(partition_listing.count, 1);
     CHECK_STR_EQ(partition_listing.name, "PART.TXT");
+
+    /* Cut power at successive sector boundaries, including publication and
+       reclamation. The visible long-name file must be entirely old or new. */
+    int failures = 0, successes = 0;
+    for (int limit = 0; limit < 16; limit++) {
+        format_fake_fat16();
+        CHECK_EQ(fat_mount(), FAT_OK);
+        CHECK_EQ(fat_create("/_ATOMIC.TMP", extra, sizeof extra), FAT_OK);
+        CHECK_EQ(fat_create("/Document file.txt", extra, sizeof extra), FAT_OK);
+        writes_left = limit;
+        fat_result_t result = fat_write_atomic("/Document file.txt", contents, sizeof contents);
+        writes_left = -1;
+        CHECK_EQ(fat_mount(), FAT_OK);
+        CHECK_EQ(fat_open("/Document file.txt", &file), FAT_OK);
+        if (result == FAT_OK) {
+            successes++;
+            CHECK_EQ(file.size, sizeof contents);
+            CHECK_EQ(fat_read(&file, received, sizeof contents), sizeof contents);
+            CHECK(memcmp(received, contents, sizeof contents) == 0);
+        } else {
+            failures++;
+            CHECK_EQ(file.size, sizeof extra);
+            CHECK_EQ(fat_read(&file, received, sizeof extra), sizeof extra);
+            CHECK(memcmp(received, extra, sizeof extra) == 0);
+        }
+        CHECK_EQ(fat_open("/_ATOMIC.TMP", &file), FAT_OK);
+        CHECK_EQ(fat_read(&file, received, sizeof extra), sizeof extra);
+        CHECK(memcmp(received, extra, sizeof extra) == 0);
+    }
+    CHECK(failures > 0 && successes > 0);
+    CHECK_EQ(fat_write_atomic("/Document file.txt", NULL, 0), FAT_OK);
+    CHECK_EQ(fat_open("/Document file.txt", &file), FAT_OK);
+    CHECK_EQ(file.size, 0);
 
     format_fake_fat16();
     CHECK_EQ(fat_mount(), FAT_OK);
