@@ -74,10 +74,10 @@ static inline void checkpoint_hash(const checkpoint_t *r, size_t size, uint8_t d
 static inline const char *checkpoint_error(const checkpoint_t *r, size_t size, size_t cap) {
     if (size < sizeof *r) return "Session header incomplete";
     if (size - sizeof *r > cap) return "Session exceeds editor capacity";
-    if (memcmp(r->magic, "PICOED1", 8)) return "Unknown session format";
+    if (memcmp(r->magic, "PICOED1", 8) != 0) return "Unknown session format";
     uint8_t digest[32];
     checkpoint_hash(r, size, digest);
-    if (memcmp(digest, r->digest, 32)) return "Session checksum mismatch";
+    if (memcmp(digest, r->digest, 32) != 0) return "Session checksum mismatch";
     if (r->dirty > 1 || r->crlf > 1) return "Invalid session flags";
     if (r->path[0] != '/' || !r->path[1] || !memchr(r->path, 0, sizeof r->path))
         return "Invalid document path";

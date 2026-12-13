@@ -134,6 +134,6 @@ void app_recent(const char *arg) {
         return;
     }
     char path[256];
-    strcpy(path, history->path[n]);
+    copy_cstr(path, sizeof path, history->path[n]);
     documents_open(path, path, false);
 }

@@ -847,8 +847,8 @@ static void browser_render(browser_state_t *br, int sel) {
     ui_clear();
     char title[32];
     snprintf(title, sizeof title, "Files %lu/%lu",
-             (unsigned long)(1 + br->page.offset / BROWSE_ITEMS_MAX),
-             (unsigned long)(br->page.seen ? 1 + (br->page.seen-1) / BROWSE_ITEMS_MAX : 1));
+             1UL + br->page.offset / BROWSE_ITEMS_MAX,
+             br->page.seen ? 1UL + (br->page.seen-1) / BROWSE_ITEMS_MAX : 1UL);
     ui_header(title, br->cwd);
 
     const int top_row = 1;

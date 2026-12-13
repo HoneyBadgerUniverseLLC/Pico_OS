@@ -73,7 +73,7 @@ static bool checkpoint_write(screen_t *s, bool dirty) {
     checkpoint_t *old;
     fat_result_t rc = checkpoint_read(&old, NULL, NULL);
     if (rc != FAT_OK && rc != FAT_ERR_NOTFOUND) return false;
-    bool blocked = old && old->dirty && (!s->owns || strcmp(old->path, s->path));
+    bool blocked = old && old->dirty && (!s->owns || strcmp(old->path, s->path) != 0);
     bool remove = !blocked && !dirty && !s->exists && s->owns && old && old->dirty;
     free(old);
     if (blocked) return false;
@@ -224,14 +224,14 @@ static void edit_loop(screen_t *s) {
             s->pending = false;
             bool saved = checkpoint_write(s, b->dirty);
             if (!confirm && !searching)
-                strcpy(s->message, saved ? "Session checkpoint saved" : "No checkpoint - check SD or resume");
+                copy_cstr(s->message, sizeof s->message, saved ? "Session checkpoint saved" : "No checkpoint - check SD or resume");
             continue;
         }
         s->message[0] = 0;
         if (confirm) {
             if (k == 'y' || k == 'Y') {
                 if (s->owns && !checkpoint_write(s, false)) {
-                    strcpy(s->message, "Cannot clear draft. Check card.");
+                    copy_cstr(s->message, sizeof s->message, "Cannot clear draft. Check card.");
                     confirm = false;
                     continue;
                 }
@@ -245,7 +245,7 @@ static void edit_loop(screen_t *s) {
             if (k == 27 || k == 3) searching = false;
             else if (k == 13 || k == 10) {
                 searching = false;
-                if (!text_find(b, s->find)) strcpy(s->message, "No match");
+                if (!text_find(b, s->find)) copy_cstr(s->message, sizeof s->message, "No match");
             } else if ((k == 8 || k == 127) && n) s->find[n-1] = 0;
             else if (k >= 32 && k <= 126 && n+1 < sizeof s->find) {
                 s->find[n] = (char)k;
@@ -263,16 +263,16 @@ static void edit_loop(screen_t *s) {
                 return;
             }
             confirm = true;
-            strcpy(s->message, "Discard unsaved edits? Y / N");
+            copy_cstr(s->message, sizeof s->message, "Discard unsaved edits? Y / N");
             break;
         case 19:
             if (save_screen(s)) {
                 s->pending = false;
-                strcpy(s->message, checkpoint_write(s, false) ? "Saved" : "Saved - session unchanged");
-            } else strcpy(s->message, "Save failed - check size or card");
+                copy_cstr(s->message, sizeof s->message, checkpoint_write(s, false) ? "Saved" : "Saved - session unchanged");
+            } else copy_cstr(s->message, sizeof s->message, "Save failed - check size or card");
             break;
-        case 23: searching = true; s->find[0] = 0; strcpy(s->message, "Find: _"); break;
-        case 7: if (!text_find(b, s->find)) strcpy(s->message, "No match"); break;
+        case 23: searching = true; s->find[0] = 0; copy_cstr(s->message, sizeof s->message, "Find: _"); break;
+        case 7: if (!text_find(b, s->find)) copy_cstr(s->message, sizeof s->message, "No match"); break;
         case 12: s->numbers = !s->numbers; memset(s->cache, 0, sizeof s->cache); break;
         case 15: b->overwrite = !b->overwrite; break;
         case 26: text_reverse(b); break;
@@ -287,11 +287,11 @@ static void edit_loop(screen_t *s) {
         case 25: case 11: {
             size_t start = text_start(b, p), end = text_end(b, p);
             if (end < b->len) ++end;
-            if (end-start > sizeof system_clip.data-1) strcpy(s->message, "Line too long to cut");
+            if (end-start > sizeof system_clip.data-1) copy_cstr(s->message, sizeof s->message, "Line too long to cut");
             else if (end > start) {
                 (void)clip_store(&system_clip, b->data+start, end-start);
                 if (k == 11) ok = text_change(b, start, system_clip.len, NULL, 0);
-                else strcpy(s->message, "Line copied");
+                else copy_cstr(s->message, sizeof s->message, "Line copied");
             }
             break;
         }
@@ -304,7 +304,7 @@ static void edit_loop(screen_t *s) {
             }
         }
         if (b->dirty || s->owns) s->pending = true;
-        if (!ok) strcpy(s->message, "Buffer full - edit refused");
+        if (!ok) copy_cstr(s->message, sizeof s->message, "Buffer full - edit refused");
     }
 }
 
@@ -337,7 +337,7 @@ static void screen_open(const char *path, checkpoint_t *restore, size_t length) 
         b->dirty = true;
         s->crlf = restore->crlf;
         s->owns = s->tracking = true;
-        strcpy(s->message, "Recovered draft - Ctrl+S replaces file");
+        copy_cstr(s->message, sizeof s->message, "Recovered draft - Ctrl+S replaces file");
     } else if (rc == FAT_OK) {
         if (file.size > b->cap || (file.size && fat_read(&file, g_app_io_buf, file.size) != (int32_t)file.size))
             goto fail;
@@ -358,7 +358,7 @@ static void screen_open(const char *path, checkpoint_t *restore, size_t length) 
     if (restore) b->pos = restore->pos <= b->len ? restore->pos : b->len;
     if (s->tracking && !restore && editor_pending()) {
         s->tracking = false;
-        strcpy(s->message, "Draft pending - use resume after exit");
+        copy_cstr(s->message, sizeof s->message, "Draft pending - use resume after exit");
     }
     bool cursor = lcd_cursor_enabled(), block = lcd_cursor_is_block();
     lcd_cursor_enable(false, false);

@@ -28,11 +28,12 @@ static inline void recent_touch(recent_list_t *list, const char *path) {
         ++i;
     if (!i && list->count) return;
     char copy[256];
-    strcpy(copy, path);
+    size_t bytes = strlen(path) + 1;
+    memcpy(copy, path, bytes);
     if (i == list->count && list->count < RECENT_LIMIT) ++list->count;
     if (i == RECENT_LIMIT) --i;
     memmove(list->path + 1, list->path, (size_t)i * sizeof list->path[0]);
-    strcpy(list->path[0], copy);
+    memcpy(list->path[0], copy, bytes);
 }
 
 static inline document_action_t document_action(const char *path, bool edit_text) {
