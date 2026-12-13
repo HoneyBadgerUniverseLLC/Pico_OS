@@ -67,6 +67,22 @@ repository in `PicoOS-releases/3.2-hardware-test` show the progression:
 | `b8c4e1a` | 3998 | wall clock and adjustable offset |
 | `f158365` | 4003 | built-in HB PILOT |
 
+### Independent branches reviewed
+
+- `development/pico-3.2-sprite` (`107629f`) adds an opt-in `sprite -g`
+  studio on the older monochrome editor. It is based on `e90133c`, which is
+  in this history, but it predates and overlaps `1750cda` (12:56), the
+  indexed-colour studio already present here with palette, `HBS1`
+  import/export and `test_sprite.c` coverage. It was not merged: it would add
+  a competing editor and a second save format that the SDK cannot consume
+  directly.
+- `integration/pico-3.2-heritage` (`5d99ad3`) preserves an alternate
+  organizer allocation experiment explicitly for comparison. It was not
+  merged.
+- Other refs with commits outside this history are older release or
+  maintenance lines (2.7.0, `develop/picocalc-next`, the CYW43 review).
+  None is a subsequent 3.2 fix.
+
 At `f158365`, the independent `pilot-build.log` reports 4003 host checks,
 Pico 433428/183324, Pico 2 439332/246952 and Pico 2 W 1070284/334692. Those
 figures match this worktree's baseline exactly, confirming the same source and
@@ -186,6 +202,7 @@ All commands were run in this worktree.
 | `make command-registry-check` | PASS |
 | `make quality-check` (after volume increment) | PASS: baseline/doc/registry/size reports, 4193 host checks, simulator, mdev and Hub tests |
 | Physical keyboard smoke (owner report) | PASS: keyboard functions properly; image identity and lockup endurance not recorded |
+| Independent sprite branch review | NOT MERGED: `107629f` overlaps the newer indexed studio `1750cda` already in HEAD |
 | Attached-device identity | Pico 2 W, serial `63809708A57E4F05`; pre-repair image identified by the missing `Keyboard:` line |
 | Flash repaired Pico 2 W UF2 | PASS: SHA-256 `f2a8e901455c0d2e308569de32194905dcd5133597e433a667a780791cdb62ff` written via BOOTSEL; device rebooted |
 | Post-flash physical smoke | PASS: keypad input observed; `battery` 100%; `sysinfo` at 84 s shows `Keyboard: OK, 0 failed polls` |
