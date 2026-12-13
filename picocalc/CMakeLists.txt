@@ -99,6 +99,7 @@ set(PICOOS_SOURCES
     src/core/vt100.c
     src/core/xmodem.c
     src/core/i2cdetect.c
+    src/core/kbd_core.c
     src/core/workbench.c
     src/net.c
     src/netapps.c

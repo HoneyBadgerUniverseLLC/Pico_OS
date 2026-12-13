@@ -43,4 +43,10 @@ void kbd_clear_repeat(void);
 /* Returns true if the device is currently charging (bit 7 of battery register). */
 bool kbd_is_charging(void);
 
+/* True when the last keyboard poll reached the controller. */
+bool kbd_controller_ok(void);
+
+/* Consecutive failed keyboard polls; cleared by a successful read. */
+uint32_t kbd_controller_errors(void);
+
 uint8_t kbd_backlight(void);

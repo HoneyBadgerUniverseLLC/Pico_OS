@@ -60,12 +60,13 @@ shell loop:
 | `apps/app_hw.c` | Hardware Workbench: VT100 terminal, GPIO/PWM/I2C commands, XMODEM/YMODEM |
 | `apps/text.c`, `apps/fs.c`, `apps/hex.c` | Text, filesystem, and hex utilities |
 | `mapp.c`       | `.bite` loader: discovery, RAM arena, relocation, and the app ABI jump table |
-| `core/`        | Portable logic with host tests: expressions, shell parsing, paths, names, regex, globs, text, history, date conversion, JSON, SHA-256, file hashing, indexed graphics surfaces, package planning, theme files and discovery, `.bite` image validation, pin map, VT100, XMODEM, i2cdetect, and workbench commands |
+| `core/`        | Portable logic with host tests: expressions, shell parsing, paths, names, regex, globs, text, history, date conversion, JSON, SHA-256, file hashing, indexed graphics surfaces, package planning, theme files and discovery, `.bite` image validation, pin map, VT100, XMODEM, i2cdetect, keyboard events, and workbench commands |
 | `ui/ui.c/.h`   | Semantic colour roles, built-in and card-loaded palettes, header/footer, menus, notifications |
 | `pipe.c/.h`    | Bounded in-RAM pipeline input/output                         |
 | `console.c/.h` | Blocking line input shared by apps and the HAL                |
 | `audio.c/.h`   | PWM tone output on the stereo pins                            |
-| `kbd.c/.h`     | I2C driver for STM32 co-processor; key repeat; backlight       |
+| `kbd.c/.h`     | I2C1 transport for the STM32 co-processor; bus recovery; backlight and battery |
+| `core/kbd_core.c/.h` | Keyboard event decoding, bounded retries, recovery resync and repeat gating |
 | `lcd.c/.h`     | ILI9488 SPI driver; software framebuffer; ANSI parser          |
 | `sd.c/.h`      | Raw SPI SD-card block driver (CMD0..CMD58)                     |
 | `fat.c/.h`     | FAT16/FAT32 read/write (ls, mkdir, open, write, unlink)        |
@@ -117,17 +118,21 @@ out_char/out_str -> ANSI parser -> framebuffer cell write
 ### Keyboard pipeline
 
 ```text
-STM32 MCU -> I2C1 reg 0x09 -> kbd_getc()
-                                |
-                                v
-                    Ctrl/Shift translation
-                                |
-                                v
-        kbd_get_repeat()  (software repeat after delay)
-                                |
-                                v
+STM32 MCU -> I2C1 reg 0x09 -> kbd.c transport (bounded retry, bus recovery)
+                                        |
+                                        v
+                 core/kbd_core.c  decode, Ctrl/Shift translation,
+                 edge detection, recovery resync, repeat gating
+                                        |
+                                        v
                        read_input() -> shell
 ```
+
+A successful zero read means no key is held, so a lost release event stops
+repeat instead of typing forever. Repeat also requires the controller to have
+confirmed the same key within the hold window. A failed transfer is retried,
+then the bus is reset at most once per interval; the key that was down across
+the reset is swallowed so recovery cannot replay a keystroke.
 
 ### SD / FAT pipeline
 

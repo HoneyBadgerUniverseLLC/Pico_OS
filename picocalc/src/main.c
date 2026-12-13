@@ -1220,6 +1220,8 @@ static void cmd_sysinfo(void) {
     } else {
         out_str("  Battery gauge: unavailable\n");
     }
+    out_fmt("  Keyboard: %s, %lu failed polls\n", kbd_controller_ok() ? "OK" : "controller fault",
+            (unsigned long)kbd_controller_errors());
     out_str("  Battery gauge history (percent, 1 min/sample): ");
     if (stats.battery_history_count == 0) {
         out_str("no samples");

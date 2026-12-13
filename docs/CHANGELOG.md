@@ -4,6 +4,16 @@ All notable changes to **Pico/OS** are documented here.
 
 The format follows Keep a Changelog and Semantic Versioning.
 
+## [4.0.0] - Unreleased
+
+- Move keyboard event decoding, bounded transport retries, controller-recovery
+  resync and repeat gating into the host-tested `core/kbd_core.c`. A lost
+  release, a dead controller or a long polling gap no longer leaves a key
+  repeating forever, and a controller reset no longer replays the key that was
+  held. Bus recovery now verifies the controller before reporting success,
+  failed battery reads clear the charging flag, backlight changes keep the last
+  accepted level, and `sysinfo` reports keyboard health.
+
 ## [3.2.0] - Unreleased
 
 - Open the daily organizer dashboard and preserve comments in legacy records.

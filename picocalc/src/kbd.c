@@ -8,6 +8,7 @@
 #include "kbd.h"
 #include "picocalc_hw.h"
 #include "core1.h"
+#include "core/kbd_core.h"
 
 #include "pico/stdlib.h"
 #include "pico/mutex.h"
@@ -16,21 +17,23 @@
 
 #include <stdio.h>
 
+#define KBD_I2C_TIMEOUT_US 50000u
+#define KBD_READY_MS 16u
+#define KBD_MUTEX_TIMEOUT_MS 25u
+
 static int _inited = 0;
-static int _ctrl_held = 0;
 static bool _last_charging = false;
 
 /* Protect I2C1 access: core0 (shell/apps) and core1 (status bar) both
  * touch the keyboard controller on RP2350. */
 static mutex_t _kbd_i2c_mtx;
 
-/* Key repeat tracking */
-static int      _last_key = -1;
-static uint32_t _last_press_ms = 0;
-static uint32_t _last_repeat_ms = 0;
-static bool     _key_consumed = false;  /* true after kbd_getc fires once for a held key */
-#define KEY_REPEAT_DELAY_MS   500
-#define KEY_REPEAT_RATE_MS    100
+/* Portable event, retry and repeat state shared with the host tests. */
+static kbd_state_t _kbd;
+
+static uint32_t _kbd_now_ms(void) {
+    return (uint32_t)to_ms_since_boot(get_absolute_time());
+}
 
 /* Recover stuck I2C bus.  De-init the peripheral, bit-bang SCL until SDA
  * is released, issue a STOP, then re-init the controller. */
@@ -43,16 +46,7 @@ static bool _kbd_wait_scl(void) {
     return false;
 }
 
-static void _kbd_i2c_recover(void) {
-    static uint32_t last_recovery;
-    static bool recovered;
-    uint32_t now = time_us_32();
-    if (recovered && (uint32_t)(now - last_recovery) < 250000u) return;
-    recovered = true;
-    last_recovery = now;
-    _ctrl_held = 0;
-    _last_key = -1;
-    _key_consumed = false;
+static bool _kbd_bus_recover(void) {
     _last_charging = false;
     i2c_deinit(KBD_I2C_PORT);
     gpio_set_dir(KBD_PIN_SDA, GPIO_IN);
@@ -88,17 +82,39 @@ static void _kbd_i2c_recover(void) {
     gpio_set_function(KBD_PIN_SCL, GPIO_FUNC_I2C);
     gpio_pull_up(KBD_PIN_SDA);
     gpio_pull_up(KBD_PIN_SCL);
+
+    /* A re-initialized peripheral is not proof the co-processor is back.
+     * Run one full register exchange before reporting success. */
+    uint8_t reg = KBD_REG_KEY;
+    if (i2c_write_timeout_us(KBD_I2C_PORT, KBD_I2C_ADDR, &reg, 1, false, KBD_I2C_TIMEOUT_US) != 1)
+        return false;
+    sleep_ms(KBD_READY_MS);
+    uint16_t drain = 0;
+    return i2c_read_timeout_us(KBD_I2C_PORT, KBD_I2C_ADDR, (uint8_t *)&drain, 2, false,
+                               KBD_I2C_TIMEOUT_US) == 2;
 }
 
-static void _kbd_write_reg(uint8_t reg, uint8_t value) {
-    if (!_inited) return;
+/* Throttle resets so a dead controller is probed at most once per interval. */
+static bool _kbd_recover_throttled(void) {
+    if (!kbd_core_should_recover(&_kbd, _kbd_now_ms())) return false;
+    kbd_core_prepare_recovery(&_kbd);
+    return _kbd_bus_recover();
+}
+
+static bool _kbd_write_reg(uint8_t reg, uint8_t value) {
+    if (!_inited) return false;
     uint8_t msg[2] = { reg, value };
-    if (i2c_write_timeout_us(KBD_I2C_PORT, KBD_I2C_ADDR, msg, 2, false, 50000) != 2)
-        _kbd_i2c_recover();
+    if (i2c_write_timeout_us(KBD_I2C_PORT, KBD_I2C_ADDR, msg, 2, false, KBD_I2C_TIMEOUT_US) == 2)
+        return true;
+    if (_kbd_recover_throttled() &&
+        i2c_write_timeout_us(KBD_I2C_PORT, KBD_I2C_ADDR, msg, 2, false, KBD_I2C_TIMEOUT_US) == 2)
+        return true;
+    return false;
 }
 
 void kbd_init(void) {
     mutex_init(&_kbd_i2c_mtx);
+    kbd_core_reset(&_kbd);
     i2c_init(KBD_I2C_PORT, KBD_I2C_SPEED);
     gpio_set_function(KBD_PIN_SDA, GPIO_FUNC_I2C);
     gpio_set_function(KBD_PIN_SCL, GPIO_FUNC_I2C);
@@ -107,86 +123,42 @@ void kbd_init(void) {
     _inited = 1;
 }
 
-static int read_key(bool terminal) {
-    int result = -1;
+static int _kbd_transport_read(void *ctx, uint16_t *raw) {
+    (void)ctx;
     if (!_inited) return -1;
 
-    if (!mutex_enter_timeout_ms(&_kbd_i2c_mtx, 25)) return -1;
-
     uint8_t reg = KBD_REG_KEY;
-    int ret = i2c_write_timeout_us(KBD_I2C_PORT, KBD_I2C_ADDR, &reg, 1, false, 50000);
-    if (ret != 1) { _kbd_i2c_recover(); goto kbd_getc_done; }
+    int ret = i2c_write_timeout_us(KBD_I2C_PORT, KBD_I2C_ADDR, &reg, 1, false, KBD_I2C_TIMEOUT_US);
+    if (ret != 1) return -1;
 
     /* The co-processor needs ~16 ms to prepare the response. */
     uint32_t sleep_start = time_us_32();
-    sleep_ms(16);
+    sleep_ms(KBD_READY_MS);
     core1_metrics_add_idle(time_us_32() - sleep_start);
 
     uint16_t buf = 0;
-    ret = i2c_read_timeout_us(KBD_I2C_PORT, KBD_I2C_ADDR, (uint8_t *)&buf, 2, false, 50000);
-    if (ret != 2) { _kbd_i2c_recover(); goto kbd_getc_done; }
-    if (buf == 0) goto kbd_getc_done;
+    ret = i2c_read_timeout_us(KBD_I2C_PORT, KBD_I2C_ADDR, (uint8_t *)&buf, 2, false,
+                              KBD_I2C_TIMEOUT_US);
+    if (ret != 2) return -1;
+    *raw = buf;
+    return 0;
+}
 
-    /* Ctrl key state transitions */
-    if (buf == KBD_CTRL_RELEASE) { _ctrl_held = 0; goto kbd_getc_done; }
-    if (buf == KBD_CTRL_HELD)    { _ctrl_held = 1; goto kbd_getc_done; }
+static bool _kbd_transport_recover(void *ctx) {
+    (void)ctx;
+    return _kbd_bus_recover();
+}
 
-    /* Low byte is status, high byte is keycode */
-    uint8_t status  = (uint8_t)(buf & 0xFF);
-    uint8_t keycode = (uint8_t)(buf >> 8);
+static const kbd_io_t _kbd_io = {
+    .read = _kbd_transport_read,
+    .recover = _kbd_transport_recover,
+    .ctx = NULL,
+};
 
-    /* ClockworkPi STM32 keyboard.h reports Ctrl separately from the
-       legacy 0x7E hold/release events handled above. */
-    if (keycode == 0xA5) {
-        _ctrl_held = status == KBD_STAT_PRESSED || status == 2;
-        goto kbd_getc_done;
-    }
-
-    if (status != KBD_STAT_PRESSED) {
-        /* Key released — reset edge-detect state */
-        if (_last_key >= 0) {
-            _last_key = -1;
-            _key_consumed = false;
-        }
-        goto kbd_getc_done;
-    }
-
-    if (keycode == 0xB1) keycode = 27; /* Esc */
-    if (keycode == 0xD0) { /* Shift+Esc (Break), never auto-repeat */
-        kbd_clear_repeat();
-        result = terminal ? 0x1D : 3;
-        goto kbd_getc_done;
-    }
-
-    /* Validate keycode is in printable ASCII or known control range */
-    if (keycode == 0 || (keycode > 0x7E &&
-        (keycode < 0xB4 || keycode > 0xB7))) goto kbd_getc_done;
-
-    /* Normalize physical Left (B4) and Down (B6) to the historical OS key ABI. */
-    if (keycode == 0xB4) keycode = 0xB6;
-    else if (keycode == 0xB6) keycode = 0xB4;
-
-    /* Caps Lock and Shift can produce upper-case codes even with Ctrl held. */
-    if (_ctrl_held && keycode >= 'A' && keycode <= 'Z') keycode += 'a' - 'A';
-    if (_ctrl_held && ((keycode >= 'a' && keycode <= 'z') || keycode == ']')) {
-        _last_key = -1; /* don't repeat control chars */
-        _key_consumed = false;
-        result = keycode == ']' ? 0x1D : keycode - 'a' + 1;
-        goto kbd_getc_done;
-    }
-
-    /* Edge-detect: only fire once per physical press; repeat is via kbd_get_repeat() */
-    if ((int)keycode == _last_key && _key_consumed) goto kbd_getc_done;
-
-    /* Track for key repeat */
-    uint32_t now = to_ms_since_boot(get_absolute_time());
-    _last_key = (int)keycode;
-    _last_press_ms = now;
-    _last_repeat_ms = 0;
-    _key_consumed = true;
-    result = (int)keycode;
-
-kbd_getc_done:
+static int read_key(bool terminal) {
+    if (!_inited) return -1;
+    if (!mutex_enter_timeout_ms(&_kbd_i2c_mtx, KBD_MUTEX_TIMEOUT_MS)) return -1;
+    int result = kbd_core_poll(&_kbd, &_kbd_io, _kbd_now_ms(), terminal);
     mutex_exit(&_kbd_i2c_mtx);
     return result;
 }
@@ -195,22 +167,13 @@ int kbd_getc(void) { return read_key(false); }
 
 int kbd_terminal_getc(void) { return read_key(true); }
 
-int kbd_get_repeat(void) {
-    if (_last_key < 0) return -1;
-    uint32_t now = to_ms_since_boot(get_absolute_time());
-    uint32_t elapsed = now - _last_press_ms;
-    if (elapsed < KEY_REPEAT_DELAY_MS) return -1;
-    if (_last_repeat_ms == 0 || (now - _last_repeat_ms) >= KEY_REPEAT_RATE_MS) {
-        _last_repeat_ms = now;
-        return _last_key;
-    }
-    return -1;
-}
+int kbd_get_repeat(void) { return kbd_core_repeat(&_kbd, _kbd_now_ms()); }
 
-void kbd_clear_repeat(void) {
-    _last_key = -1;
-    _key_consumed = false;
-}
+void kbd_clear_repeat(void) { kbd_core_clear_repeat(&_kbd); }
+
+bool kbd_controller_ok(void) { return kbd_core_controller_ok(&_kbd); }
+
+uint32_t kbd_controller_errors(void) { return kbd_core_transport_errors(&_kbd); }
 
 static uint8_t applied_level;
 uint8_t kbd_backlight(void) { return applied_level; }
@@ -224,10 +187,11 @@ void kbd_set_backlight(uint8_t level) {
     if (lcd_level > 240) lcd_level = 240;
     if (lcd_level > 0 && lcd_level < 16) lcd_level = 16;
 
-    if (!mutex_enter_timeout_ms(&_kbd_i2c_mtx, 25)) return;
-    _kbd_write_reg(KBD_REG_LCD_BKLT, lcd_level);
-    _kbd_write_reg(KBD_REG_KBD_BKLT, level);
-    applied_level = level;
+    if (!mutex_enter_timeout_ms(&_kbd_i2c_mtx, KBD_MUTEX_TIMEOUT_MS)) return;
+    bool lcd_ok = _kbd_write_reg(KBD_REG_LCD_BKLT, lcd_level);
+    (void)_kbd_write_reg(KBD_REG_KBD_BKLT, level);
+    /* Keep reporting the last brightness the panel actually accepted. */
+    if (lcd_ok) applied_level = level;
     mutex_exit(&_kbd_i2c_mtx);
 }
 
@@ -235,17 +199,26 @@ int kbd_battery_percent(void) {
     int result = -1;
     if (!_inited) return -1;
 
-    if (!mutex_enter_timeout_ms(&_kbd_i2c_mtx, 25)) return -1;
+    if (!mutex_enter_timeout_ms(&_kbd_i2c_mtx, KBD_MUTEX_TIMEOUT_MS)) return -1;
 
     uint8_t reg = KBD_REG_BAT;
-    int ret = i2c_write_timeout_us(KBD_I2C_PORT, KBD_I2C_ADDR, &reg, 1, false, 50000);
-    if (ret != 1) { _kbd_i2c_recover(); goto kbd_bat_done; }
+    int ret = i2c_write_timeout_us(KBD_I2C_PORT, KBD_I2C_ADDR, &reg, 1, false, KBD_I2C_TIMEOUT_US);
+    if (ret != 1) {
+        _last_charging = false;
+        (void)_kbd_recover_throttled();
+        goto kbd_bat_done;
+    }
 
-    sleep_ms(16);
+    sleep_ms(KBD_READY_MS);
 
     uint16_t buf = 0;
-    ret = i2c_read_timeout_us(KBD_I2C_PORT, KBD_I2C_ADDR, (uint8_t *)&buf, 2, false, 50000);
-    if (ret != 2) { _kbd_i2c_recover(); goto kbd_bat_done; }
+    ret = i2c_read_timeout_us(KBD_I2C_PORT, KBD_I2C_ADDR, (uint8_t *)&buf, 2, false,
+                              KBD_I2C_TIMEOUT_US);
+    if (ret != 2) {
+        _last_charging = false;
+        (void)_kbd_recover_throttled();
+        goto kbd_bat_done;
+    }
 
     /* High byte holds percentage; bit 7 = charging flag */
     uint8_t pct = (uint8_t)(buf >> 8);
