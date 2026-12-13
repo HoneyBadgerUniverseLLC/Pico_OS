@@ -1866,6 +1866,62 @@ static void tinyc_exec_line(char *line) {
     }
 }
 
+/* Execute NUL-terminated Tiny C source. The buffer is modified in place:
+   strtok_r() replaces line breaks with terminators while parsing. Shared by
+   `tcc FILE` and the editor's run command so unsaved buffers execute the
+   same way as files. */
+void app_tinyc_source(char *source) {
+    if (!source) return;
+    g_tinyc_env.stop = false;
+    char *saveptr = NULL;
+    int line_no = 0;
+    int block_depth = 0;
+    size_t block_len = 0;
+    int block_start = 0;
+    for (char *line = strtok_r(source, "\n", &saveptr); line;
+         line = strtok_r(NULL, "\n", &saveptr)) {
+        line_no++;
+        rtrim_in_place(line);
+        if (sys_interrupted()) {
+            sys_clear_interrupt();
+            tinyc_error("interrupted");
+            break;
+        }
+        int delta = tinyc_brace_delta(line);
+        if (block_depth == 0 && delta == 0) {
+            g_tinyc_line = line_no;
+            tinyc_exec_line(line);
+        } else {
+            if (block_len == 0) block_start = line_no;
+            size_t need = strlen(line);
+            if (block_len + need + 2 > sizeof g_tinyc_block) {
+                tinyc_error("block too large");
+                block_depth = 0;
+                block_len = 0;
+                continue;
+            }
+            if (block_len) g_tinyc_block[block_len++] = ' ';
+            memcpy(g_tinyc_block + block_len, line, need);
+            block_len += need;
+            g_tinyc_block[block_len] = '\0';
+            block_depth += delta;
+            if (block_depth < 0) {
+                tinyc_error("unexpected '}'");
+                block_depth = 0;
+                block_len = 0;
+            } else if (block_depth == 0) {
+                g_tinyc_line = block_start;
+                tinyc_exec_line(g_tinyc_block);
+                block_len = 0;
+            }
+        }
+        if (g_tinyc_env.stop) break;
+    }
+    if (block_len || block_depth) tinyc_error("missing '}'");
+    g_tinyc_line = 0;
+    g_tinyc_env.stop = false;
+}
+
 void app_tinyc(const char *arg) {
     const char *path = skip_ws(arg);
     g_tinyc_env.stop = false;
@@ -1874,53 +1930,7 @@ void app_tinyc(const char *arg) {
         char file_buf[APP_READ_MAX + 1];
         int n = read_text_file(path, file_buf, sizeof file_buf, "tcc");
         if (n < 0) return;
-        char *saveptr = NULL;
-        int line_no = 0;
-        int block_depth = 0;
-        size_t block_len = 0;
-        int block_start = 0;
-        for (char *line = strtok_r(file_buf, "\n", &saveptr); line;
-             line = strtok_r(NULL, "\n", &saveptr)) {
-            line_no++;
-            rtrim_in_place(line);
-            if (sys_interrupted()) {
-                sys_clear_interrupt();
-                tinyc_error("interrupted");
-                break;
-            }
-            int delta = tinyc_brace_delta(line);
-            if (block_depth == 0 && delta == 0) {
-                g_tinyc_line = line_no;
-                tinyc_exec_line(line);
-            } else {
-                if (block_len == 0) block_start = line_no;
-                size_t need = strlen(line);
-                if (block_len + need + 2 > sizeof g_tinyc_block) {
-                    tinyc_error("block too large");
-                    block_depth = 0;
-                    block_len = 0;
-                    continue;
-                }
-                if (block_len) g_tinyc_block[block_len++] = ' ';
-                memcpy(g_tinyc_block + block_len, line, need);
-                block_len += need;
-                g_tinyc_block[block_len] = '\0';
-                block_depth += delta;
-                if (block_depth < 0) {
-                    tinyc_error("unexpected '}'");
-                    block_depth = 0;
-                    block_len = 0;
-                } else if (block_depth == 0) {
-                    g_tinyc_line = block_start;
-                    tinyc_exec_line(g_tinyc_block);
-                    block_len = 0;
-                }
-            }
-            if (g_tinyc_env.stop) break;
-        }
-        if (block_len || block_depth) tinyc_error("missing '}'");
-        g_tinyc_line = 0;
-        g_tinyc_env.stop = false;
+        app_tinyc_source(file_buf);
         return;
     }
 

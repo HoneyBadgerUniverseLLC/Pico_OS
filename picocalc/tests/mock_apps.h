@@ -12,11 +12,14 @@
 void mock_apps_reset(void);
 const char *mock_apps_output(void);
 const char *mock_apps_last_line(void);
-const char *mock_apps_edited_path(void);
 void mock_apps_set_today(int year, int month, int day);
 
 /* Queue keys consumed by sys_getchar()/kbd_getc(). */
 void mock_apps_push_key(int key);
+
+/* Queue lines returned by app_read_line(); an empty queue returns -1 so a
+   missing script cannot hang a test. */
+void mock_apps_push_line(const char *line);
 
 /* Append raw console output (sys_putchar/sys_print). */
 void mock_apps_putc(char c);

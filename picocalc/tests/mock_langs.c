@@ -31,12 +31,6 @@ bool shell_run_script(const char *path, bool quiet) {
     return false;
 }
 
-int app_read_line(const char *prompt, char *buf, size_t size) {
-    (void)prompt;
-    if (size) buf[0] = '\0';
-    return -1;
-}
-
 int read_text_file(const char *path, char *buf, size_t cap, const char *label) {
     (void)label;
     if (!buf || cap == 0) return -1;

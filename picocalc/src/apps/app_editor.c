@@ -199,6 +199,31 @@ static bool editor_save(editor_state_t *ed, const char *destination) {
     return true;
 }
 
+/* Serialise the buffer and run it as Tiny C. The joined source uses the
+   shared APP_READ_MAX+1 scratch arena; the line editor can hold more text
+   than one run, so refuse before that arena would overflow. */
+static void editor_run(editor_state_t *ed) {
+    size_t off = 0;
+    for (int i = 0; i < ed->line_count; i++) {
+        size_t len = strlen(ed->lines[i]);
+        bool more = i + 1 < ed->line_count;
+        if (len + (more ? 1U : 0U) >= sizeof g_app_io_buf - off) {
+            ui_error("run", "program exceeds the Tiny C size limit");
+            return;
+        }
+        memcpy(g_app_io_buf + off, ed->lines[i], len);
+        off += len;
+        if (more) g_app_io_buf[off++] = '\n';
+    }
+    g_app_io_buf[off] = 0;
+    if (off == 0) {
+        print_line("edit: nothing to run");
+        return;
+    }
+    if (ed->path[0]) ui_title(ed->path);
+    app_tinyc_source((char *)g_app_io_buf);
+}
+
 static void editor_append_mode(editor_state_t *ed) {
     print_line("append mode: enter lines, single '.' to finish");
     while (ed->line_count < EDIT_LINES_MAX) {
@@ -227,7 +252,7 @@ void app_edit(const char *arg) {
 
     app_draw_header("Edit");
     print_line("Pico/OS line editor");
-    print_line("Commands: status, list, append, ins, set, del, find, save, saveas, quit");
+    print_line("Commands: status, list, append, ins, set, del, find, run, save, saveas, quit");
     editor_status(&g_editor);
 
     while (1) {
@@ -248,6 +273,7 @@ void app_edit(const char *arg) {
             print_line("set N TEXT          replace line N");
             print_line("del N               delete line N");
             print_line("find TEXT           search for text in the buffer");
+            print_line("run                 execute the buffer as Tiny C");
             print_line("save                write file to disk");
             print_line("saveas PATH         write to a different file");
             print_line("quit or quit!       leave editor");
@@ -299,6 +325,8 @@ void app_edit(const char *arg) {
             }
         } else if (ci_eq(cmd, "find") || ci_eq(cmd, "grep")) {
             editor_find(&g_editor, s);
+        } else if (ci_eq(cmd, "run") || ci_eq(cmd, "tcc")) {
+            editor_run(&g_editor);
         } else if (ci_eq(cmd, "saveas")) {
             char newpath[APP_TOKEN_MAX];
             next_token(s, newpath, sizeof newpath);

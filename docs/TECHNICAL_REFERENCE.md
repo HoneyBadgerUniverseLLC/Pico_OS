@@ -231,6 +231,11 @@ Main limits:
 - loops stop after 1024 iterations; Ctrl-C interrupts a running loop
 - file diagnostics name the source line
 
+`app_tinyc_source()` executes a NUL-terminated buffer in place, so `tcc FILE`
+and the editors share one execution path. The line editor's `run` command
+and the full-screen editor's Ctrl+R execute the current buffer without
+writing it to the card.
+
 ## 10. Network Layer (Pico 2W Only)
 
 When built for the Pico 2W board (`make pico2w`), the firmware includes a WiFi networking stack.

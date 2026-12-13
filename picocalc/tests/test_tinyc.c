@@ -24,7 +24,21 @@ static void run(const char *program) {
     app_tinyc("/T.TC");
 }
 
+static void run_source(const char *program) {
+    reset_card();
+    char source[256];
+    snprintf(source, sizeof source, "%s", program);
+    app_tinyc_source(source);
+}
+
 void test_tinyc(void) {
+    /* The editor entry point runs a buffer without reading the card. */
+    run_source("clear; int x = 1;\nprint(x + 1);");
+    CHECK_STR_EQ(mock_apps_output(), "TinyC: state cleared\n2\n");
+
+    run_source("int x = 1;\nbad statement\n");
+    CHECK(strstr(mock_apps_output(), "TinyC: line 2: unknown statement") != NULL);
+
     /* Multiple statements on one line. */
     run("int x = 1; x = x + 4; print(x);\n");
     CHECK_STR_EQ(mock_apps_output(), "5\n");

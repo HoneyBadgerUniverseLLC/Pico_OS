@@ -96,7 +96,7 @@ For the user-friendly tour, see [USER_GUIDE.md](USER_GUIDE.md).
 | `crc32 <file>`               | CRC-32 (ISO-HDLC) checksum of a file                 |
 | `tee <file>`                 | Tee stdin to file (and stdout)                       |
 | `write <file>`               | Read stdin until `.` line, write to file             |
-| `edit <file>` / `bedit`      | Line editor (files up to the RAM buffer; long lines refused) |
+| `edit <file>` / `bedit`      | Line editor (`run` executes the buffer as Tiny C; long lines refused) |
 | `browse` / `files`           | Visual file browser                                  |
 
 ## Shell

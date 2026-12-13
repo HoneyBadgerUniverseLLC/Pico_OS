@@ -4,6 +4,7 @@
 #include "mock_apps.h"
 
 #include <ctype.h>
+#include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -21,7 +22,6 @@ int64_t _sys_epoch_offset_ms = 1;
 static char _output[16384];
 static size_t _output_len;
 static char _last_line[256];
-static char _edited_path[256];
 static char _browsed_path[256];
 static int _today_year = 2026;
 static int _today_month = 12;
@@ -30,6 +30,9 @@ static int _keys[16];
 static int _key_count;
 static int _key_pos;
 static int _empty_polls;
+static char _lines[16][128];
+static int _line_count;
+static int _line_pos;
 
 static void capture(const char *text) {
     if (!text) return;
@@ -47,7 +50,6 @@ void mock_apps_reset(void) {
     _output[0] = '\0';
     _output_len = 0;
     _last_line[0] = '\0';
-    _edited_path[0] = '\0';
     _browsed_path[0] = '\0';
     _sys_cwd[0] = '/';
     _sys_cwd[1] = '\0';
@@ -57,10 +59,17 @@ void mock_apps_reset(void) {
     _key_count = 0;
     _key_pos = 0;
     _empty_polls = 0;
+    _line_count = 0;
+    _line_pos = 0;
 }
 
 void mock_apps_push_key(int key) {
     if (_key_count < (int)(sizeof _keys / sizeof _keys[0])) _keys[_key_count++] = key;
+}
+
+void mock_apps_push_line(const char *line) {
+    if (_line_count >= (int)(sizeof _lines / sizeof _lines[0])) return;
+    snprintf(_lines[_line_count++], sizeof _lines[0], "%s", line ? line : "");
 }
 
 int kbd_getc(void) {
@@ -100,8 +109,13 @@ void mock_apps_putc(char c) {
 const char *mock_apps_last_line(void) {
     return _last_line;
 }
-const char *mock_apps_edited_path(void) {
-    return _edited_path;
+
+int app_read_line(const char *prompt, char *buf, size_t size) {
+    (void)prompt;
+    if (buf && size) buf[0] = '\0';
+    if (_line_pos >= _line_count) return -1;
+    snprintf(buf, size, "%s", _lines[_line_pos++]);
+    return (int)strlen(buf);
 }
 
 void mock_apps_set_today(int year, int month, int day) {
@@ -118,8 +132,8 @@ void app_draw_header(const char *title) {
     (void)title;
 }
 
-void app_edit(const char *arg) {
-    snprintf(_edited_path, sizeof _edited_path, "%s", arg ? arg : "");
+void app_screen_edit(const char *path) {
+    (void)path;
 }
 
 void app_browse(const char *arg) {
@@ -145,6 +159,43 @@ void ui_error(const char *what, const char *detail) {
     char line[256];
     snprintf(line, sizeof line, "%s: %s", what ? what : "error", detail ? detail : "");
     capture(line);
+}
+
+void ui_line(ui_role_t role, const char *s) {
+    (void)role;
+    capture(s ? s : "");
+}
+
+void ui_title(const char *title) {
+    capture(title ? title : "");
+}
+
+void ui_notify(const char *msg) {
+    (void)msg;
+}
+
+void ui_printf(ui_role_t role, const char *fmt, ...) {
+    (void)role;
+    char line[256];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(line, sizeof line, fmt, ap);
+    va_end(ap);
+    capture(line);
+}
+
+bool str_contains_ci(const char *hay, const char *needle) {
+    if (!needle || !*needle) return true;
+    for (; *hay; hay++) {
+        const char *h = hay;
+        const char *n = needle;
+        while (*h && *n && tolower((unsigned char)*h) == tolower((unsigned char)*n)) {
+            h++;
+            n++;
+        }
+        if (!*n) return true;
+    }
+    return false;
 }
 
 const char *next_token(const char *s, char *tok, size_t tok_sz) {

@@ -192,7 +192,7 @@ static void paint(screen_t *s) {
         row(s, y, buf, n == line ? margin+(int)(col-s->left) : -1, margin);
     }
     row(s, LCD_ROWS-2, *s->message ? s->message : "^K Cut  ^U Paste  ^Z Undo  ^L Numbers", -1, 0);
-    row(s, LCD_ROWS-1, " ^S Save  ^W Find  ^O Mode  ^X Exit", -1, 0);
+    row(s, LCD_ROWS-1, " ^S Save ^R Run ^W Find ^O Mode ^X Exit", -1, 0);
 }
 
 static bool save_screen(screen_t *s) {
@@ -275,6 +275,24 @@ static void edit_loop(screen_t *s) {
         case 7: if (!text_find(b, s->find)) copy_cstr(s->message, sizeof s->message, "No match"); break;
         case 12: s->numbers = !s->numbers; memset(s->cache, 0, sizeof s->cache); break;
         case 15: b->overwrite = !b->overwrite; break;
+        case 18: {
+            if (b->len == 0) {
+                copy_cstr(s->message, sizeof s->message, "Nothing to run");
+                break;
+            }
+            /* The editor buffer never exceeds APP_READ_MAX, so this copy into
+               the shared APP_READ_MAX+1 arena always terminates. */
+            memcpy(g_app_io_buf, b->data, b->len);
+            g_app_io_buf[b->len] = 0;
+            ui_clear();
+            print_line(s->path);
+            app_tinyc_source((char *)g_app_io_buf);
+            print_line("");
+            print_line("any key returns to the editor");
+            (void)read_key(s);
+            memset(s->cache, 0, sizeof s->cache);
+            break;
+        }
         case 26: text_reverse(b); break;
         case 1: b->pos = text_start(b, p); break;
         case 5: b->pos = text_end(b, p); break;

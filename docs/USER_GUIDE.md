@@ -257,6 +257,7 @@ for the original line editor over serial or on the handheld.
 | --- | --- |
 | Arrows, Ctrl+A, Ctrl+E | Move, start of line, end of line |
 | Ctrl+S | Save to the current path |
+| Ctrl+R | Run the buffer as Tiny C, then return to editing |
 | Ctrl+X | Exit. Press Y to discard unsaved edits or N to return |
 | Ctrl+W, Enter | Find text, wrapping at the end |
 | Ctrl+G | Find next |
@@ -269,6 +270,9 @@ for the original line editor over serial or on the handheld.
 Use `settings set numbers off` or `settings set numbers on` to save the
 line-number default. A star in the title marks unsaved changes. The cursor
 position is shown as line and column. Long lines scroll horizontally.
+Ctrl+R runs the current buffer as Tiny C and returns to the editor; the
+file on the card is only changed when you save. The line editor accepts
+`run` (or `tcc`) as a command for the same purpose.
 
 The screen editor accepts ASCII text with tabs and consistent LF or CRLF
 endings. Tabs occupy one cell. The saved file including line endings must
@@ -628,6 +632,11 @@ Statements and braced blocks may span several lines. File diagnostics
 name the failing line. A loop stops after 1024 iterations, and Ctrl-C
 interrupts a running loop. Every bundled Tiny C sample runs on the host
 test harness.
+
+To try changes without saving, open the file in an editor and run the
+buffer directly: `run` in the line editor, or Ctrl+R in the full-screen
+editor. The buffer is executed in memory and the card copy is unchanged
+until you save.
 
 ## 12. Network Commands (Pico 2W Only)
 
