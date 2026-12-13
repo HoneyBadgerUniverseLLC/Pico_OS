@@ -131,6 +131,17 @@ physical lockup, backlight changes across sleep/wake, and whether the repair
 clears the reported lockup. Those need the PicoCalc and a power-cycle
 baseline; the failure stays open until a physical run recovers without one.
 
+Independent 3.2 session evidence, December 13: session `76b3768c` worked in
+`Pico-OS-3.2` from 13:34 to 15:12. At 15:11 its serial transcript on a
+Pico 2 W running v3.1.0 (built 14:02:06) showed USB alive and the shell
+prompt present, but the command line could not be typed into; `battery`
+reported `Battery info unavailable`, matching the reported keypad+battery
+lockup. Its `i2cdetect` scanned i2c0 (GP8/GP9), not the keyboard's i2c1
+(GP6/GP7), so that scan did not exercise the failing bus. The session was
+interrupted before it diagnosed the cause. Its editor and Tiny C fixes are
+committed in `f158365` and already inherited here; no code from that session
+is missing.
+
 Owner report, December 13, 2026: the keyboard functions properly on hardware.
 
 Attached-device check, same day: `/dev/cu.usbmodem112301` is a Pico 2 W
@@ -202,6 +213,7 @@ All commands were run in this worktree.
 | `make command-registry-check` | PASS |
 | `make quality-check` (after volume increment) | PASS: baseline/doc/registry/size reports, 4193 host checks, simulator, mdev and Hub tests |
 | Physical keyboard smoke (owner report) | PASS: keyboard functions properly; image identity and lockup endurance not recorded |
+| Independent 3.2 session review | Found session `76b3768c`; its v3.1.0 transcript records the keypad+battery lockup; its code is in `f158365` |
 | Independent sprite branch review | NOT MERGED: `107629f` overlaps the newer indexed studio `1750cda` already in HEAD |
 | Attached-device identity | Pico 2 W, serial `63809708A57E4F05`; pre-repair image identified by the missing `Keyboard:` line |
 | Flash repaired Pico 2 W UF2 | PASS: SHA-256 `f2a8e901455c0d2e308569de32194905dcd5133597e433a667a780791cdb62ff` written via BOOTSEL; device rebooted |
