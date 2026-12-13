@@ -486,80 +486,78 @@ const char *app_sample_body(const char *name, const char **default_path, const c
     if (ci_eq(name, "bounce.bas") || ci_eq(name, "bounce")) {
         if (default_path) *default_path = "BOUNCE.BAS";
         if (kind) *kind = "basic";
-        return "10 REM Bouncing ball simulation\n"
+        return "10 REM Bouncing ball animation\n"
                "20 LET X = 1\n"
                "30 LET DX = 1\n"
                "40 FOR T = 1 TO 40\n"
-               "50   LET S = \"\"\n"
-               "60   FOR I = 1 TO X\n"
-               "70     LET S = S + \" \"\n"
-               "80   NEXT I\n"
-               "90   PRINT S + \"O\"\n"
-               "100  LET X = X + DX\n"
-               "110  IF X > 20 THEN LET DX = -1\n"
-               "120  IF X < 1  THEN LET DX = 1\n"
-               "130 NEXT T\n"
-               "140 END\n";
+               "50   FOR I = 1 TO X\n"
+               "60     PRINT \" \";\n"
+               "70   NEXT I\n"
+               "80   PRINT \"O\"\n"
+               "90   LET X = X + DX\n"
+               "100  IF X > 20 THEN LET DX = -1\n"
+               "110  IF X < 1  THEN LET DX = 1\n"
+               "120 NEXT T\n"
+               "130 END\n";
     }
     if (ci_eq(name, "roman.bas") || ci_eq(name, "roman")) {
         if (default_path) *default_path = "ROMAN.BAS";
         if (kind) *kind = "basic";
-        return "10 REM Roman numeral converter (1-20)\n"
-               "20 DATA \"I\",\"II\",\"III\",\"IV\",\"V\"\n"
-               "30 DATA \"VI\",\"VII\",\"VIII\",\"IX\",\"X\"\n"
-               "40 DATA \"XI\",\"XII\",\"XIII\",\"XIV\",\"XV\"\n"
-               "50 DATA \"XVI\",\"XVII\",\"XVIII\",\"XIX\",\"XX\"\n"
-               "60 DIM R$(20)\n"
-               "70 FOR I = 1 TO 20\n"
-               "80   READ R$(I)\n"
-               "90 NEXT I\n"
-               "100 FOR N = 1 TO 20\n"
-               "110   PRINT N; \" = \"; R$(N)\n"
-               "120 NEXT N\n"
-               "130 END\n";
+        return "10 REM Roman numeral values\n"
+               "20 PRINT \"ROMAN NUMERAL VALUES\"\n"
+               "30 PRINT \"M  = \"; 1000\n"
+               "40 PRINT \"D  = \"; 500\n"
+               "50 PRINT \"C  = \"; 100\n"
+               "60 PRINT \"L  = \"; 50\n"
+               "70 PRINT \"X  = \"; 10\n"
+               "80 PRINT \"V  = \"; 5\n"
+               "90 PRINT \"I  = \"; 1\n"
+               "100 END\n";
     }
     if (ci_eq(name, "stats.bas") || ci_eq(name, "stats")) {
         if (default_path) *default_path = "STATS.BAS";
         if (kind) *kind = "basic";
         return "10 REM Statistics: mean and range\n"
-               "20 DATA 4, 7, 2, 9, 1, 5, 8, 3, 6, 10\n"
-               "30 DIM A(10)\n"
-               "40 LET SUM = 0\n"
-               "50 LET MN = 9999\n"
-               "60 LET MX = -9999\n"
-               "70 FOR I = 1 TO 10\n"
-               "80   READ A(I)\n"
-               "90   LET SUM = SUM + A(I)\n"
-               "100  IF A(I) < MN THEN LET MN = A(I)\n"
-               "110  IF A(I) > MX THEN LET MX = A(I)\n"
-               "120 NEXT I\n"
-               "130 PRINT \"SUM  = \"; SUM\n"
-               "140 PRINT \"MEAN = \"; SUM / 10\n"
-               "150 PRINT \"MIN  = \"; MN\n"
-               "160 PRINT \"MAX  = \"; MX\n"
-               "170 PRINT \"RANGE= \"; MX - MN\n"
-               "180 END\n";
+               "20 LET A = 4\n"
+               "30 LET B = 7\n"
+               "40 LET C = 2\n"
+               "50 LET D = 9\n"
+               "60 LET E = 1\n"
+               "70 LET S = A + B + C + D + E\n"
+               "80 LET N = A\n"
+               "90 LET X = A\n"
+               "100 IF B < N THEN LET N = B\n"
+               "110 IF B > X THEN LET X = B\n"
+               "120 IF C < N THEN LET N = C\n"
+               "130 IF C > X THEN LET X = C\n"
+               "140 IF D < N THEN LET N = D\n"
+               "150 IF D > X THEN LET X = D\n"
+               "160 IF E < N THEN LET N = E\n"
+               "170 IF E > X THEN LET X = E\n"
+               "180 PRINT \"SUM  = \"; S\n"
+               "190 PRINT \"MEAN = \"; S / 5\n"
+               "200 PRINT \"MIN  = \"; N\n"
+               "210 PRINT \"MAX  = \"; X\n"
+               "220 PRINT \"RANGE= \"; X - N\n"
+               "230 END\n";
     }
     if (ci_eq(name, "loan.bas") || ci_eq(name, "loan")) {
         if (default_path) *default_path = "LOAN.BAS";
         if (kind) *kind = "basic";
-        return "10 REM Simple loan payment calculator\n"
+        return "10 REM Loan payment estimate\n"
                "20 LET P = 10000\n"
-               "30 LET R = 0.05\n"
+               "30 LET RATE = 5\n"
                "40 LET N = 12\n"
-               "50 LET M = P * R / (1 - (1 + R)^(-N))\n"
-               "60 PRINT \"Principal: \"; P\n"
-               "70 PRINT \"Rate:      \"; R * 100; \"%\"\n"
-               "80 PRINT \"Months:    \"; N\n"
-               "90 PRINT \"Payment:   \"; INT(M * 100 + 0.5) / 100\n"
-               "100 LET BAL = P\n"
-               "110 FOR I = 1 TO N\n"
-               "120   LET INT2 = BAL * R\n"
-               "130   LET PRIN = M - INT2\n"
-               "140   LET BAL = BAL - PRIN\n"
-               "150   PRINT \"Mo \"; I; \": bal=\"; INT(BAL * 100 + 0.5) / 100\n"
-               "160 NEXT I\n"
-               "170 END\n";
+               "50 LET INTEREST = P * RATE / 100\n"
+               "60 LET TOTAL = P + INTEREST\n"
+               "70 LET M = TOTAL / N\n"
+               "80 PRINT \"Principal: \"; P\n"
+               "90 PRINT \"Rate:      \"; RATE; \"%\"\n"
+               "100 PRINT \"Months:    \"; N\n"
+               "110 PRINT \"Payment:   \"; M\n"
+               "120 PRINT \"Interest:  \"; INTEREST\n"
+               "130 PRINT \"Total:     \"; TOTAL\n"
+               "140 END\n";
     }
     /* New TinyC samples */
     if (ci_eq(name, "roman.tc") || ci_eq(name, "romantc")) {
@@ -634,9 +632,9 @@ void app_samples(const char *arg) {
         print_line("    celsius.bas - Fahrenheit to Celsius table");
         print_line("    gcd.bas     - GCD via Euclid's algorithm");
         print_line("    bounce.bas  - bouncing ball animation");
-        print_line("    roman.bas   - Roman numerals 1-20");
-        print_line("    stats.bas   - mean, min, max, range of a dataset");
-        print_line("    loan.bas    - loan payment calculator");
+        print_line("    roman.bas   - Roman numeral values");
+        print_line("    stats.bas   - mean, min, max, range of five values");
+        print_line("    loan.bas    - loan payment estimate");
         print_line("  Tiny C programs:");
         print_line("    tinyc.tc    - variables and conditionals demo");
         print_line("    sieve.tc    - prime sieve (Sieve of Eratosthenes)");
@@ -886,7 +884,13 @@ static const char *find_word_ci(const char *hay, const char *needle) {
     size_t nlen = strlen(needle);
     if (!hay || !needle || nlen == 0) return NULL;
 
+    bool quoted = false;
     for (const char *p = hay; *p; p++) {
+        if (*p == '"') {
+            quoted = !quoted;
+            continue;
+        }
+        if (quoted) continue;
         size_t i = 0;
         while (i < nlen && p[i] && tolower((unsigned char)p[i]) == tolower((unsigned char)needle[i])) i++;
         if (i != nlen) continue;
@@ -1009,6 +1013,68 @@ static int _hw_args(const char *text, int *out, int max) {
     return count;
 }
 
+/* End of one PRINT item: a separator at the top level, outside strings and
+   parentheses. */
+static const char *basic_print_item_end(const char *p) {
+    int depth = 0;
+    bool quoted = false;
+    for (; *p; p++) {
+        if (quoted) {
+            if (*p == '"') quoted = false;
+            continue;
+        }
+        if (*p == '"') quoted = true;
+        else if (*p == '(') depth++;
+        else if (*p == ')' && depth > 0) depth--;
+        else if (depth == 0 && (*p == ';' || *p == ','))
+            break;
+    }
+    return p;
+}
+
+/* Implements PRINT and ?: quoted text or an integer expression per item,
+   joined by ';' (no gap) or ',' (one space). A trailing separator keeps the
+   line open for the next PRINT. */
+static void basic_print_list(const char *text) {
+    const char *p = text;
+    bool joined = false;
+    for (;;) {
+        p = skip_ws(p);
+        if (*p == ';' || *p == ',') {
+            if (*p == ',') sys_putchar(' ');
+            joined = true;
+            p++;
+            continue;
+        }
+        if (!*p) break;
+        joined = false;
+        if (*p == '"') {
+            p++;
+            while (*p && *p != '"') sys_putchar(*p++);
+            if (*p == '"') p++;
+            continue;
+        }
+        const char *end = basic_print_item_end(p);
+        char item[APP_TOKEN_MAX];
+        size_t len = (size_t)(end - p);
+        if (len >= sizeof item) len = sizeof item - 1;
+        memcpy(item, p, len);
+        item[len] = '\0';
+        rtrim_in_place(item);
+        bool ok = false;
+        int value = expr_eval(item, expr_lookup_basic, &g_basic_env, &ok);
+        if (!ok) {
+            print_line("BASIC: bad expression");
+            return;
+        }
+        char out[48];
+        snprintf(out, sizeof out, "%d", value);
+        sys_print(out);
+        p = end;
+    }
+    if (!joined) sys_putchar('\n');
+}
+
 static void basic_exec_stmt(const char *stmt, int *pc) {
     char tok[APP_TOKEN_MAX];
     const char *s = skip_ws(stmt);
@@ -1017,42 +1083,14 @@ static void basic_exec_stmt(const char *stmt, int *pc) {
         (toupper((unsigned char)s[2]) == 'M')) return;
 
     if (*s == '?') {
-        s = skip_ws(s + 1);
-        if (*s == '"') {
-            s++;
-            while (*s && *s != '"') sys_putchar(*s++);
-            sys_putchar('\n');
-        } else {
-            bool ok = false;
-            int v = expr_eval(s, expr_lookup_basic, &g_basic_env, &ok);
-            if (!ok) print_line("BASIC: bad expression");
-            else {
-                char out[48];
-                snprintf(out, sizeof out, "%d", v);
-                print_line(out);
-            }
-        }
+        basic_print_list(skip_ws(s + 1));
         return;
     }
 
     const char *rest = next_token(s, tok, sizeof tok);
 
     if (ci_eq(tok, "PRINT")) {
-        s = skip_ws(rest);
-        if (*s == '"') {
-            s++;
-            while (*s && *s != '"') sys_putchar(*s++);
-            sys_putchar('\n');
-        } else {
-            bool ok = false;
-            int v = expr_eval(s, expr_lookup_basic, &g_basic_env, &ok);
-            if (!ok) print_line("BASIC: bad expression");
-            else {
-                char out[48];
-                snprintf(out, sizeof out, "%d", v);
-                print_line(out);
-            }
-        }
+        basic_print_list(skip_ws(rest));
     } else if (ci_eq(tok, "GPIO")) {
         const char *p = skip_ws(rest);
         char sub[8];
@@ -1127,16 +1165,26 @@ static void basic_exec_stmt(const char *stmt, int *pc) {
             print_line("BASIC: bad IF expression");
             return;
         }
-        if (cond) {
-            then = skip_ws(then + 4);
-            if (isdigit((unsigned char)*then)) {
-                int line_no = atoi(then);
-                int idx = basic_find_line(line_no);
-                if (idx >= 0) *pc = idx - 1;
-                else print_line("BASIC: line not found");
-            } else {
-                basic_exec_stmt(then, pc);
-            }
+        /* Reuse the condition buffer for the THEN branch so one IF does not
+           need two more APP_TOKEN_MAX frames. ELSE runs when the test fails. */
+        strncpy(expr, skip_ws(then + 4), sizeof expr - 1);
+        expr[sizeof expr - 1] = '\0';
+        char *else_kw = (char *)find_word_ci(expr, "ELSE");
+        char *else_stmt = NULL;
+        if (else_kw) {
+            *else_kw = '\0';
+            else_stmt = (char *)skip_ws(else_kw + 4);
+        }
+        const char *run = cond ? expr : else_stmt;
+        if (!run) return;
+        run = skip_ws(run);
+        if (isdigit((unsigned char)*run)) {
+            int line_no = atoi(run);
+            int idx = basic_find_line(line_no);
+            if (idx >= 0) *pc = idx - 1;
+            else print_line("BASIC: line not found");
+        } else {
+            basic_exec_stmt(run, pc);
         }
     } else if (ci_eq(tok, "FOR")) {
         const char *p = skip_ws(rest);

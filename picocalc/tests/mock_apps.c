@@ -83,8 +83,10 @@ void mock_apps_push_line(const char *line) {
 
 int kbd_getc(void) {
     if (_key_pos < _key_count) return _keys[_key_pos++];
-    /* Never let a missing scripted key hang the host tests. */
-    if (++_empty_polls > 1000) {
+    /* Never let a missing scripted key hang the host tests. Interpreter runs
+       poll this for every statement, so the guard must be generous enough to
+       finish a bundled program while still bounding a stuck loop. */
+    if (++_empty_polls > 100000) {
         _empty_polls = 0;
         return 0x03;
     }

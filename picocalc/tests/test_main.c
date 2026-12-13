@@ -29,6 +29,7 @@ void test_organizer(void);
 void test_sprite(void);
 void test_source_split(void);
 void test_tinyc(void);
+void test_basic(void);
 void test_app_editor(void);
 void test_app_system(void);
 void test_datetime(void);
@@ -74,6 +75,7 @@ int main(void) {
     RUN(test_sprite);
     RUN(test_source_split);
     RUN(test_tinyc);
+    RUN(test_basic);
     RUN(test_app_editor);
     RUN(test_app_system);
     RUN(test_datetime);

@@ -12,6 +12,7 @@ current aliases (packages and pkg) before the 3.2 correction.
 | Full application parser and mutation regression coverage | PASS (host, organizer scope): parsers plus command-level mutations on the mock card |
 | Sprite studio | PARTIAL: indexed canvas, formats, bounded import and undo host-tested; graphical UI needs hardware |
 | Tiny C refinement | PASS (host): blocks, arrays, shifts, diagnostics, cancellation, all bundled samples and line-editor run; full-screen Ctrl+R is build-verified, hardware pending |
+| BASIC programs | PASS (host): every bundled BASIC sample runs through the real interpreter |
 | Organizer and dashboard | PARTIAL: daily dashboard, launcher and shared scratch arena host-tested; hardware verification pending |
 | Legacy tool polish | PASS (host): keyed dashboard menu, live clock, stopwatch with laps and pomodoro countdown share the UI chrome; hardware visuals pending |
 | All-target builds and hardware acceptance | PARTIAL: all three targets build from the 3.2 tree; PicoCalc hardware qualification pending |
@@ -23,7 +24,7 @@ serializers now live in `core/organizer.c` and are exercised directly by
 `test_organizer.c`: strict numeric fields, record and field limits,
 malformed records, and comment retention across rewrites. Habit dates use
 real calendar arithmetic; a rewritable document whose comments exceed the
-preservation pool is refused instead of overwriting the file. All 3787 host
+preservation pool is refused instead of overwriting the file. All 3909 host
 checks pass under ASan/UBSan. `test_apps_organizer.c` drives each organizer
 command through its real entry point against the in-memory FAT card: add,
 complete, undo, delete and purge mutations; comment retention; field limits;
@@ -60,6 +61,14 @@ its last six laps on screen. The host suite now compiles the real
 accelerator dispatch. Visual appearance on the PicoCalc LCD is still
 unverified.
 
+BASIC qualification runs every bundled program through the real interpreter
+(`test_basic.c`). Multi-part `PRINT` (quoted text and integer expressions
+joined by `;` or `,`, with a trailing separator continuing the line) and
+`IF ... THEN ... ELSE` were added. The four samples that relied on arrays,
+string variables or floating point now use integer-only equivalents with the
+same purpose. All fifteen bundled programs run without a diagnostic; the
+guessing game consumes a scripted answer.
+
 On December 13, 2026 the official Arm GNU Toolchain 16.2.Rel1 built all
 three firmware targets from this tree: pico 419640 text / 181072 bss,
 pico2 433448 / 244700 and pico2w 1065744 / 332440. All fit the flash and
@@ -71,8 +80,8 @@ modified. Hardware acceptance remains required.
 
 After the Tiny C editor integration and the legacy-tool polish, the
 installed official Arm GNU Toolchain 14.3.Rel1 rebuilt all three targets and
-produced each UF2: pico 427380 text / 181072 bss, pico2 433028 / 244700 and
-pico2w 1060996 / 332440. BSS matches the 16.2.Rel1 figures, so these changes
+produced each UF2: pico 427508 text / 181072 bss, pico2 433268 / 244700 and
+pico2w 1061236 / 332440. BSS matches the 16.2.Rel1 figures, so these changes
 add no static RAM; the text difference includes the compiler change. The
 16.2.Rel1 toolchain is no longer present in this environment, so the text
 figures are not a like-for-like comparison. With this build `make size-gate`

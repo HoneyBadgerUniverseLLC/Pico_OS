@@ -591,16 +591,21 @@ BASIC supports:
 
 - line-numbered program editing
 - `RUN`, `LIST`, and `NEW`
-- `PRINT`, `LET`, and `INPUT`
-- `IF ... THEN ... ELSE`
+- `PRINT` with quoted text and expressions, joined by `;` (no gap) or
+  `,` (one space); a trailing separator keeps the line open
+- `LET`, `INPUT`, and single-letter integer variables
+- `IF ... THEN ... ELSE`, including `THEN <line>` jumps
 - `FOR ... NEXT`
 - `GOSUB` and `RETURN`
 - `CLS`, `GOTO`, `END`, and `STOP`
-- `DATA`/`READ`, `DIM`, and string variables such as `R$(1)`
 - `RANDOMIZE [seed]`, plus `RND` (0-32767) and `TIMER` (seconds) in
   expressions
 - `WAIT MS` to pause, and the hardware statements `GPIO`, `PWM`, and
   `I2CDETECT` (see the Hardware Workbench section)
+
+This BASIC is integer-only. It has no arrays, string variables or
+floating-point values, so the bundled samples use single-letter integer
+variables. Every bundled sample runs on the host test harness.
 
 Example:
 

@@ -194,12 +194,19 @@ Supported areas include:
 
 - line-numbered program entry
 - `RUN`, `LIST`, and `NEW`
-- integer variables
-- `PRINT`, `LET`, and `INPUT`
-- `IF ... THEN`
+- single-letter integer variables
+- `PRINT` item lists joined by `;` or `,`, with a trailing separator
+  continuing the line
+- `LET`, `INPUT`
+- `IF ... THEN ... ELSE`, including `THEN <line>`
 - `FOR ... NEXT`
 - `GOSUB` and `RETURN`
 - `CLS`, `GOTO`, `END`, and `STOP`
+
+Main limits:
+
+- integer-only, with no arrays, string variables or floating point
+- statements are single-line except as the stored program layout allows
 
 Typical execution modes:
 
