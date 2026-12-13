@@ -23,6 +23,7 @@ static app_settings_state_t g_settings;
 static void settings_reset_defaults(void) {
     memset(&g_settings, 0, sizeof g_settings);
     g_settings.backlight = 128;
+    g_settings.editor_numbers = true;
     copy_cstr(g_settings.device_name, sizeof g_settings.device_name, "PicoCalc");
     copy_cstr(g_settings.notes_path, sizeof g_settings.notes_path, "/NOTES.TXT");
     copy_cstr(g_settings.home_path, sizeof g_settings.home_path, "/");
@@ -44,7 +45,9 @@ static void settings_apply_pair(const char *key, const char *value) {
     const char *v = skip_ws(value ? value : "");
     if (!key || !*key) return;
 
-    if (ci_eq(key, "backlight")) {
+    if (ci_eq(key, "numbers")) {
+        if (ci_eq(v, "on") || ci_eq(v, "off")) g_settings.editor_numbers = ci_eq(v, "on");
+    } else if (ci_eq(key, "backlight")) {
         int level = atoi(v);
         if (level < 0) level = 0;
         if (level > 255) level = 255;
@@ -133,14 +136,16 @@ static bool settings_save(bool verbose) {
                      "NOTES=%s\n"
                      "STARTUP=%s\n"
                      "AUTORUN=%s\n"
-                     "THEME=%s\n",
+                     "THEME=%s\n"
+                     "NUMBERS=%s\n",
                      *g_settings.device_name ? g_settings.device_name : "PicoCalc",
                      g_settings.backlight,
                      *g_settings.home_path ? g_settings.home_path : "/",
                      *g_settings.notes_path ? g_settings.notes_path : "/NOTES.TXT",
                      *g_settings.startup_app ? g_settings.startup_app : "none",
                      *g_settings.autorun_path ? g_settings.autorun_path : "none",
-                     *g_settings.theme ? g_settings.theme : "noir");
+                     *g_settings.theme ? g_settings.theme : "noir",
+                     g_settings.editor_numbers ? "on" : "off");
     if (n < 0 || n >= (int)APP_READ_MAX) {
         if (verbose) print_line("settings: buffer overflow while saving");
         return false;
@@ -162,6 +167,7 @@ static void settings_show(void) {
     ui_label_value("name", *g_settings.device_name ? g_settings.device_name : "PicoCalc");
     snprintf(value, sizeof value, "%d", g_settings.backlight);
     ui_label_value("backlight", value);
+    ui_label_value("numbers", g_settings.editor_numbers ? "on" : "off");
     ui_label_value("home", *g_settings.home_path ? g_settings.home_path : "/");
     ui_label_value("notes", *g_settings.notes_path ? g_settings.notes_path : "/NOTES.TXT");
     ui_label_value("startup", *g_settings.startup_app ? g_settings.startup_app : "(none)");
@@ -205,10 +211,20 @@ void app_settings(const char *arg) {
 
     s = skip_ws(s);
     if (!*key || !*s) {
-        print_line("usage: settings set [backlight|home|notes|startup|autorun|theme] VALUE");
+        print_line("usage: settings set [backlight|home|notes|startup|autorun|theme|numbers] VALUE");
         return;
     }
 
+    if (ci_eq(key, "numbers")) {
+        if (!ci_eq(s, "on") && !ci_eq(s, "off")) {
+            print_line("usage: settings set numbers on|off");
+            return;
+        }
+        bool previous = g_settings.editor_numbers;
+        settings_apply_pair(key, s);
+        if (!settings_save(true)) g_settings.editor_numbers = previous;
+        return;
+    }
     settings_apply_pair(key, s);
     settings_apply_live();
     settings_save(true);

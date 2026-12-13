@@ -944,7 +944,7 @@ static void cmd_help(const char *arg) {
         out_str("  tree [path]         Recursive directory tree\n");
         out_str("  du [path]           Disk usage\n");
         out_str("  df                  Free space\n");
-        out_str("  edit <file>         Line editor\n");
+        out_str("  edit [-f] <file>    -f full screen, default line\n");
         out_str("  hexedit <file>      Byte editor\n");
         out_str("  browse [path]       Visual file browser\n");
         out_str("  diff <a> <b>        Line diff\n");

@@ -21,6 +21,7 @@ typedef struct {
     char startup_app[APP_TOKEN_MAX];
     char autorun_path[APP_TOKEN_MAX];
     char theme[32];
+    bool editor_numbers;
     bool loaded;
 } app_settings_state_t;
 
@@ -74,6 +75,7 @@ void app_dashboard(const char *arg);
 void app_dice(const char *arg);
 void app_diff(const char *arg);
 void app_dirname(const char *arg);
+void app_screen_edit(const char *path);
 void app_edit(const char *arg);
 void app_env(const char *arg);
 void app_forth(const char *arg);

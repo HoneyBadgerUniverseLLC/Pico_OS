@@ -212,7 +212,11 @@ static void editor_append_mode(editor_state_t *ed) {
 
 void app_edit(const char *arg) {
     char path[APP_TOKEN_MAX];
-    next_token(arg, path, sizeof path);
+    const char *rest = next_token(arg, path, sizeof path);
+    if (!strcmp(path, "-f")) {
+        app_screen_edit(skip_ws(rest));
+        return;
+    }
     if (!*path) {
         print_line("usage: edit FILE");
         return;

@@ -53,6 +53,7 @@ set(PICOOS_SOURCES
     src/apps/app_util.c
     src/apps/app_settings.c
     src/apps/app_editor.c
+    src/apps/app_screen_edit.c
     src/apps/app_langs.c
     src/apps/app_productivity.c
     src/apps/app_games.c

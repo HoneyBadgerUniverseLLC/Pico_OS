@@ -15,8 +15,8 @@
 #include "ui/ui.h"
 #include "fat.h"
 
-/* Forward declaration for app_edit (implemented in apps.c) */
-extern void app_edit(const char *arg);
+/* Full-screen editor for the selected file. */
+extern void app_screen_edit(const char *path);
 
 /* --------------------------------------------------------------------------
  * Private types
@@ -845,7 +845,7 @@ static void browser_render(browser_state_t *br, int sel) {
         browser_draw_row(LCD_ROWS - 6 + i, br->preview[i], fg, ui_bg());
     }
 
-    ui_footer("j/k move  enter open  e edit  x hex  d del  q quit");
+    ui_footer("j/k Move  E Edit  X Hex  N New  Q Quit");
 }
 
 void app_browse(const char *arg) {
@@ -906,7 +906,15 @@ void app_browse(const char *arg) {
                 if (*name) {
                     strncpy(_sys_cwd, br.cwd, sizeof _sys_cwd - 1);
                     _sys_cwd[sizeof _sys_cwd - 1] = '\0';
-                    if (sys_fwrite(name, "", 0) < 0) print_line("browse: create failed");
+                    char target[256];
+                    if (strlen(name) + (*name == '/' ? 1 : strlen(br.cwd)+2) > sizeof target) {
+                        print_line("browse: path too long");
+                        continue;
+                    }
+                    app_make_abs(name, target, sizeof target);
+                    fat_result_t rc = fat_create(target, NULL, 0);
+                    if (rc == FAT_ERR_EXISTS) print_line("browse: file already exists");
+                    else if (rc != FAT_OK) print_line("browse: create failed");
                     else {
                         browser_refresh(&br);
                         sel = total > 0 ? total - 1 : 0;
@@ -963,7 +971,8 @@ void app_browse(const char *arg) {
                     app_make_abs(ent->short_name, abs, sizeof abs);
                     if (ch == 'x' || ch == 'X') app_hexedit(abs);
                     else
-                        app_edit(abs);
+                        app_screen_edit(abs);
+                    browser_refresh(&br);
                 }
             }
             continue;

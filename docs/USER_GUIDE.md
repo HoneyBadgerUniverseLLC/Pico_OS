@@ -134,13 +134,32 @@ footer bar.
 
 ### Text editor
 
-Run:
+Use `edit -f /NOTES.TXT` to open the full-screen editor on the PicoCalc LCD.
+In the file browser, highlight a text file and press **E**. Press **N** to
+create an empty file. Existing names are refused. Use `edit /NOTES.TXT`
+for the original line editor over serial or on the handheld.
 
-```text
-edit /NOTES.TXT
-```
+| Keys | Action |
+| --- | --- |
+| Arrows, Ctrl+A, Ctrl+E | Move, start of line, end of line |
+| Ctrl+S | Save to the current path |
+| Ctrl+X | Exit. Press Y to discard unsaved edits or N to return |
+| Ctrl+W, Enter | Find text, wrapping at the end |
+| Ctrl+G | Find next |
+| Ctrl+K, Ctrl+U | Cut a line up to 256 bytes and paste it |
+| Ctrl+Z | Undo the last edit. Press again to redo |
+| Ctrl+O | Switch insert and overwrite modes |
+| Ctrl+L | Toggle line numbers for this session |
+| Ctrl+D | Delete the character under the cursor |
 
-This opens the compact line editor for writing notes, scripts, and small source files.
+Use `settings set numbers off` or `settings set numbers on` to save the
+line-number default. A star in the title marks unsaved changes. The cursor
+position is shown as line and column. Long lines scroll horizontally.
+
+The screen editor accepts ASCII text with tabs and consistent LF or CRLF
+endings. Tabs occupy one cell. The saved file including line endings must
+fit in 4 KiB on Pico or 8 KiB on Pico 2 and Pico 2 W. If a save fails,
+the buffer stays open. The screen editor draws on the LCD only.
 
 ### Hex editor
 
