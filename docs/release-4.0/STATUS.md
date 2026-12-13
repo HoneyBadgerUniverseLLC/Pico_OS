@@ -24,7 +24,7 @@ The version file remains `3.2.0` until candidate qualification.
 | Baseline all-target build | PASS | `make all-targets` at `2314311`: three ELFs and UF2s; sizes recorded below |
 | Baseline size gate | PASS | `make size-gate` at `2314311`: all targets within budget and baseline tolerance |
 | 3.3 keyboard reliability, host | PARTIAL | Fault-injection suite added; 4096 checks, 0 failures |
-| 3.3 keyboard reliability, physical | UNTESTED | No PicoCalc attached; controller lockup not yet reproduced or cleared without a power cycle |
+| 3.3 keyboard reliability, physical | PARTIAL | Owner reports the keyboard functions properly; keypad/battery lockup endurance and reset-free recovery not yet exercised |
 | 3.4 storage, volume view and copy | PARTIAL | `core/volume.c` host-tested; cross-volume `cp`/`mv` and RAM usage in `df`; no file associations, trash or recovery log yet |
 | 3.5 execution and services | UNTESTED | Not started |
 | 3.6 connectivity | UNTESTED | Not started |
@@ -89,6 +89,11 @@ physical lockup, backlight changes across sleep/wake, and whether the repair
 clears the reported lockup. Those need the PicoCalc and a power-cycle
 baseline; the failure stays open until a physical run recovers without one.
 
+Owner report, December 13, 2026: the keyboard functions properly on hardware.
+The report does not identify the flashed image or prove the original
+keypad/battery lockup clears without a power cycle, so the failure remains
+open pending an endurance run.
+
 ## 3.4 storage: first increment
 
 `core/volume.c` gives the SD card and RAM disk one shape: mount status,
@@ -134,6 +139,7 @@ All commands were run in this worktree.
 | `make doc-consistency-check` | PASS |
 | `make command-registry-check` | PASS |
 | `make quality-check` (after volume increment) | PASS: baseline/doc/registry/size reports, 4193 host checks, simulator, mdev and Hub tests |
+| Physical keyboard smoke (owner report) | PASS: keyboard functions properly; image identity and lockup endurance not recorded |
 | `git diff --check` | PASS |
 | `make lint` | PARTIAL: the `core/` clang-tidy pass includes `kbd_core.c` and reports no findings; the firmware pass fails before analysis because host clang cannot resolve newlib headers (`ctype.h`, `string.h` not found). The same failure affects untouched files such as `pipe.c`, so it is environmental and pre-existing. |
 
@@ -143,8 +149,9 @@ Keyboard repair cost: +928 text / +24 bss (Pico), +976 / +24 (Pico 2),
 
 ## Next actions
 
-1. Flash the Pico 2 W image and repeat the physical keyboard/battery check;
-   keep the failure open until it recovers without a power cycle.
+1. Confirm which board/image produced the owner's keyboard report, then run
+   the keypad/battery lockup and reset-free recovery check; keep the failure
+   open until that scenario clears without a power cycle.
 2. Exercise Ctrl, Shift, Break, held keys and backlight changes on hardware;
    watch for phantom input or a stuck repeat.
 3. Continue 3.4: file associations, cancellable directory copy and
