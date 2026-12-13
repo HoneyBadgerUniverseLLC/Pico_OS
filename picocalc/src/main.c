@@ -3377,7 +3377,9 @@ int main(void) {
         if (boot_mount == FAT_OK || boot_mount == FAT_ERR_UNSUPPORTED) break;
         if (attempt < 3) {
             lcd_splash_show(PICOOS_VERSION, target_name, 40 + 5*attempt);
-            sleep_ms(300*attempt);
+            /* Allow a responding card to settle before the last reset. */
+            sleep_ms(attempt == 2 && sd_r != SD_NOCARD && sd_r != SD_OK
+                         ? 2000u : 300u * attempt);
         }
     }
     if (sd_r == SD_OK) {
@@ -3404,8 +3406,10 @@ int main(void) {
             lcd_splash_show(PICOOS_VERSION, target_name, 70);
         }
     } else {
-        puts("SD: card not detected");
-        dmesg_log("SD: card not detected");
+        const char *failure = sd_r == SD_NOCARD ? "SD: card not detected"
+                                                : "SD: initialization failed";
+        puts(failure);
+        dmesg_log(failure);
         lcd_splash_show(PICOOS_VERSION, target_name, 50);
     }
 
@@ -3439,6 +3443,8 @@ int main(void) {
     lcd_cls(ui_color(UI_BG));
     printf("\x1b[2J\x1b[H");
     out_str(BANNER);
+    if (!_fat_mounted && sd_r != SD_NOCARD)
+        out_str("  SD unavailable. Try mount, then dmesg.\n");
 #ifdef PICOOS_SD_READ_ONLY
     if (_fat_mounted) out_str("  SD recovery: read-only.\n\n");
 #else

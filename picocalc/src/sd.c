@@ -262,7 +262,14 @@ sd_result_t sd_init(void) {
             r1 = _cmd(CMD55, 0);
             _deselect();
             if (!is_v2 && r1 == (R1_IDLE | R1_ILLEGAL_CMD)) legacy = true;
-            else if (r1 != 0 && r1 != R1_IDLE) return SD_ERROR;
+            else if (r1 != 0 && r1 != R1_IDLE) {
+                /* A cold card may miss APP_CMD. Do not restart it with
+                   CMD0 on each transient failure or issue an unprefixed
+                   ACMD41. The existing two-second deadline still applies. */
+                init_stage = r1 == 0xff ? "CMD55 no reply" : "CMD55 rejected";
+                sleep_ms(20);
+                continue;
+            }
         }
         init_stage = legacy ? "CMD1" : "ACMD41";
         if (!_select()) return SD_TIMEOUT;
