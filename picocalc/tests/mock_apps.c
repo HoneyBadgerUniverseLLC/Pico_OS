@@ -188,6 +188,14 @@ const app_settings_state_t *app_settings_get(void) {
     return &settings;
 }
 
+bool _sys_more_abort;
+bool _sys_more_enabled;
+
+void sys_more_set(bool enabled) {
+    _sys_more_enabled = enabled;
+    _sys_more_abort = false;
+}
+
 bool app_run(const char *cmd, const char *arg) {
     (void)arg;
     snprintf(_last_command, sizeof _last_command, "%s", cmd ? cmd : "");

@@ -221,6 +221,26 @@ void app_dashboard(const char *arg) {
             dashboard_games();
             continue;
         }
+        /* These shell commands print a report and return without reading a key. */
+        if (strchr("DPJUMS", dashboard_items[sel].key)) {
+            ui_set_fullscreen(true);
+            kbd_clear_repeat();
+            sys_more_set(true);
+            app_run(command, "");
+            bool dismissed = _sys_more_abort;
+            sys_more_set(false);
+            if (!dismissed) {
+                ui_footer("Enter / Esc / Ctrl-X / Q  Back");
+                for (;;) {
+                    int key = sys_getchar();
+                    if (key == '\r' || key == '\n' || key == 27 || key == 24 ||
+                        key == 3 || key == 'q' || key == 'Q') break;
+                }
+            }
+            kbd_clear_repeat();
+            ui_set_fullscreen(false);
+            continue;
+        }
         const char *options = strcmp(command, "term") == 0 ? "-e" : "";
         if (!app_run(command, options)) mapp_run(command);
     }

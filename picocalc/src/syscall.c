@@ -20,6 +20,7 @@ void sys_boot_splash_active(bool active) { _sys_boot_splash = active; }
 static bool _sys_lcd_in_ansi = false;
 static bool _sys_lcd_in_csi  = false; /* inside ESC [ ... sequence */
 static int _sys_more_lines = 0;
+static int _sys_more_col;
 
 static void sys_console_write_raw_char(char c) {
     watchdog_update();
@@ -56,6 +57,7 @@ static void sys_console_write_raw_char(char c) {
 
 void sys_more_reset(void) {
     _sys_more_abort = false;
+    _sys_more_col = 0;
     _sys_more_lines = 0;
 }
 
@@ -72,7 +74,7 @@ static void sys_more_prompt(void) {
     int key = sys_getchar();
     for (size_t i = 0; i < sizeof(clear) - 1; i++) sys_console_write_raw_char(clear[i]);
 
-    if (key == 'q' || key == 'Q' || key == 27) {
+    if (key == 'q' || key == 'Q' || key == 27 || key == 24 || key == 3) {
         _sys_more_abort = true;
         return;
     }
@@ -86,10 +88,16 @@ int sys_console_write_char(char c) {
 
     sys_console_write_raw_char(c);
 
-    if (_sys_more_enabled && c == '\n') {
-        _sys_more_lines++;
-        if (_sys_more_lines >= (LCD_ROWS > 2 ? LCD_ROWS - 2 : 1)) {
-            sys_more_prompt();
+    if (_sys_more_enabled) {
+        if (c == '\r') _sys_more_col = 0;
+        if (c == '\b' && _sys_more_col > 0) _sys_more_col--;
+        if (c >= ' ' && c <= '~') _sys_more_col++;
+        if (c == '\n' || _sys_more_col >= LCD_COLS) {
+            _sys_more_col = 0;
+            _sys_more_lines++;
+            if (_sys_more_lines >= (LCD_ROWS > 2 ? LCD_ROWS - 2 : 1)) {
+                sys_more_prompt();
+            }
         }
     }
     return 1;

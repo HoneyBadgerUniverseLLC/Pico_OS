@@ -7,6 +7,7 @@
 #include "mock_apps.h"
 #include "mock_lcd.h"
 #include "test_sd.h"
+#include "syscall.h"
 #include "test_util.h"
 
 #include <string.h>
@@ -77,12 +78,18 @@ void test_app_system(void) {
     app_dashboard(NULL);
     CHECK_STR_EQ(mock_apps_last_command(), "notes");
 
-    /* A shortcut letter wins over the j/k/w/s navigation aliases. */
-    reset_app();
-    mock_apps_push_key('j');
-    mock_apps_push_key(0x1B);
-    app_dashboard(NULL);
-    CHECK_STR_EQ(mock_apps_last_command(), "journal");
+    /* B must not launch Browse while a dashboard report is on screen. */
+    const char *const reports[] = {"todo", "planner", "journal", "habits", "bookmarks", "samples"};
+    for (int i = 0; i < 6; i++) {
+        reset_app();
+        mock_apps_push_key("dpjums"[i]);
+        mock_apps_push_key('b');
+        mock_apps_push_key(0x1B);
+        mock_apps_push_key('q');
+        app_dashboard(NULL);
+        CHECK_STR_EQ(mock_apps_last_command(), reports[i]);
+        CHECK(!_sys_more_enabled);
+    }
 
     /* Stopwatch keeps its header, live time and lap list on screen. */
     reset_app();

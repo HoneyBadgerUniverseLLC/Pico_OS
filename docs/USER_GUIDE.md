@@ -394,6 +394,10 @@ Right switch columns on the same row. G opens a separate Games menu.
 Use Up and Down with Enter or press 1 through 6. Esc, Ctrl-X or Q goes
 back one level, from Games to the dashboard or from there to the shell.
 
+Tasks, Planner, Journal, Habits, Bookmarks and Samples stay on screen.
+At the MORE prompt, Space advances a page and Enter advances one line.
+Press Q, Esc or Ctrl-X to return to the dashboard.
+
 ### System monitor
 
 ```text
