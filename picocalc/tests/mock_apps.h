@@ -1,0 +1,16 @@
+#pragma once
+/*
+ * mock_apps.h — host-test doubles for the application layer.
+ *
+ * Provides the shell helpers and hardware-free dependencies used by
+ * app_productivity.c so organizer commands can be exercised end-to-end
+ * against the in-memory FAT card.
+ */
+#include <stdbool.h>
+#include <stddef.h>
+
+void mock_apps_reset(void);
+const char *mock_apps_output(void);
+const char *mock_apps_last_line(void);
+const char *mock_apps_edited_path(void);
+void mock_apps_set_today(int year, int month, int day);

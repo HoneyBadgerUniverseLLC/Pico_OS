@@ -9,7 +9,7 @@ CC ?= cc
 SANITIZE ?= 1
 
 CFLAGS ?= -std=c11 -O2 -g -Wall -Wextra -Wshadow -Wundef -Werror
-CPPFLAGS += -I../src -I.
+CPPFLAGS += -I../src -I. -Istubs
 
 ifeq ($(SANITIZE),1)
 CFLAGS += -fsanitize=address,undefined -fno-omit-frame-pointer
@@ -19,6 +19,7 @@ endif
 SRC_DIR := ../src
 SOURCES := \
 	$(SRC_DIR)/apps/app_shared.c \
+	$(SRC_DIR)/apps/app_productivity.c \
 	$(SRC_DIR)/core/expr.c \
 	$(SRC_DIR)/core/shell_parse.c \
 	$(SRC_DIR)/core/path_util.c \
@@ -58,7 +59,7 @@ BIN := build/run_tests
 
 all: run
 
-$(BIN): $(SOURCES) $(TEST_SOURCES) $(SUPPORT_SOURCES) test_util.h $(SRC_DIR)/net_readline_impl.h $(SRC_DIR)/core/legacy_text.h $(SRC_DIR)/core/organizer.h
+$(BIN): $(SOURCES) $(TEST_SOURCES) $(SUPPORT_SOURCES) test_util.h $(SRC_DIR)/net_readline_impl.h $(SRC_DIR)/core/legacy_text.h $(SRC_DIR)/core/organizer.h test_sd.h mock_apps.h stubs/pico/stdlib.h stubs/hardware/watchdog.h
 	@mkdir -p build
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(SOURCES) $(TEST_SOURCES) $(SUPPORT_SOURCES) -o $@ $(LDFLAGS)
 

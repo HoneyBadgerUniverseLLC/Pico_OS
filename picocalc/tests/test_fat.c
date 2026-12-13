@@ -44,6 +44,23 @@ static void set_u16(uint8_t *buf, size_t offset, uint16_t value) {
     buf[offset + 1] = (uint8_t)(value >> 8);
 }
 
+static void format_fake_fat16(void);
+
+void test_sd_format(void) {
+    fake_init_result = SD_OK;
+    fake_read_error_lba = -1;
+    writes_left = -1;
+    format_fake_fat16();
+}
+
+void test_sd_fail_reads(bool enabled) {
+    fake_read_error_lba = enabled ? ROOT_DIR_LBA : -1;
+}
+
+void test_sd_fail_writes(bool enabled) {
+    writes_left = enabled ? 0 : -1;
+}
+
 static void format_fake_fat16(void) {
     memset(fake_disk, 0, sizeof fake_disk);
     uint8_t *boot = fake_disk[0];
