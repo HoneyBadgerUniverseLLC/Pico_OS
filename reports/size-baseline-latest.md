@@ -1,8 +1,8 @@
 # Firmware Size Baseline
 
-Generated: 2026-12-13T21:20:22Z
+Generated: 2026-12-13T21:22:02Z
 Tool: arm-none-eabi-size
-Mode: current build only; committed baselines unchanged
+Mode: committed baselines refreshed (make size-baseline)
 
 | Target | text | data | bss | dec | hex |
 | --- | ---: | ---: | ---: | ---: | --- |

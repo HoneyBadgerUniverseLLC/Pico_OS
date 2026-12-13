@@ -103,3 +103,30 @@ figures are not a like-for-like comparison. With this build `make size-gate`
 flags text regressions for pico and pico2 against the committed
 Mellivora-era baselines and passes pico2w; the committed size baselines
 still await an owner decision.
+
+## 3.2.0 candidate f6a9fc0
+
+Earlier development images reported 3.1.0 and the external SDK path
+bypassed patch application. Both builds below used Arm GNU 14.3.Rel1
+and the same patched Pico SDK 2.3.1.
+
+| Board | 3.1.0 text | 3.2.0 text | 3.1.0 BSS | 3.2.0 BSS |
+| --- | ---: | ---: | ---: | ---: |
+| Pico | 410508 | 427908 | 157180 | 181072 |
+| Pico 2 | 414620 | 432692 | 204424 | 244700 |
+| Pico 2 W | 1045372 | 1063460 | 292164 | 332440 |
+
+All three fit absolute budgets and exceeded old text baselines.
+The owner approved recording these 3.2.0 sizes on December 13, 2026.
+All targets passed make size-gate with the existing 5% plus 2 KiB rule.
+The Pico 2 W organizer union occupies 33536 bytes of BSS. The shared
+file buffer replaces nine stack buffers. The alternate heap design
+is archived separately.
+
+Host checks passed (3961), as did quality-check, formatting, flasher
+validation and clang-tidy 19 (warnings generated, exit 0).
+Pico 2 W UF2 SHA-256
+`c84002e53cd7b49c3a744a4bc9f186899762012086a464a17f87d0656fcc633c`.
+Hardware testing remains open for this image. Use a disposable card for
+cold boot, organizer write and reopen, legacy import, Sprite Studio,
+Tiny C execution and exit controls, package loading and power cycling.
