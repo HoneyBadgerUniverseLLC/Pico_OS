@@ -35,6 +35,18 @@ typedef org_bookmark_t bookmark_item_t;
 typedef org_journal_t journal_item_t;
 typedef org_habit_t habit_item_t;
 
+/* One scratch arena keeps the organizer collections off the 4 KB shell
+   stack; peak RAM is the largest collection rather than their sum. */
+typedef union {
+    todo_item_t todos[TODO_ITEMS_MAX];
+    planner_item_t planner[PLANNER_ITEMS_MAX];
+    journal_item_t journal[JOURNAL_ITEMS_MAX];
+    bookmark_item_t bookmarks[BOOKMARKS_MAX];
+    habit_item_t habits[HABITS_MAX];
+} organizer_store_t;
+
+static organizer_store_t g_organizer_store;
+
 /* Report refusal without writing the original file. The shell's edit
    command remains available for deliberate repairs or export. */
 static int productivity_read(const char *path, char *buf, size_t cap) {
@@ -118,7 +130,7 @@ static void todo_show(const todo_item_t *items, int count) {
 }
 
 void app_todo(const char *arg) {
-    todo_item_t items[TODO_ITEMS_MAX];
+    todo_item_t *items = g_organizer_store.todos;
     char cmd[APP_TOKEN_MAX];
     const char *s = next_token(arg, cmd, sizeof cmd);
     int count = todo_load(items, TODO_ITEMS_MAX);
@@ -166,12 +178,11 @@ void app_todo(const char *arg) {
     }
 
     if (ci_eq(cmd, "purge") || ci_eq(cmd, "clean")) {
-        todo_item_t kept[TODO_ITEMS_MAX];
         int kept_count = 0;
         for (int i = 0; i < count; i++) {
-            if (!items[i].done && kept_count < TODO_ITEMS_MAX) kept[kept_count++] = items[i];
+            if (!items[i].done) items[kept_count++] = items[i];
         }
-        if (todo_save(kept, kept_count)) print_line("todo: completed items removed");
+        if (todo_save(items, kept_count)) print_line("todo: completed items removed");
         return;
     }
 
@@ -323,15 +334,14 @@ void app_planner_remind(void) {
     planner_today_string(today, sizeof today);
     if (strcmp(today, reminded_date) == 0) return;
 
-    planner_item_t *items = malloc(PLANNER_ITEMS_MAX * sizeof *items);
-    if (!items) { print_line("Planner: insufficient memory for reminder"); return; }
+    planner_item_t *items = g_organizer_store.planner;
     int count = planner_load(items, PLANNER_ITEMS_MAX);
-    if (count < 0) { free(items); return; }
+    if (count < 0) return;
     int due = 0;
     for (int i = 0; i < count; i++)
         if (strcmp(items[i].date, today) == 0) due++;
     copy_cstr(reminded_date, sizeof reminded_date, today);
-    if (due == 0) { free(items); return; }
+    if (due == 0) return;
 
     print_line("Planner reminder: today's entries");
     for (int i = 0; i < count; i++) {
@@ -340,11 +350,10 @@ void app_planner_remind(void) {
         snprintf(out, sizeof out, "  %s", items[i].text);
         print_line(out);
     }
-    free(items);
 }
 
 void app_planner(const char *arg) {
-    planner_item_t items[PLANNER_ITEMS_MAX];
+    planner_item_t *items = g_organizer_store.planner;
     char cmd[APP_TOKEN_MAX];
     char tok[APP_TOKEN_MAX];
     char today[16];
@@ -590,7 +599,7 @@ static void bookmarks_open_target(const char *target, const char *saved_cwd) {
 }
 
 void app_bookmarks(const char *arg) {
-    bookmark_item_t items[BOOKMARKS_MAX];
+    bookmark_item_t *items = g_organizer_store.bookmarks;
     char cmd[APP_TOKEN_MAX];
     char tok[APP_TOKEN_MAX];
     const char *s = next_token(arg, cmd, sizeof cmd);
@@ -712,7 +721,7 @@ static void journal_show(const journal_item_t *items, int count, const char *pre
 }
 
 void app_journal(const char *arg) {
-    journal_item_t items[JOURNAL_ITEMS_MAX];
+    journal_item_t *items = g_organizer_store.journal;
     char cmd[APP_TOKEN_MAX];
     char tok[APP_TOKEN_MAX];
     char today[16];
@@ -802,7 +811,7 @@ void app_journal(const char *arg) {
 
 void app_tasks_export(const char *arg) {
     (void)arg;
-    todo_item_t items[TODO_ITEMS_MAX];
+    todo_item_t *items = g_organizer_store.todos;
     int count = todo_load(items, TODO_ITEMS_MAX);
     if (count < 0) return;
     
@@ -863,7 +872,7 @@ void app_tasks_export(const char *arg) {
 
 void app_journal_export(const char *arg) {
     (void)arg;
-    journal_item_t items[JOURNAL_ITEMS_MAX];
+    journal_item_t *items = g_organizer_store.journal;
     int count = journal_load(items, JOURNAL_ITEMS_MAX);
     if (count < 0) return;
     
@@ -909,7 +918,7 @@ void app_journal_export(const char *arg) {
 
 void app_habits_export(const char *arg) {
     (void)arg;
-    habit_item_t items[HABITS_MAX];
+    habit_item_t *items = g_organizer_store.habits;
     int count = habits_load(items, HABITS_MAX);
     if (count < 0) return;
     
@@ -987,7 +996,7 @@ static void habits_show(const habit_item_t *items, int count) {
 }
 
 void app_habits(const char *arg) {
-    habit_item_t items[HABITS_MAX];
+    habit_item_t *items = g_organizer_store.habits;
     char cmd[APP_TOKEN_MAX];
     char tok[APP_TOKEN_MAX];
     char today[16];
@@ -1086,4 +1095,121 @@ void app_habits(const char *arg) {
     }
 
     print_line("usage: habits [list|add|done|reset|edit]");
+}
+
+static void organizer_dashboard(const char *today) {
+    char out[128];
+    print_line("Organizer dashboard");
+    snprintf(out, sizeof out, "Date: %s", today);
+    print_line(out);
+
+    int count = todo_load(g_organizer_store.todos, TODO_ITEMS_MAX);
+    if (count < 0) {
+        print_line("Tasks: unavailable");
+    } else {
+        int open = 0;
+        int next = -1;
+        for (int i = 0; i < count; i++) {
+            if (g_organizer_store.todos[i].done) continue;
+            open++;
+            if (next < 0) next = i;
+        }
+        snprintf(out, sizeof out, "Tasks: %d open of %d", open, count);
+        print_line(out);
+        if (next >= 0) {
+            snprintf(out, sizeof out, "  next: %.72s", g_organizer_store.todos[next].text);
+            print_line(out);
+        }
+    }
+
+    count = planner_load(g_organizer_store.planner, PLANNER_ITEMS_MAX);
+    if (count < 0) {
+        print_line("Planner: unavailable");
+    } else {
+        planner_sort(g_organizer_store.planner, count);
+        int due = 0;
+        for (int i = 0; i < count; i++) {
+            if (strcmp(g_organizer_store.planner[i].date, today) == 0) due++;
+        }
+        snprintf(out, sizeof out, "Planner: %d entries, %d today", count, due);
+        print_line(out);
+        int shown = 0;
+        for (int i = 0; i < count && shown < 2; i++) {
+            if (strcmp(g_organizer_store.planner[i].date, today) != 0) continue;
+            snprintf(out, sizeof out, "  %.72s", g_organizer_store.planner[i].text);
+            print_line(out);
+            shown++;
+        }
+    }
+
+    count = journal_load(g_organizer_store.journal, JOURNAL_ITEMS_MAX);
+    if (count < 0) {
+        print_line("Journal: unavailable");
+    } else {
+        journal_sort(g_organizer_store.journal, count);
+        int today_entries = 0;
+        for (int i = 0; i < count; i++) {
+            if (strcmp(g_organizer_store.journal[i].date, today) == 0) today_entries++;
+        }
+        snprintf(out, sizeof out, "Journal: %d entries, %d today", count, today_entries);
+        print_line(out);
+        if (count > 0) {
+            snprintf(out, sizeof out, "  latest: %.10s  %.60s",
+                     g_organizer_store.journal[count - 1].date,
+                     g_organizer_store.journal[count - 1].text);
+            print_line(out);
+        }
+    }
+
+    count = habits_load(g_organizer_store.habits, HABITS_MAX);
+    if (count < 0) {
+        print_line("Habits: unavailable");
+    } else {
+        int done_today = 0;
+        for (int i = 0; i < count; i++) {
+            if (strcmp(g_organizer_store.habits[i].last_date, today) == 0) done_today++;
+        }
+        snprintf(out, sizeof out, "Habits: %d tracked, %d done today", count, done_today);
+        print_line(out);
+    }
+
+    count = bookmarks_load(g_organizer_store.bookmarks, BOOKMARKS_MAX);
+    if (count < 0) {
+        print_line("Bookmarks: unavailable");
+    } else {
+        snprintf(out, sizeof out, "Bookmarks: %d saved", count);
+        print_line(out);
+    }
+}
+
+void app_organizer(const char *arg) {
+    char today[16];
+    planner_today_string(today, sizeof today);
+    const char *cmd = skip_ws(arg);
+
+    if (*cmd) {
+        if (ci_eq(cmd, "tasks") || ci_eq(cmd, "todo")) app_todo("");
+        else if (ci_eq(cmd, "planner") || ci_eq(cmd, "agenda")) app_planner("");
+        else if (ci_eq(cmd, "journal") || ci_eq(cmd, "diary")) app_journal("");
+        else if (ci_eq(cmd, "habits") || ci_eq(cmd, "habit")) app_habits("");
+        else if (ci_eq(cmd, "bookmarks") || ci_eq(cmd, "bookmark")) app_bookmarks("");
+        else if (ci_eq(cmd, "notes") || ci_eq(cmd, "memo")) app_notes("");
+        else print_line("usage: organizer [tasks|planner|journal|habits|bookmarks|notes]");
+        return;
+    }
+
+    while (1) {
+        organizer_dashboard(today);
+        print_line("n notes  t tasks  p planner  j journal  u habits  m bookmarks  q quit");
+        int ch = sys_getchar();
+        if (ch == 'q' || ch == 'Q' || ch == 0x03) break;
+        if (ch == 'n' || ch == 'N') app_notes("");
+        else if (ch == 't' || ch == 'T') app_todo("");
+        else if (ch == 'p' || ch == 'P') app_planner("");
+        else if (ch == 'j' || ch == 'J') app_journal("");
+        else if (ch == 'u' || ch == 'U') app_habits("");
+        else if (ch == 'm' || ch == 'M') app_bookmarks("");
+        else print_line("organizer: unknown choice");
+        print_line("");
+    }
 }

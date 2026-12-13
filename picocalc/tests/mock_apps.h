@@ -14,3 +14,6 @@ const char *mock_apps_output(void);
 const char *mock_apps_last_line(void);
 const char *mock_apps_edited_path(void);
 void mock_apps_set_today(int year, int month, int day);
+
+/* Queue keys consumed by sys_getchar()/kbd_getc(). */
+void mock_apps_push_key(int key);

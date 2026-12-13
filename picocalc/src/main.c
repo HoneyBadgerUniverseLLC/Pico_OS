@@ -979,6 +979,7 @@ static void cmd_help(const char *arg) {
         out_str("  planner           Dated agenda\n");
         out_str("  habits            Habit tracker with streaks\n");
         out_str("  bookmarks         Saved path/app bookmarks\n");
+        out_str("  organizer         Daily organizer dashboard and launcher\n");
         out_str("  palette  clip  resume  power\n");
         out_str("  prefs             System preferences menu\n");
         out_str("  recent            Recent documents [list|1-6|clear]\n");
@@ -1887,6 +1888,7 @@ bool sys_output_captured(void) {
     X("bedit", "apps") X("browse", "apps") X("files", "apps") X("notes", "apps") X("memo", "apps") \
     X("journal", "apps") X("diary", "apps") X("habits", "apps") X("habit", "apps") \
     X("bookmarks", "apps") X("bookmark", "apps") X("favs", "apps") X("favorites", "apps") \
+    X("organizer", "apps") X("org", "apps") \
     X("tasks-export", "apps") X("journal-export", "apps") X("habits-export", "apps") \
     X("games", "apps") X("game", "apps") X("dice", "apps") X("coin", "apps") X("guess", "apps") \
     X("snake", "apps") X("sprite", "apps") X("terminal", "apps") X("term", "apps") X("tty", "apps") \

@@ -72,6 +72,7 @@ static app_cmd_entry_t *app_table(size_t *out_count) {
         {"habits", app_habits}, {"habit", app_habits},
         {"bookmarks", app_bookmarks}, {"bookmark", app_bookmarks},
         {"favs", app_bookmarks}, {"favorites", app_bookmarks},
+        {"organizer", app_organizer}, {"org", app_organizer},
         {"tasks-export", app_tasks_export}, {"journal-export", app_journal_export},
         {"habits-export", app_habits_export},
         {"games", app_games}, {"game", app_games}, {"dice", app_dice},

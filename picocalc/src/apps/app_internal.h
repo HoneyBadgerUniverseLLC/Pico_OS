@@ -125,6 +125,7 @@ int hw_binding_pwm(int pin, int freq_hz, int duty);
 int hw_binding_i2c_scan(void);
 int hw_binding_xfer(int sending, const char *path, int ymodem);
 void app_notes(const char *arg);
+void app_organizer(const char *arg);
 void app_paint(const char *arg);
 void app_pass(const char *arg);
 void app_piano(const char *arg);

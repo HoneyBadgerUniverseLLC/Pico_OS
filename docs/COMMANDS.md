@@ -250,6 +250,7 @@ without one, so the indexer always records a digest (from a published
 | `habits` / `habit`     | Habit tracker with streaks                           |
 | `bookmarks` / `favs`   | Path bookmarks (saves CWD)                           |
 | `bookmark` / `favorites` | Bookmark aliases                                     |
+| `organizer` / `org`    | Daily dashboard and launcher for the six organizer apps |
 | `tasks-export`         | Export tasks to CSV file                             |
 | `journal-export`       | Export journal entries to Markdown file              |
 | `habits-export`        | Export habits to CSV file                            |

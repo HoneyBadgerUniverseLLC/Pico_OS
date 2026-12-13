@@ -289,6 +289,18 @@ Use it to inspect or patch files at the byte level. The `find` subcommand search
 
 Pico/OS includes several persistent apps backed by files on the SD card.
 
+### Organizer dashboard
+
+```text
+organizer
+```
+
+Shows today's task and planner load, journal activity, habit completions
+and saved bookmarks. Press N, T, P, J, U or M to open notes, tasks,
+planner, journal, habits or bookmarks; Q returns to the shell.
+`organizer tasks` (or planner, journal, habits, bookmarks, notes) opens
+one app directly.
+
 ### Notes
 
 ```text

@@ -12,7 +12,7 @@ current aliases (packages and pkg) before the 3.2 correction.
 | Full application parser and mutation regression coverage | PASS (host, organizer scope): parsers plus command-level mutations on the mock card |
 | Sprite studio | PARTIAL: indexed canvas, formats, bounded import and undo host-tested; graphical UI needs hardware |
 | Tiny C refinement | PARTIAL: multi-statement lines, line diagnostics, cancellation and loop limits host-tested; editor integration pending |
-| Organizer and dashboard | Pending |
+| Organizer and dashboard | PARTIAL: daily dashboard, launcher and shared scratch arena host-tested; hardware verification pending |
 | Legacy tool polish | Pending |
 | All-target builds and hardware acceptance | Pending |
 
@@ -23,7 +23,7 @@ serializers now live in `core/organizer.c` and are exercised directly by
 `test_organizer.c`: strict numeric fields, record and field limits,
 malformed records, and comment retention across rewrites. Habit dates use
 real calendar arithmetic; a rewritable document whose comments exceed the
-preservation pool is refused instead of overwriting the file. All 3627 host
+preservation pool is refused instead of overwriting the file. All 3644 host
 checks pass under ASan/UBSan. `test_apps_organizer.c` drives each organizer
 command through its real entry point against the in-memory FAT card: add,
 complete, undo, delete and purge mutations; comment retention; field limits;
@@ -34,7 +34,9 @@ formats, bounded import, C asset export and an eight-step undo/redo ring.
 The sprite studio's graphical controls have not been exercised on hardware.
 Tiny C now splits top-level statements without touching semicolons inside
 `for (...)` headers or strings, names the source line in file diagnostics,
-and stops interrupted or over-limit loops. Other application modules are
-not yet covered this way.
+and stops interrupted or over-limit loops. The organizer apps share one
+union scratch arena instead of multi-kilobyte stack frames, and a daily
+dashboard summarizes tasks, planner, journal, habits and bookmarks and
+launches each app. Other application modules are not yet covered this way.
 No physical device or user data was modified. Firmware compilation and
 hardware checks remain required.

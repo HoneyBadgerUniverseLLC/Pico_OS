@@ -10,6 +10,7 @@
 
 #include "apps/app_internal.h"
 #include "core/path_util.h"
+#include "kbd.h"
 #include "syscall.h"
 #include "ui/ui.h"
 
@@ -25,6 +26,10 @@ static char _browsed_path[256];
 static int _today_year = 2026;
 static int _today_month = 12;
 static int _today_day = 13;
+static int _keys[16];
+static int _key_count;
+static int _key_pos;
+static int _empty_polls;
 
 static void capture(const char *text) {
     if (!text) return;
@@ -49,6 +54,27 @@ void mock_apps_reset(void) {
     _today_year = 2026;
     _today_month = 12;
     _today_day = 13;
+    _key_count = 0;
+    _key_pos = 0;
+    _empty_polls = 0;
+}
+
+void mock_apps_push_key(int key) {
+    if (_key_count < (int)(sizeof _keys / sizeof _keys[0])) _keys[_key_count++] = key;
+}
+
+int kbd_getc(void) {
+    if (_key_pos < _key_count) return _keys[_key_pos++];
+    /* Never let a missing scripted key hang the host tests. */
+    if (++_empty_polls > 1000) {
+        _empty_polls = 0;
+        return 0x03;
+    }
+    return -1;
+}
+
+int kbd_get_repeat(void) {
+    return -1;
 }
 
 const char *mock_apps_output(void) {

@@ -260,4 +260,33 @@ void test_apps_organizer(void) {
     app_habits("done Walk");
     CHECK(get_file("/HABITS.CFG", text, sizeof text));
     CHECK_STR_EQ(text, "Walk|1|2026-12-13|1|1\n");
+
+    /* Organizer dashboard summarises every collection and dispatches. */
+    reset_card();
+    CHECK(put_file("/TODO.TXT", "[ ] one\n[x] two\n"));
+    CHECK(put_file("/PLANNER.TXT", "2026-12-13|today\n2026-12-14|tomorrow\n"));
+    CHECK(put_file("/JOURNAL.TXT", "2026-12-12|old\n2026-12-13|now\n"));
+    CHECK(put_file("/HABITS.CFG", "Run|2|2026-12-13|2|2\n"));
+    CHECK(put_file("/BOOKMARKS.CFG", "home|/home\n"));
+    mock_apps_push_key('q');
+    app_organizer("");
+    const char *body_text = mock_apps_output();
+    CHECK(strstr(body_text, "Date: 2026-12-13") != NULL);
+    CHECK(strstr(body_text, "Tasks: 1 open of 2") != NULL);
+    CHECK(strstr(body_text, "next: one") != NULL);
+    CHECK(strstr(body_text, "Planner: 2 entries, 1 today") != NULL);
+    CHECK(strstr(body_text, "Journal: 2 entries, 1 today") != NULL);
+    CHECK(strstr(body_text, "latest: 2026-12-13  now") != NULL);
+    CHECK(strstr(body_text, "Habits: 1 tracked, 1 done today") != NULL);
+    CHECK(strstr(body_text, "Bookmarks: 1 saved") != NULL);
+
+    mock_apps_push_key('t');
+    mock_apps_push_key('q');
+    app_organizer("");
+    CHECK(strstr(mock_apps_output(), "2 total, 1 open") != NULL);
+
+    app_organizer("tasks");
+    CHECK(strstr(mock_apps_output(), "2 total, 1 open") != NULL);
+    app_organizer("unknown");
+    CHECK(strstr(mock_apps_last_line(), "usage: organizer") != NULL);
 }

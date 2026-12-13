@@ -109,6 +109,7 @@ Use this page for command syntax at a glance. The
 
 | Command | Key Subcommands |
 | --- | --- |
+| `organizer` | Daily dashboard; keys N/T/P/J/U/M open each app, Q quits |
 | `todo` | `list`, `add TEXT`, `done N`, `undo N`, `del N`, `purge`, `edit` |
 | `planner` | `list`, `add DATE TEXT`, `today`, `month YYYY-MM`, `next`, `del N`, `edit` |
 | `journal` | `list`, `add [DATE] TEXT`, `today`, `month YYYY-MM`, `edit` |

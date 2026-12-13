@@ -428,6 +428,14 @@
     "source": "shell completion"
   },
   {
+    "name": "org",
+    "source": "shell completion"
+  },
+  {
+    "name": "organizer",
+    "source": "shell completion"
+  },
+  {
     "name": "packages",
     "source": "app dispatch"
   },
