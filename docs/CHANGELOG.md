@@ -4,7 +4,7 @@ All notable changes to **Pico/OS** are documented here.
 
 The format follows Keep a Changelog and Semantic Versioning.
 
-## [3.1.0] - Release candidate
+## [3.1.0] - 2026-12-13
 
 - Open the full-screen editor with `edit -f FILE`. The line editor remains available through `edit FILE`.
 - Browse directories in pages of 64 entries, open files by type, and revisit six recent documents from RAM.

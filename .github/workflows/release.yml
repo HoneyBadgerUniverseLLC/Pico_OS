@@ -6,6 +6,8 @@ on:
       - 'v*.*.*'
       # 3.0.0 is packaged manually to preserve the exact hardware-approved UF2.
       - '!v3.0.0'
+      # Preserve the tested Pico 2 W binary from ee13340.
+      - '!v3.1.0'
 
 jobs:
   release:
