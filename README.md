@@ -2,12 +2,29 @@
 
 # Pico/OS
 
-An operating environment for the Clockwork PicoCalc. Includes a shell, BASIC, Tiny C, Forth, microSD storage, graphics, games and native applications. Pico 2 W adds Wi-Fi.
+Pico/OS turns the Clockwork PicoCalc into a small, self-contained computer. You can write a BASIC program, edit notes, manage files and play games directly on the handheld. It boots into RASH (Ratel Shell), with output on both the LCD and the USB serial console.
 
-Targets Raspberry Pi Pico, Pico 2 and Pico 2 W. Check the hardware guide for supported configurations.
+[Download Pico/OS](https://github.com/HoneyBadgerUniverseLLC/Pico_OS/releases/latest) · [Installation](docs/INSTALL.md) · [User guide](docs/USER_GUIDE.md) · [Programming guide](docs/PROGRAMMING_GUIDE.md)
 
-The [3.1.0 release](docs/CHANGELOG.md) adds a full-screen editor, paged file browser, command search and optional draft recovery. Try `edit -f /NOTES.TXT`, `browse` or `prefs`. See the [PicoCalc boot checks](docs/qualification/3.1.0-sd-boot.md).
+## What's included
 
-[Downloads](https://github.com/HoneyBadgerUniverseLLC/Pico_OS/releases) | [Installation](docs/INSTALL.md) | [User guide](docs/USER_GUIDE.md) | [Programming guide](docs/PROGRAMMING_GUIDE.md)
+- **Programming** — BASIC, Tiny C and Forth, plus support for native applications.
+- **Files and editing** — A full-screen text editor, a file browser that opens documents by type, and a list of the six most recent documents.
+- **Shell** — Command history, tab completion for commands and paths, and built-in help.
+- **Pico 2 W networking** — Wi-Fi, network time and a remote shell.
 
-[GPL-3.0-only](LICENSE). Earlier MIT grants and third-party licenses remain in effect; see [legacy license](LICENSE-MIT-LEGACY).
+## Getting started
+
+Download the UF2 that matches the Raspberry Pi board inside your PicoCalc. Choose the file ending in `_pico.uf2`, `_pico2.uf2` or `_pico2w.uf2`. Hold **BOOTSEL** while connecting USB, then copy the UF2 to the drive that appears. The board reboots automatically.
+
+Pico/OS boots without a microSD card. Use a FAT16 or FAT32 card to save files and settings. The release includes an optional [SD starter pack](https://github.com/HoneyBadgerUniverseLLC/Pico_OS/releases/latest/download/sd_starter_pack.zip).
+
+## A first session
+
+At the prompt, type `help` to list commands or `palette` to search by name. With a card installed, try `edit -f /NOTES.TXT`. Type a few lines, press **Ctrl+S** to save, then **Ctrl+X** to return to the shell. Use `recent` to reopen the note or `browse` to find it on the card.
+
+Use `prefs` to change display and editor settings or enable [draft recovery](docs/CHANGELOG.md). If a session ends unexpectedly, use `resume` to review the draft before saving it.
+
+[Command reference](docs/COMMANDS.md) · [PicoCalc boot checks](docs/qualification/3.1.0-sd-boot.md) · [Contributing](docs/CONTRIBUTING.md)
+
+[GPL-3.0-only](LICENSE). Earlier MIT grants and third-party licenses remain in effect. See the [legacy license](LICENSE-MIT-LEGACY).
