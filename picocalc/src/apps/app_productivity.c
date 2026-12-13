@@ -99,7 +99,7 @@ static bool productivity_save(const char *path, int written, const char *label) 
 static int habits_load(habit_item_t *items, int max_items);
 
 static int todo_load(todo_item_t *items, int max_items) {
-    char buf[APP_READ_MAX + 1];
+    char *buf = (char *)g_app_io_buf;
     int n = productivity_read(TODO_FILE, buf, APP_READ_MAX + 1);
     if (n < 0) return n;
     return productivity_parsed(org_todo_parse(buf, (size_t)n, items, max_items), TODO_FILE);
@@ -284,7 +284,7 @@ static void planner_show(const planner_item_t *items, int count, const char *pre
 static int planner_import_file(const char *path, planner_item_t *items,
                               int *count) {
     fat_file_t file;
-    char buf[APP_READ_MAX + 1];
+    char *buf = (char *)g_app_io_buf;
     if (fat_open(path, &file) != FAT_OK) return -1;
     if (file.size > APP_READ_MAX) return -2;
 
@@ -395,12 +395,12 @@ void app_planner(const char *arg) {
         char abs[APP_TOKEN_MAX];
         app_make_abs(path, abs, sizeof abs);
 
-        char buf[APP_READ_MAX + 1];
+        char *buf = (char *)g_app_io_buf;
         size_t pos = 0;
         for (int i = 0; i < count; i++) {
-            int wrote = snprintf(buf + pos, sizeof buf - pos, "%s|%s\n",
+            int wrote = snprintf(buf + pos, sizeof g_app_io_buf - pos, "%s|%s\n",
                                  items[i].date, items[i].text);
-            if (wrote < 0 || (size_t)wrote >= sizeof buf - pos) {
+            if (wrote < 0 || (size_t)wrote >= sizeof g_app_io_buf - pos) {
                 print_line("planner: export is too large");
                 return;
             }
@@ -522,7 +522,7 @@ void app_planner(const char *arg) {
 }
 
 static int bookmarks_load(bookmark_item_t *items, int max_items) {
-    char buf[APP_READ_MAX + 1];
+    char *buf = (char *)g_app_io_buf;
     int n = productivity_read(BOOKMARKS_FILE, buf, APP_READ_MAX + 1);
     if (n < 0) return n;
     return productivity_parsed(org_bookmarks_parse(buf, (size_t)n, items, max_items),
@@ -686,7 +686,7 @@ void app_bookmarks(const char *arg) {
 }
 
 static int journal_load(journal_item_t *items, int max_items) {
-    char buf[APP_READ_MAX + 1];
+    char *buf = (char *)g_app_io_buf;
     int n = productivity_read(JOURNAL_FILE, buf, APP_READ_MAX + 1);
     if (n < 0) return n;
     return productivity_parsed(org_journal_parse(buf, (size_t)n, items, max_items), JOURNAL_FILE);
@@ -820,12 +820,12 @@ void app_tasks_export(const char *arg) {
         return;
     }
 
-    char buf[APP_READ_MAX + 1];
+    char *buf = (char *)g_app_io_buf;
     size_t pos = 0;
     
     /* CSV header */
-    int wrote = snprintf(buf + pos, sizeof buf - pos, "Status,Task\n");
-    if (wrote < 0 || (size_t)wrote >= sizeof buf - pos) {
+    int wrote = snprintf(buf + pos, sizeof g_app_io_buf - pos, "Status,Task\n");
+    if (wrote < 0 || (size_t)wrote >= sizeof g_app_io_buf - pos) {
         print_line("tasks-export: buffer too small");
         return;
     }
@@ -837,24 +837,25 @@ void app_tasks_export(const char *arg) {
         const char *text = items[i].text;
         
         /* Simple CSV: wrap text in quotes and escape internal quotes */
-        wrote = snprintf(buf + pos, sizeof buf - pos, "%s,\"", status);
-        if (wrote < 0 || (size_t)wrote >= sizeof buf - pos) {
+        wrote = snprintf(buf + pos, sizeof g_app_io_buf - pos, "%s,\"", status);
+        if (wrote < 0 || (size_t)wrote >= sizeof g_app_io_buf - pos) {
             print_line("tasks-export: buffer too small");
             return;
         }
         pos += (size_t)wrote;
 
-        for (int j = 0; text[j] && pos < sizeof buf - 2; j++) {
+        for (int j = 0; text[j]; j++) {
+            size_t needed = text[j] == '"' ? 2u : 1u;
+            if (pos + needed + 2u > APP_READ_MAX) {
+                print_line("tasks-export: buffer too small");
+                return;
+            }
             if (text[j] == '"') {
                 buf[pos++] = '"';
                 buf[pos++] = '"';
             } else {
                 buf[pos++] = text[j];
             }
-        }
-        if (pos >= sizeof buf - 3) {
-            print_line("tasks-export: buffer too small");
-            return;
         }
         buf[pos++] = '"';
         buf[pos++] = '\n';
@@ -884,12 +885,12 @@ void app_journal_export(const char *arg) {
     /* Sort by date (newest first for markdown) */
     journal_sort(items, count);
 
-    char buf[APP_READ_MAX + 1];
+    char *buf = (char *)g_app_io_buf;
     size_t pos = 0;
     
     /* Markdown header */
-    int wrote = snprintf(buf + pos, sizeof buf - pos, "# Journal Export\n\n");
-    if (wrote < 0 || (size_t)wrote >= sizeof buf - pos) {
+    int wrote = snprintf(buf + pos, sizeof g_app_io_buf - pos, "# Journal Export\n\n");
+    if (wrote < 0 || (size_t)wrote >= sizeof g_app_io_buf - pos) {
         print_line("journal-export: buffer too small");
         return;
     }
@@ -897,9 +898,9 @@ void app_journal_export(const char *arg) {
 
     /* Markdown entries (newest first) */
     for (int i = count - 1; i >= 0; i--) {
-        wrote = snprintf(buf + pos, sizeof buf - pos, "## %s\n\n%s\n\n", 
+        wrote = snprintf(buf + pos, sizeof g_app_io_buf - pos, "## %s\n\n%s\n\n",
                         items[i].date, items[i].text);
-        if (wrote < 0 || (size_t)wrote >= sizeof buf - pos) {
+        if (wrote < 0 || (size_t)wrote >= sizeof g_app_io_buf - pos) {
             print_line("journal-export: buffer too small");
             return;
         }
@@ -927,12 +928,12 @@ void app_habits_export(const char *arg) {
         return;
     }
 
-    char buf[APP_READ_MAX + 1];
+    char *buf = (char *)g_app_io_buf;
     size_t pos = 0;
     
     /* CSV header */
-    int wrote = snprintf(buf + pos, sizeof buf - pos, "Habit,Count,LastDate,Streak,BestStreak\n");
-    if (wrote < 0 || (size_t)wrote >= sizeof buf - pos) {
+    int wrote = snprintf(buf + pos, sizeof g_app_io_buf - pos, "Habit,Count,LastDate,Streak,BestStreak\n");
+    if (wrote < 0 || (size_t)wrote >= sizeof g_app_io_buf - pos) {
         print_line("habits-export: buffer too small");
         return;
     }
@@ -940,10 +941,10 @@ void app_habits_export(const char *arg) {
 
     /* CSV rows */
     for (int i = 0; i < count; i++) {
-        wrote = snprintf(buf + pos, sizeof buf - pos, "\"%s\",%d,%s,%d,%d\n",
+        wrote = snprintf(buf + pos, sizeof g_app_io_buf - pos, "\"%s\",%d,%s,%d,%d\n",
                         items[i].name, items[i].count, items[i].last_date,
                         items[i].streak, items[i].best_streak);
-        if (wrote < 0 || (size_t)wrote >= sizeof buf - pos) {
+        if (wrote < 0 || (size_t)wrote >= sizeof g_app_io_buf - pos) {
             print_line("habits-export: buffer too small");
             return;
         }
@@ -961,7 +962,7 @@ void app_habits_export(const char *arg) {
 }
 
 static int habits_load(habit_item_t *items, int max_items) {
-    char buf[APP_READ_MAX + 1];
+    char *buf = (char *)g_app_io_buf;
     int n = productivity_read(HABITS_FILE, buf, APP_READ_MAX + 1);
     if (n < 0) return n;
     return productivity_parsed(org_habits_parse(buf, (size_t)n, items, max_items), HABITS_FILE);
