@@ -43,6 +43,8 @@
 #include "syscall.h"
 #include "ui/ui.h"
 #include "apps.h"
+#include "core/workspace.h"
+#include "apps/app_internal.h"
 #include "apps/app_shared.h"
 #include "audio.h"
 #include "core/expr.h"
@@ -977,6 +979,7 @@ static void cmd_help(const char *arg) {
         out_str("  planner           Dated agenda\n");
         out_str("  habits            Habit tracker with streaks\n");
         out_str("  bookmarks         Saved path/app bookmarks\n");
+        out_str("  palette  clip  resume  power\n");
         out_str("  prefs             System preferences menu\n");
         out_str("  recent            Recent documents [list|1-6|clear]\n");
         out_str("  open FILE         Open document by type\n");
@@ -1772,13 +1775,13 @@ static void cmd_shutdown(void) {
 static void cmd_sleep(void) {
     out_str("Sleeping (press any key)...\n");
     sleep_ms(100);
-    uint8_t saved = 255;
+    uint8_t saved = kbd_backlight();
     kbd_set_backlight(0);
     lcd_cls(LCD_BLACK);
     for (;;) {
         watchdog_update();
         int c = kbd_getc();
-        if (c >= 0) break;
+        if (c >= 0 || getchar_timeout_us(0) >= 0) break;
         sleep_ms(50);
     }
     kbd_set_backlight(saved);
@@ -1871,7 +1874,7 @@ bool sys_output_captured(void) {
     X("help", "system") X("man", "system") X("history", "shell") X("alias", "shell") \
     X("unalias", "shell") X("read", "shell") X("which", "shell") X("type", "shell") \
     X("expr", "shell") X("uname", "system") X("uptime", "system") X("clear", "system") \
-    X("battery", "system") X("backlight", "system") X("ramdisk", "system") \
+    X("clip", "apps") X("palette", "apps") X("resume", "apps") X("power", "system") X("battery", "system") X("backlight", "system") X("ramdisk", "system") \
     X("mount", "fs") X("ls", "fs") \
     X("dir", "fs") X("cd", "fs") X("pwd", "fs") X("cat", "fs") X("echo", "system") \
     X("touch", "fs") X("write", "fs") X("mkdir", "fs") X("rm", "fs") X("rename", "fs") \
@@ -1933,6 +1936,59 @@ static const cmd_meta_t _cmd_registry[] = {
 #undef CMD_META_ENTRY
 #undef NET_COMMAND_LIST
 #undef SHELL_COMMAND_LIST
+
+static const char *palette_pending;
+
+static const char *command_palette(void) {
+    ui_launcher_row_t *rows = calloc(sizeof _cmd_registry / sizeof _cmd_registry[0], sizeof *rows);
+    if (!rows) { out_str("palette: no memory\n"); return NULL; }
+    char query[24] = "";
+    const char *chosen = NULL;
+    for (;;) {
+        int n = 0;
+        for (const cmd_meta_t *c = _cmd_registry; c->name; ++c) {
+            if (palette_match(c->name, query))
+                rows[n++] = (ui_launcher_row_t){c->name, ">", c->group};
+        }
+        if (!n) rows[0] = (ui_launcher_row_t){"No matches", "", ""};
+        bool changed = false;
+        ui_launcher_t view = {.row=rows, .count=n ? n : 1, .query=query,
+            .query_changed=&changed, .query_out=query, .query_capacity=sizeof query,
+            .commands=true};
+        int hit = ui_launcher(&view);
+        if (changed) continue;
+        if (hit < 0) break;
+        if (hit < n) { chosen = rows[hit].title; break; }
+    }
+    free(rows);
+    ui_clear();
+    return chosen;
+}
+
+static unsigned idle_seconds = 60;
+static bool low_battery;
+
+static void cmd_power(const char *arg) {
+    if (arg && *arg) {
+        if (!strcmp(arg, "save")) idle_seconds = 15;
+        else if (!strcmp(arg, "normal")) idle_seconds = 60;
+        else if (!strcmp(arg, "off")) idle_seconds = 0;
+        else { out_str("usage: power [save|normal|off]\n"); _last_exit = 1; return; }
+    }
+    cmd_battery();
+    if (idle_seconds) out_fmt("Idle dim: %u s  Screensaver: %u s\n", idle_seconds, idle_seconds*3);
+    else out_str("Idle dim and screensaver off\n");
+    out_fmt("Backlight: %u/255\n", (unsigned)kbd_backlight());
+}
+
+static void cmd_clip(const char *arg) {
+    if (!arg || !*arg) out_fmt("Clipboard: %u/256 bytes\n", (unsigned)system_clip.len);
+    else if (!strcmp(arg, "clear")) (void)clip_store(&system_clip, NULL, 0);
+    else if (!strcmp(arg, "show")) { out_str(system_clip.data); out_char('\n'); }
+    else if (!strncmp(arg, "set ", 4) && clip_store(&system_clip, arg+4, strlen(arg+4))) return;
+    else { out_str("usage: clip [set TEXT|show|clear]\n"); _last_exit = 1; }
+}
+
 
 /* Return a simple Hamming-style edit distance (substitutions only) up to 3.
    Used for "did you mean?" suggestions. */
@@ -2867,6 +2923,10 @@ static void dispatch_single_no_glob(char *line) {
     else if (!strcmp(line, "status"))    cmd_status(arg);
     else if (!strcmp(line, "cursor"))    cmd_cursor(arg);
     else if (!strcmp(line, "clear"))     cmd_clear();
+    else if (!strcmp(line, "power")) cmd_power(arg);
+    else if (!strcmp(line, "palette")) palette_pending = command_palette();
+    else if (!strcmp(line, "clip")) cmd_clip(arg);
+    else if (!strcmp(line, "resume")) app_resume(arg);
     else if (!strcmp(line, "battery"))   cmd_battery();
     else if (!strcmp(line, "backlight")) cmd_backlight(arg);
     else if (!strcmp(line, "mount"))     cmd_mount();
@@ -3407,6 +3467,7 @@ int main(void) {
     } else if (planner_failed) {
         out_str("BOOT: planner skipped after watchdog reset.\n");
     }
+    if (_fat_mounted && editor_pending()) out_str("Draft available. Type resume to restore.\n");
     (void)_core1_entry;
     _statusbar_enabled = true;
     lcd_reserve_status(true);
@@ -3427,8 +3488,7 @@ int main(void) {
     uint32_t last_activity_ms = sys_time_ms();
     bool dimmed = false;
     uint32_t last_battery_ms = sys_time_ms();
-    const uint32_t IDLE_DIM_MS = 60000U;        /* 60s idle -> dim */
-    const uint32_t IDLE_SCREENSAVER_MS = 180000U; /* 3 min idle -> screensaver */
+
     uint8_t saved_backlight = 255;
 
     for (;;) {
@@ -3437,7 +3497,13 @@ int main(void) {
 #ifdef PICO_CYW43_SUPPORTED
         if (!core1_is_running()) net_poll();
 #endif
-        if (_statusbar_enabled && !core1_is_running() && sys_time_ms() - last_battery_ms >= 60000u) {
+        if (!core1_is_running() && sys_time_ms() - last_battery_ms >= 60000u) {
+            int percent = kbd_battery_percent();
+            if (percent >= 0) {
+                bool low = percent <= 15 && !kbd_is_charging();
+                if (low && !low_battery) ui_notify("Low battery - save your work");
+                low_battery = low;
+            }
             metrics_sample_battery();
             last_battery_ms = sys_time_ms();
         }
@@ -3445,8 +3511,10 @@ int main(void) {
         if (ch < 0) {
             lcd_cursor_tick();
             uint32_t now = sys_time_ms();
-            if (!_screensaver_active && (now - last_activity_ms) > IDLE_SCREENSAVER_MS) {
+            if (idle_seconds && !_screensaver_active && (now - last_activity_ms) > idle_seconds*3000u) {
                 _run_screensaver();
+                if (dimmed) kbd_set_backlight(saved_backlight);
+                dimmed = false;
                 last_activity_ms = sys_time_ms();
                 /* Restore the shell display */
                 lcd_cls(LCD_BLACK);
@@ -3458,9 +3526,9 @@ int main(void) {
                 lcd_cursor_enable(true, true);
                 continue;
             }
-            if (!dimmed && (now - last_activity_ms) > IDLE_DIM_MS) {
-                /* Save a sane "current" brightness; default to 255 */
-                kbd_set_backlight(48);
+            if (idle_seconds && !dimmed && (now - last_activity_ms) > idle_seconds*1000u) {
+                saved_backlight = kbd_backlight();
+                kbd_set_backlight(idle_level(saved_backlight, low_battery));
                 dimmed = true;
             }
             sleep_ms(20);
@@ -3479,13 +3547,45 @@ int main(void) {
             line[idx] = '\0';
             _interrupted = false;  /* clear stale Ctrl-C from previous cmd */
             if (idx > 0) dispatch(line);
+            last_activity_ms = sys_time_ms();
             idx = 0;
             cursor = 0;
             line[0] = '\0';
             hist_browse = -1;
             kbd_clear_repeat();
             out_prompt();
+            if (palette_pending) {
+                idx = cursor = snprintf(line, sizeof line, "%s ", palette_pending);
+                out_str(line);
+                palette_pending = NULL;
+            }
             lcd_cursor_enable(true, true);
+            continue;
+        }
+
+        if (ch == 7) {
+            lcd_cursor_enable(false, false);
+            const char *pick = command_palette();
+            if (pick) idx = cursor = snprintf(line, sizeof line, "%s ", pick);
+            out_prompt();
+            out_str(line);
+            for (int i = cursor; i < idx; ++i) out_char(8);
+            lcd_cursor_enable(true, true);
+            last_activity_ms = sys_time_ms();
+            continue;
+        }
+        if (ch == 25) {
+            (void)clip_store(&system_clip, line, (size_t)idx);
+            ui_notify("Command copied");
+            continue;
+        }
+        if (ch == 22) {
+            if (clip_insert(&system_clip, line, sizeof line, (size_t)idx, (size_t)cursor)) {
+                idx += (int)system_clip.len;
+                for (int i = cursor; i < idx; ++i) out_char(line[i]);
+                cursor += (int)system_clip.len;
+                for (int i = cursor; i < idx; ++i) out_char(8);
+            } else ui_notify("Paste too long");
             continue;
         }
 
@@ -3543,6 +3643,7 @@ int main(void) {
 
         /* ---- Ctrl+K — kill to end of line ---- */
         if (ch == 0x0B) {
+            if (idx > cursor) (void)clip_store(&system_clip, line+cursor, (size_t)(idx-cursor));
             for (int i = cursor; i < idx; i++) out_char(' ');
             for (int i = cursor; i < idx; i++) out_str("\b");
             line[cursor] = '\0';

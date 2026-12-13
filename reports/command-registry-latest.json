@@ -76,6 +76,10 @@
     "source": "shell completion"
   },
   {
+    "name": "clip",
+    "source": "shell completion"
+  },
+  {
     "name": "clock",
     "source": "shell completion"
   },
@@ -432,6 +436,10 @@
     "source": "shell completion"
   },
   {
+    "name": "palette",
+    "source": "shell completion"
+  },
+  {
     "name": "pass",
     "source": "shell completion"
   },
@@ -461,6 +469,10 @@
   },
   {
     "name": "pomodoro",
+    "source": "shell completion"
+  },
+  {
+    "name": "power",
     "source": "shell completion"
   },
   {
@@ -509,6 +521,10 @@
   },
   {
     "name": "repeat",
+    "source": "shell completion"
+  },
+  {
+    "name": "resume",
     "source": "shell completion"
   },
   {

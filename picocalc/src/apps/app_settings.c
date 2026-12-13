@@ -49,7 +49,9 @@ static void settings_apply_pair(const char *key, const char *value) {
     const char *v = skip_ws(value ? value : "");
     if (!key || !*key) return;
 
-    if (ci_eq(key, "recent")) {
+    if (ci_eq(key, "recovery")) {
+        g_settings.recovery = ci_eq(v, "on");
+    } else if (ci_eq(key, "recent")) {
         if (ci_eq(v, "on") || ci_eq(v, "off")) g_settings.track_recent = ci_eq(v, "on");
     } else if (ci_eq(key, "text")) {
         if (ci_eq(v, "edit") || ci_eq(v, "read")) g_settings.edit_text = ci_eq(v, "edit");
@@ -161,7 +163,8 @@ static bool settings_write(const app_settings_state_t *st, bool verbose) {
                      "NUMBERS=%s\n"
                      "PREVIEW=%s\n"
                      "TEXT=%s\n"
-                     "RECENT=%s\n",
+                     "RECENT=%s\n"
+                     "RECOVERY=%s\n",
                      *st->device_name ? st->device_name : "PicoCalc",
                      st->backlight,
                      *st->home_path ? st->home_path : "/",
@@ -172,7 +175,8 @@ static bool settings_write(const app_settings_state_t *st, bool verbose) {
                      st->editor_numbers ? "on" : "off",
                      st->browser_preview ? "on" : "off",
                      st->edit_text ? "edit" : "read",
-                     st->track_recent ? "on" : "off");
+                     st->track_recent ? "on" : "off",
+                     st->recovery ? "on" : "off");
     if (n < 0 || n >= (int)APP_READ_MAX) {
         if (verbose) print_line("settings: buffer overflow while saving");
         return false;
@@ -199,18 +203,19 @@ void app_prefs(const char *arg) {
     *draft = g_settings;
     int sel = 0, theme = ui_theme_current();
     for (;;) {
-        char labels[6][40];
+        char labels[7][40];
         snprintf(labels[0], 40, "Theme          %.22s", draft->theme);
         snprintf(labels[1], 40, "Backlight      %d", draft->backlight);
         snprintf(labels[2], 40, "Line numbers   %s", draft->editor_numbers ? "On" : "Off");
         snprintf(labels[3], 40, "File preview   %s", draft->browser_preview ? "On" : "Off");
         snprintf(labels[4], 40, "Text files     %s", draft->edit_text ? "Editor" : "Reader");
         snprintf(labels[5], 40, "Recent files   %s", draft->track_recent ? "On" : "Off");
-        const char *rows[] = {labels[0], labels[1], labels[2], labels[3], labels[4], labels[5],
+        snprintf(labels[6], 40, "SD draft copy  %s", draft->recovery ? "On" : "Off");
+        const char *rows[] = {labels[0], labels[1], labels[2], labels[3], labels[4], labels[5], labels[6],
                               "Save and close", "Cancel"};
-        sel = ui_menu("Preferences", "Enter changes value", rows, 8, sel);
+        sel = ui_menu("Preferences", "Enter changes value", rows, 9, sel);
         ui_clear();
-        if (sel < 0 || sel == 7) break;
+        if (sel < 0 || sel == 8) break;
         if (sel == 0 && ui_theme_count() > 0) {
             theme = (theme+1) % ui_theme_count();
             copy_cstr(draft->theme, sizeof draft->theme, ui_theme_name(theme));
@@ -221,7 +226,8 @@ void app_prefs(const char *arg) {
         else if (sel == 3) draft->browser_preview = !draft->browser_preview;
         else if (sel == 4) draft->edit_text = !draft->edit_text;
         else if (sel == 5) draft->track_recent = !draft->track_recent;
-        else if (sel == 6) {
+        else if (sel == 6) draft->recovery = !draft->recovery;
+        else if (sel == 7) {
             if (settings_write(draft, true)) {
                 g_settings = *draft;
                 g_settings.loaded = true;
@@ -242,6 +248,7 @@ static void settings_show(void) {
     ui_label_value("name", *g_settings.device_name ? g_settings.device_name : "PicoCalc");
     snprintf(value, sizeof value, "%d", g_settings.backlight);
     ui_label_value("backlight", value);
+    ui_label_value("recovery", g_settings.recovery ? "on" : "off");
     ui_label_value("recent", g_settings.track_recent ? "on" : "off");
     ui_label_value("text", g_settings.edit_text ? "edit" : "read");
     ui_label_value("preview", g_settings.browser_preview ? "on" : "off");

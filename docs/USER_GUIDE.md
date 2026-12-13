@@ -122,6 +122,55 @@ handling and recent documents. Choose **Save and close** to write the
 settings to the SD card. Press Q or Esc to discard changes. The existing
 `settings` command shows the saved options and paths.
 
+### Editor recovery
+
+In `prefs`, enable **SD draft copy** and choose **Save and close**.
+It starts off. For one boot, `resume on` and `resume off` override the
+saved preference. Reopen the full-screen editor after changing this option.
+
+After five idle seconds with unsaved changes, the editor writes a checkpoint
+to `/HBEDIT.SES`. The original stays untouched. The checkpoint contains
+plaintext, the absolute path, cursor position and line ending style. Keep
+recovery off for sensitive files. Use a trusted card. The checksum detects
+corruption but cannot authenticate a card.
+
+- `resume status` reports a draft or a saved position.
+- `resume` opens the draft for review or reopens the last saved document at
+  its cursor position. Check the path before Ctrl+S, especially if another
+  device edited the original. Ctrl+X then Y discards the draft.
+- `resume clear` removes the valid checkpoint, including any unsaved text.
+
+Only one full-screen editor session is kept. A pending draft blocks another
+document from taking its slot. Saving or closing a clean file records its
+path and position. The shell announces a pending draft on boot. Edits after
+the most recent checkpoint can be lost. Turning recovery off does not erase
+a previous checkpoint.
+
+### Clipboard and command search
+
+**Ctrl+G** at the shell or `palette` opens command search. Type part of a
+command, move with arrows or Ctrl+P and Ctrl+N, and press Enter to put the
+name at the prompt. A selection replaces the current input. Review it and
+add arguments before pressing Enter again. Esc cancels.
+
+The clipboard holds 256 bytes in RAM. **Ctrl+Y** copies the command line
+or current editor line. **Ctrl+K** cuts from the shell cursor to the end
+or cuts an editor line. **Ctrl+V** pastes in the shell, the editor and
+shared line prompts. Ctrl+U also pastes in the editor. Command-line paste
+converts control characters to spaces and refuses an overlong insertion.
+`clip` shows the length. Use `clip show`, `clip set TEXT` and `clip clear`
+to inspect, replace or clear it. Shell commands can enter history.
+
+### Power controls
+
+Run `power` for battery, backlight and shell idle settings. The default
+`power normal` dims after 60 seconds and starts the screensaver after 180.
+`power save` uses 15 and 45 seconds. `power off` disables these timers
+until another mode is selected or the board restarts. It leaves the board
+running. Waking restores the previous brightness. The shell samples battery
+level on the single-core configuration and warns at 15 percent or below
+while unplugged. The idle timers apply at the shell prompt.
+
 ### Opening documents
 
 Use `open /NOTES.TXT` or select a file in the browser and press Enter.

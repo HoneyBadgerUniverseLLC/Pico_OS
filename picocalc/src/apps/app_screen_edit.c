@@ -1,6 +1,7 @@
 #include "apps.h"
 #include "apps/app_internal.h"
 #include "core/text_buffer.h"
+#include "core/workspace.h"
 #include "syscall.h"
 #include "ui/ui.h"
 #include <stdio.h>
@@ -13,14 +14,108 @@
 typedef struct {
     text_buffer_t b;
     char path[256], find[32], message[64];
-    size_t top, left, clip_len;
-    char clip[256];
+    size_t top, left;
+    bool tracking, owns, pending, exists, position_saved;
+    size_t saved_pos;
     bool numbers, crlf;
     unsigned char cache[LCD_ROWS][LCD_COLS];
     char bytes[];
 } screen_t;
 
-static int read_key(void) {
+#define SESSION_PATH "/HBEDIT.SES"
+static int session_enabled = -1;
+
+/* Never claim a file which is not a complete checkpoint. */
+static fat_result_t checkpoint_read(checkpoint_t **out, size_t *length) {
+    *out = NULL;
+    fat_file_t f;
+    fat_result_t rc = fat_open(SESSION_PATH, &f);
+    if (rc != FAT_OK) return rc;
+    if (f.size < sizeof(checkpoint_t) || f.size > sizeof(checkpoint_t)+APP_READ_MAX)
+        return FAT_ERR_IO;
+    checkpoint_t *r = malloc(f.size);
+    if (!r) return FAT_ERR_IO;
+    if (fat_read(&f, r, f.size) != (int32_t)f.size ||
+        !checkpoint_valid(r, f.size, APP_READ_MAX) || ci_eq(r->path, SESSION_PATH)) {
+        free(r);
+        return FAT_ERR_IO;
+    }
+    if (length) *length = f.size-sizeof *r;
+    *out = r;
+    return FAT_OK;
+}
+
+bool editor_pending(void) {
+    checkpoint_t *r;
+    bool pending = checkpoint_read(&r, NULL) == FAT_OK && r->dirty;
+    free(r);
+    return pending;
+}
+
+static bool checkpoint_write(screen_t *s, bool dirty) {
+    if (!s->tracking) return true;
+    if (!dirty && !s->owns && !s->exists) return true;
+    if (!dirty && !s->owns && s->position_saved && s->saved_pos == s->b.pos) return true;
+    checkpoint_t *old;
+    fat_result_t rc = checkpoint_read(&old, NULL);
+    if (rc != FAT_OK && rc != FAT_ERR_NOTFOUND) return false;
+    bool blocked = old && old->dirty && (!s->owns || strcmp(old->path, s->path));
+    bool remove = !blocked && !dirty && !s->exists && s->owns && old && old->dirty;
+    free(old);
+    if (blocked) return false;
+    if (!dirty && !s->exists) {
+        if (remove && fat_unlink(SESSION_PATH) != FAT_OK) return false;
+        s->owns = false;
+        return true;
+    }
+    size_t n = sizeof(checkpoint_t) + (dirty ? s->b.len : 0);
+    checkpoint_t *r = calloc(1, n);
+    if (!r) return false;
+    memcpy(r->magic, "PICOED1", 8);
+    copy_cstr(r->path, sizeof r->path, s->path);
+    r->dirty = dirty;
+    r->crlf = s->crlf;
+    r->pos = (uint32_t)s->b.pos;
+    if (dirty) memcpy(r->text, s->b.data, s->b.len);
+    checkpoint_hash(r, n, r->digest);
+    rc = fat_write_atomic(SESSION_PATH, (const uint8_t *)r, (uint32_t)n);
+    free(r);
+    if (rc == FAT_OK) {
+        s->owns = dirty;
+        s->position_saved = !dirty;
+        s->saved_pos = s->b.pos;
+    }
+    return rc == FAT_OK;
+}
+
+static void screen_open(const char *path, checkpoint_t *restore, size_t length);
+
+void app_resume(const char *arg) {
+    const char *cmd = skip_ws(arg);
+    if (ci_eq(cmd, "on") || ci_eq(cmd, "off")) {
+        session_enabled = ci_eq(cmd, "on");
+        print_line(session_enabled ? "Editor recovery on until reboot" : "Editor recovery off until reboot");
+        return;
+    }
+    checkpoint_t *r;
+    size_t length = 0;
+    fat_result_t rc = checkpoint_read(&r, &length);
+    if (rc != FAT_OK) {
+        print_line(rc == FAT_ERR_NOTFOUND ? "No saved session" : "Session unreadable or invalid");
+        return;
+    }
+    if (ci_eq(cmd, "clear")) {
+        print_line(fat_unlink(SESSION_PATH) == FAT_OK ? "Session cleared" : "Cannot clear session");
+    } else if (ci_eq(cmd, "status")) {
+        print_line(r->dirty ? "Draft available" : "Saved position");
+    } else if (!*cmd) {
+        screen_open(r->path, r, length);
+    } else print_line("usage: resume [on|off|status|clear]");
+    free(r);
+}
+
+static int read_key(screen_t *s) {
+    uint32_t since = sys_time_ms();
     for (;;) {
         watchdog_update();
 #ifdef PICO_CYW43_SUPPORTED
@@ -30,6 +125,7 @@ static int read_key(void) {
         if (c < 0) c = kbd_getc();
         if (c < 0) c = kbd_get_repeat();
         if (c >= 0) return c;
+        if (s->tracking && s->pending && sys_time_ms()-since >= 5000u) return -2;
         sleep_ms(2);
     }
 }
@@ -97,6 +193,7 @@ static bool save_screen(screen_t *s) {
     }
     if (fat_write_atomic(s->path, g_app_io_buf, (uint32_t)n) != FAT_OK) return false;
     documents_note(s->path);
+    s->exists = true;
     b->dirty = false;
     b->other_dirty = true;
     return true;
@@ -107,10 +204,24 @@ static void edit_loop(screen_t *s) {
     bool confirm = false, searching = false;
     for (;;) {
         paint(s);
-        int k = read_key();
+        int k = read_key(s);
+        if (k == -2) {
+            s->pending = false;
+            bool saved = checkpoint_write(s, b->dirty);
+            if (!confirm && !searching)
+                strcpy(s->message, saved ? "Session checkpoint saved" : "No checkpoint - check SD or resume");
+            continue;
+        }
         s->message[0] = 0;
         if (confirm) {
-            if (k == 'y' || k == 'Y') return;
+            if (k == 'y' || k == 'Y') {
+                if (s->owns && !checkpoint_write(s, false)) {
+                    strcpy(s->message, "Cannot clear draft. Check card.");
+                    confirm = false;
+                    continue;
+                }
+                return;
+            }
             confirm = false;
             continue;
         }
@@ -132,12 +243,18 @@ static void edit_loop(screen_t *s) {
         bool ok = true;
         switch (k) {
         case 24: case 3:
-            if (!b->dirty) return;
+            if (!b->dirty) {
+                if ((s->exists || s->owns) && !checkpoint_write(s, false)) ui_notify("Session not updated");
+                return;
+            }
             confirm = true;
             strcpy(s->message, "Discard unsaved edits? Y / N");
             break;
         case 19:
-            strcpy(s->message, save_screen(s) ? "Saved" : "Save failed - check size or card");
+            if (save_screen(s)) {
+                s->pending = false;
+                strcpy(s->message, checkpoint_write(s, false) ? "Saved" : "Saved - session unchanged");
+            } else strcpy(s->message, "Save failed - check size or card");
             break;
         case 23: searching = true; s->find[0] = 0; strcpy(s->message, "Find: _"); break;
         case 7: if (!text_find(b, s->find)) strcpy(s->message, "No match"); break;
@@ -152,18 +269,18 @@ static void edit_loop(screen_t *s) {
         case 0xb7: case 6: if (p < b->len) ++b->pos; break;
         case 8: case 127: if (p) ok = text_change(b, p-1, 1, NULL, 0); break;
         case 4: if (p < b->len) ok = text_change(b, p, 1, NULL, 0); break;
-        case 11: {
+        case 25: case 11: {
             size_t start = text_start(b, p), end = text_end(b, p);
             if (end < b->len) ++end;
-            if (end-start > sizeof s->clip) strcpy(s->message, "Line too long to cut");
+            if (end-start > sizeof system_clip.data-1) strcpy(s->message, "Line too long to cut");
             else if (end > start) {
-                s->clip_len = end-start;
-                memcpy(s->clip, b->data+start, s->clip_len);
-                ok = text_change(b, start, s->clip_len, NULL, 0);
+                (void)clip_store(&system_clip, b->data+start, end-start);
+                if (k == 11) ok = text_change(b, start, system_clip.len, NULL, 0);
+                else strcpy(s->message, "Line copied");
             }
             break;
         }
-        case 21: if (s->clip_len) ok = text_change(b, p, 0, s->clip, s->clip_len); break;
+        case 22: case 21: if (system_clip.len) ok = text_change(b, p, 0, system_clip.data, system_clip.len); break;
         case 13: case 10: ok = text_change(b, p, 0, "\n", 1); break;
         default:
             if ((k >= 32 && k <= 126) || k == 9) {
@@ -171,11 +288,16 @@ static void edit_loop(screen_t *s) {
                 ok = text_change(b, p, b->overwrite && p < b->len && b->data[p] != '\n', &c, 1);
             }
         }
+        if (b->dirty || s->owns) s->pending = true;
         if (!ok) strcpy(s->message, "Buffer full - edit refused");
     }
 }
 
 void app_screen_edit(const char *path) {
+    screen_open(path, NULL, 0);
+}
+
+static void screen_open(const char *path, checkpoint_t *restore, size_t length) {
     if (!path || !*path || strlen(path)+1 >= 256 ||
         (*path != '/' && strlen(sys_getcwd())+strlen(path)+2 > 256)) {
         ui_error("edit", "missing or long path");
@@ -184,6 +306,8 @@ void app_screen_edit(const char *path) {
     screen_t *s = calloc(1, sizeof *s + 2*(APP_READ_MAX+1));
     if (!s) { ui_error("edit", "out of memory"); return; }
     app_make_abs(path, s->path, sizeof s->path);
+    if (ci_eq(s->path, SESSION_PATH)) goto fail;
+    s->tracking = session_enabled < 0 ? app_settings_get()->recovery : session_enabled != 0;
     text_buffer_t *b = &s->b;
     b->cap = APP_READ_MAX;
     b->data = s->bytes;
@@ -191,7 +315,15 @@ void app_screen_edit(const char *path) {
     s->numbers = app_settings_get()->editor_numbers;
     fat_file_t file;
     fat_result_t rc = fat_open(s->path, &file);
-    if (rc == FAT_OK) {
+    s->exists = rc == FAT_OK;
+    if (restore && restore->dirty) {
+        memcpy(b->data, restore->text, length);
+        b->len = length;
+        b->dirty = true;
+        s->crlf = restore->crlf;
+        s->owns = s->tracking = true;
+        strcpy(s->message, "Recovered draft - Ctrl+S replaces file");
+    } else if (rc == FAT_OK) {
         if (file.size > b->cap || (file.size && fat_read(&file, g_app_io_buf, file.size) != (int32_t)file.size))
             goto fail;
         bool lf = false;
@@ -207,7 +339,12 @@ void app_screen_edit(const char *path) {
         }
         if (lf && s->crlf) goto fail;
         documents_note(s->path);
-    } else if (rc != FAT_ERR_NOTFOUND) goto fail;
+    } else if (restore || rc != FAT_ERR_NOTFOUND) goto fail;
+    if (restore) b->pos = restore->pos <= b->len ? restore->pos : b->len;
+    if (s->tracking && !restore && editor_pending()) {
+        s->tracking = false;
+        strcpy(s->message, "Draft pending - use resume after exit");
+    }
     bool cursor = lcd_cursor_enabled(), block = lcd_cursor_is_block();
     lcd_cursor_enable(false, false);
     kbd_clear_repeat();

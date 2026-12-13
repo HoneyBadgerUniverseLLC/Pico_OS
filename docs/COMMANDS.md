@@ -390,6 +390,10 @@ See `/apps/SPIRAL.FTH` in the starter pack.
 
 | Command            | Description                                              |
 |--------------------|----------------------------------------------------------|
+| `palette` | Search commands and insert a selection at the prompt |
+| `clip` | Show length, set, show or clear shared text |
+| `resume` | Restore the last editor checkpoint or manage recovery |
+| `power` | Show battery and idle settings or choose save, normal or off |
 | `prefs` | Edit system preferences, then save or cancel |
 | `open FILE` | Open a document by type without executing it |
 | `recent` | Choose a recent document, list paths, reopen by number or clear the list |
