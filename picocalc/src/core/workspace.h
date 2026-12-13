@@ -20,15 +20,15 @@ static inline bool clip_store(clipboard_t *clip, const char *text, size_t len) {
 }
 
 /* A paste into a command line never submits a command. */
-static inline bool clip_insert(const clipboard_t *clip, char *line, size_t cap,
-                               size_t len, size_t at) {
-    if (at > len || len >= cap || clip->len >= cap-len) return false;
-    memmove(line+at+clip->len, line+at, len-at);
-    for (size_t i=0; i<clip->len; ++i) {
+static inline bool clip_insert(const clipboard_t *clip, char *line, size_t cap, size_t len,
+                               size_t at) {
+    if (at > len || len >= cap || clip->len >= cap - len) return false;
+    memmove(line + at + clip->len, line + at, len - at);
+    for (size_t i = 0; i < clip->len; ++i) {
         unsigned char c = clip->data[i];
-        line[at+i] = c >= 32 && c < 127 ? (char)c : ' ';
+        line[at + i] = c >= 32 && c < 127 ? (char)c : ' ';
     }
-    line[len+clip->len] = 0;
+    line[len + clip->len] = 0;
     return true;
 }
 
@@ -38,7 +38,7 @@ static inline bool palette_match(const char *name, const char *query) {
         size_t i = 0;
         while (query[i] && name[i]) {
             char c = query[i];
-            if (c >= 'A' && c <= 'Z') c += 'a'-'A';
+            if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
             if (name[i] != c) break;
             ++i;
         }
@@ -65,7 +65,7 @@ typedef struct {
 static inline void checkpoint_hash(const checkpoint_t *r, size_t size, uint8_t digest[32]) {
     sha256_ctx_t ctx;
     sha256_init(&ctx);
-    sha256_update(&ctx, (const uint8_t *)r+32, size-32);
+    sha256_update(&ctx, (const uint8_t *)r + 32, size - 32);
     sha256_final(&ctx, digest);
 }
 
@@ -73,7 +73,7 @@ static inline void checkpoint_hash(const checkpoint_t *r, size_t size, uint8_t d
    validating the size, format and digest. */
 static inline const char *checkpoint_error(const checkpoint_t *r, size_t size, size_t cap) {
     if (size < sizeof *r) return "Session header incomplete";
-    if (size-sizeof *r > cap) return "Session exceeds editor capacity";
+    if (size - sizeof *r > cap) return "Session exceeds editor capacity";
     if (memcmp(r->magic, "PICOED1", 8)) return "Unknown session format";
     uint8_t digest[32];
     checkpoint_hash(r, size, digest);
@@ -81,10 +81,10 @@ static inline const char *checkpoint_error(const checkpoint_t *r, size_t size, s
     if (r->dirty > 1 || r->crlf > 1) return "Invalid session flags";
     if (r->path[0] != '/' || !r->path[1] || !memchr(r->path, 0, sizeof r->path))
         return "Invalid document path";
-    size_t n = size-sizeof *r;
+    size_t n = size - sizeof *r;
     if (r->pos > cap || (r->dirty && r->pos > n)) return "Invalid cursor position";
     if (!r->dirty && n) return "Unexpected draft data";
-    for (size_t i=0; i<n; ++i) {
+    for (size_t i = 0; i < n; ++i) {
         unsigned char c = r->text[i];
         if (c != 9 && c != 10 && (c < 32 || c > 126)) return "Invalid draft text";
     }

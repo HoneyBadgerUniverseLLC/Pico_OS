@@ -3,7 +3,7 @@
 
 void test_text_buffer(void) {
     char a[9] = "abc\nd\n", undo[9];
-    text_buffer_t b = {.data=a, .other=undo, .cap=8, .len=6, .pos=3};
+    text_buffer_t b = {.data = a, .other = undo, .cap = 8, .len = 6, .pos = 3};
     text_vertical(&b, 1);
     CHECK_EQ(b.pos, 5);
     text_vertical(&b, 1);

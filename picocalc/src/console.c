@@ -32,7 +32,7 @@ int console_read_line(const char *prompt, char *buf, size_t size) {
         }
         if (ch == 22) {
             if (clip_insert(&system_clip, buf, size, idx, idx)) {
-                sys_print(buf+idx);
+                sys_print(buf + idx);
                 idx += system_clip.len;
             }
             continue;

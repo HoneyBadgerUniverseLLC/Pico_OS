@@ -14,8 +14,8 @@ typedef enum { DOC_VIEW, DOC_EDIT, DOC_HEX } document_action_t;
 static inline bool doc_equal(const char *a, const char *b) {
     while (*a && *b) {
         char x = *a++, y = *b++;
-        if (x >= 'A' && x <= 'Z') x += 'a'-'A';
-        if (y >= 'A' && y <= 'Z') y += 'a'-'A';
+        if (x >= 'A' && x <= 'Z') x += 'a' - 'A';
+        if (y >= 'A' && y <= 'Z') y += 'a' - 'A';
         if (x != y) return false;
     }
     return *a == *b;
@@ -24,21 +24,24 @@ static inline bool doc_equal(const char *a, const char *b) {
 static inline void recent_touch(recent_list_t *list, const char *path) {
     if (!path || path[0] != '/' || !path[1] || strlen(path) >= sizeof list->path[0]) return;
     int i = 0;
-    while (i < list->count && !doc_equal(list->path[i], path)) ++i;
+    while (i < list->count && !doc_equal(list->path[i], path))
+        ++i;
     if (!i && list->count) return;
     char copy[256];
     strcpy(copy, path);
     if (i == list->count && list->count < RECENT_LIMIT) ++list->count;
     if (i == RECENT_LIMIT) --i;
-    memmove(list->path+1, list->path, (size_t)i * sizeof list->path[0]);
+    memmove(list->path + 1, list->path, (size_t)i * sizeof list->path[0]);
     strcpy(list->path[0], copy);
 }
 
 static inline document_action_t document_action(const char *path, bool edit_text) {
     const char *dot = strrchr(path, '.');
     if (!dot) return DOC_VIEW;
-    static const char *const binary[] = {".bin",".mapp",".bite",".uf2",".elf",".bmp",".png",".wav",".zip"};
-    static const char *const text[] = {".txt",".bas",".c",".h",".md",".cfg",".ini",".fth",".pil",".csv"};
+    static const char *const binary[] = {".bin", ".mapp", ".bite", ".uf2", ".elf",
+                                         ".bmp", ".png",  ".wav",  ".zip"};
+    static const char *const text[] = {".txt", ".bas", ".c",   ".h",   ".md",
+                                       ".cfg", ".ini", ".fth", ".pil", ".csv"};
     for (size_t i = 0; i < sizeof binary / sizeof binary[0]; ++i)
         if (doc_equal(dot, binary[i])) return DOC_HEX;
     if (edit_text)

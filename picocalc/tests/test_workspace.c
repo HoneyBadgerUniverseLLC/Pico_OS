@@ -21,7 +21,7 @@ void test_workspace(void) {
     CHECK_EQ(idle_level(20, false), 20);
     CHECK_EQ(idle_level(255, true), 16);
     CHECK_EQ(idle_level(128, false), 48);
-    size_t n = sizeof(checkpoint_t)+4;
+    size_t n = sizeof(checkpoint_t) + 4;
     checkpoint_t *r = calloc(1, n);
     CHECK(r != NULL);
     if (!r) return;
@@ -32,7 +32,7 @@ void test_workspace(void) {
     memcpy(r->text, "test", 4);
     checkpoint_hash(r, n, r->digest);
     CHECK(checkpoint_valid(r, n, 4));
-    CHECK(!checkpoint_valid(r, n-1, 4));
+    CHECK(!checkpoint_valid(r, n - 1, 4));
     CHECK(!checkpoint_valid(r, n, 3));
     r->text[0] = 'X';
     CHECK(!checkpoint_valid(r, n, 4));
