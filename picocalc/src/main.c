@@ -901,7 +901,7 @@ static void cmd_help(const char *arg) {
 
         out_role(UI_ACCENT, "[apps]");
         out_str("    notes journal todo planner habits bookmarks\n");
-        out_str("          calc basic tcc forth home dashboard sysmon samples\n");
+        out_str("          calc basic tcc forth pilot home dashboard sysmon samples\n");
         out_str("          head tail grep sort wc cut rev tr sed md find hexdump\n");
         out_str("          games snake tetris galaga life piano mandelbrot paint sprite\n");
         out_str("          stopwatch pomodoro clock cal theme\n\n");
@@ -965,6 +965,7 @@ static void cmd_help(const char *arg) {
         out_str("Programming environments:\n");
         out_str("  basic [file.bas]  BASIC: PRINT LET INPUT IF FOR/NEXT GOSUB RUN LIST\n");
         out_str("  tcc [file.tc]     Tiny C: int arrays if while print vars clear\n");
+        out_str("  pilot [FILE|-demo] HB PILOT interpreter\n");
         out_str("  forth             Forth: + - * / dup drop swap . .s words :\n");
         out_str("  calc [expr]       Quick arithmetic REPL (infix)\n");
         out_str("  script <file>     Run a shell script from SD\n");
@@ -1903,7 +1904,7 @@ bool sys_output_captured(void) {
     X("unset", "shell") X("watch", "apps") X("diff", "apps") X("env", "shell") X("lock", "apps") \
     X("xxd", "apps") X("strings", "apps") X("yes", "apps") X("tee", "apps") X("life", "apps") \
     X("tetris", "apps") X("galaga", "apps") X("mandelbrot", "apps") X("fractal", "apps") X("piano", "apps") \
-    X("forth", "apps") X("xmodem", "apps") X("theme", "apps") X("sysinfo", "system") \
+    X("forth", "apps") X("pilot", "apps") X("xmodem", "apps") X("theme", "apps") X("sysinfo", "system") \
     X("cursor", "system") X("hw", "system") X("workbench", "system") \
     X("gpio", "system") X("pwm", "system") X("i2cdetect", "system") X("i2c", "system") \
     X("ymodem", "system") X("gfxbench", "system") X("plot", "apps") X("graph", "apps") X("setup", "system") \

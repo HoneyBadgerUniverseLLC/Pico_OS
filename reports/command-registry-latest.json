@@ -464,6 +464,10 @@
     "source": "shell completion"
   },
   {
+    "name": "pilot",
+    "source": "shell completion"
+  },
+  {
     "name": "ping",
     "source": "shell completion"
   },

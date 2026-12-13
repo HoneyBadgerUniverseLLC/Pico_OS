@@ -381,6 +381,24 @@ home
 
 A simple menu for jumping into the most common tools.
 
+### HB PILOT
+
+Run `pilot -demo` for a built-in example, or open HB PILOT from Home.
+At the `pilot` prompt enter one line at a time.
+
+```text
+T:WHAT IS YOUR NAME?
+A:$A
+T:HELLO $A
+E:
+/RUN
+```
+
+Use /LIST, /DROP, /NEW and /QUIT. Interactive programs live in RAM until
+exit. Run an existing text file with `pilot FILE`. The native 1.0.1 dialect
+supports 24 lines of 63 characters, numeric variables from 00 to 99,
+14-character strings, 16 nested calls and 4,096 execution steps.
+
 ### Dashboard
 
 ```text

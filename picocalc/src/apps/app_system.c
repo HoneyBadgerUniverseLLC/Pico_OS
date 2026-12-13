@@ -349,6 +349,7 @@ static const launcher_item_t _launcher_builtins[] = {
     { "Settings", "settings", LAUNCHER_CAT_SYSTEM, "=" },
     { "BASIC", "basic", LAUNCHER_CAT_LANG, ">" },
     { "Tiny C", "tcc", LAUNCHER_CAT_LANG, ">" },
+    { "HB PILOT", "pilot", LAUNCHER_CAT_LANG, ">" },
     { "Forth", "forth", LAUNCHER_CAT_LANG, ">" },
     { "Games", "games", LAUNCHER_CAT_GAMES, "o" },
     { "Clock", "clock", LAUNCHER_CAT_SYSTEM, ":" },

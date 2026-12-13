@@ -30,6 +30,7 @@ void test_sprite(void);
 void test_source_split(void);
 void test_tinyc(void);
 void test_basic(void);
+void test_pilot(void);
 void test_forth(void);
 void test_app_editor(void);
 void test_app_system(void);
@@ -77,6 +78,7 @@ int main(void) {
     RUN(test_source_split);
     RUN(test_tinyc);
     RUN(test_basic);
+    RUN(test_pilot);
     RUN(test_forth);
     RUN(test_app_editor);
     RUN(test_app_system);

@@ -93,6 +93,7 @@ void documents_open(const char *path, const char *display, bool force_view);
 void app_screen_edit(const char *path);
 void app_edit(const char *arg);
 void app_env(const char *arg);
+void app_pilot(const char *arg);
 void app_forth(const char *arg);
 void app_games(const char *arg);
 void app_guess(const char *arg);

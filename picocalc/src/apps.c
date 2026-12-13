@@ -100,7 +100,7 @@ static app_cmd_entry_t *app_table(size_t *out_count) {
         {"units", app_units}, {"pass", app_pass}, {"password", app_pass},
         {"life", app_life}, {"tetris", app_tetris}, {"galaga", app_galaga},
         {"mandelbrot", app_mandelbrot}, {"fractal", app_mandelbrot},
-        {"piano", app_piano}, {"forth", app_forth},
+        {"piano", app_piano}, {"forth", app_forth}, {"pilot", app_pilot},
         {"minesweeper", app_minesweeper}, {"mines", app_minesweeper},
         {"2048", app_2048},
         {"xmodem", app_xmodem}, {"theme", app_theme},

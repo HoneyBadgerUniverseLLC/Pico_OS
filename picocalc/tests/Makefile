@@ -22,6 +22,7 @@ SOURCES := \
 	$(SRC_DIR)/apps/app_productivity.c \
 	$(SRC_DIR)/apps/app_editor.c \
 	$(SRC_DIR)/apps/app_system.c \
+	$(SRC_DIR)/apps/app_pilot.c \
 	$(SRC_DIR)/apps/app_langs.c \
 	$(SRC_DIR)/apps/app_tools.c \
 	$(SRC_DIR)/core/expr.c \

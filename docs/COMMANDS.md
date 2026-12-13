@@ -143,6 +143,7 @@ For the user-friendly tour, see [USER_GUIDE.md](USER_GUIDE.md).
 | `calc EXPR` / `calc`   | Quick math (RPN + infix)                             |
 | `basic [file]`         | BASIC interpreter                                    |
 | `tcc` / `tinyc`        | Tiny C interpreter                                   |
+| `pilot [FILE]`   | HB PILOT interpreter, source file or built-in demo |
 | `forth`                | Forth interpreter                                    |
 
 ## Networking (Pico 2W only)
