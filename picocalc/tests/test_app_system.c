@@ -43,6 +43,32 @@ void test_app_system(void) {
     CHECK_STR_EQ(mock_apps_last_command(), "sprite");
     CHECK(strstr(mock_lcd_captured_row(6), ">[Y] Sprite editor") != NULL);
 
+    /* Games owns the screen until Esc, then the dashboard restores both columns. */
+    reset_app();
+    mock_apps_push_key('g');
+    mock_apps_push_key(0xB4);
+    mock_apps_push_key('\r');
+    mock_apps_push_key(' ');
+    mock_apps_push_key(0x1B);
+    mock_apps_push_key(0x1B);
+    app_dashboard(NULL);
+    CHECK_STR_EQ(mock_apps_last_command(), "coin");
+    CHECK(strstr(mock_lcd_captured_row(4), "[B] Browse files") != NULL);
+    CHECK(strstr(mock_lcd_captured_row(4), ">[G] Games") != NULL);
+    CHECK(strstr(mock_lcd_captured_row(2), "Dice") == NULL);
+
+    /* Ctrl-X backs out one level at a time. Trailing B must stay unread. */
+    reset_app();
+    mock_apps_push_key('g');
+    mock_apps_push_key(0x18);
+    mock_apps_push_key(0x18);
+    mock_apps_push_key('b');
+    mock_apps_push_key(0x1B);
+    app_dashboard(NULL);
+    CHECK_STR_EQ(mock_apps_last_command(), "");
+    CHECK(strstr(mock_lcd_captured_row(4), ">[G] Games") != NULL);
+    CHECK(strstr(mock_lcd_captured_row(LCD_ROWS - 1), "Ctrl-X") != NULL);
+
     /* Arrow keys navigate the same list and Enter dispatches the selection. */
     reset_app();
     mock_apps_push_key(0x0E);

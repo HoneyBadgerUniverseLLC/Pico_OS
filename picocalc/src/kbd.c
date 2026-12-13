@@ -152,11 +152,12 @@ int kbd_getc(void) {
     if (keycode == 0xB4) keycode = 0xB6;
     else if (keycode == 0xB6) keycode = 0xB4;
 
-    /* Map Ctrl+letter to control character 1-26 */
-    if (_ctrl_held && keycode >= 'a' && keycode <= 'z') {
+    /* Caps Lock and Shift can produce upper-case codes even with Ctrl held. */
+    if (_ctrl_held && keycode >= 'A' && keycode <= 'Z') keycode += 'a' - 'A';
+    if (_ctrl_held && ((keycode >= 'a' && keycode <= 'z') || keycode == ']')) {
         _last_key = -1; /* don't repeat control chars */
         _key_consumed = false;
-        result = keycode - 'a' + 1;
+        result = keycode == ']' ? 0x1D : keycode - 'a' + 1;
         goto kbd_getc_done;
     }
 

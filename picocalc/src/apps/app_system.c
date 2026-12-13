@@ -164,11 +164,11 @@ static int dashboard_choose(int sel) {
     system_row(1, line, UI_TEXT);
     system_row(3, "FILES & ORGANIZER   TOOLS & APPS", UI_ACCENT);
     for (int i = 0; i < DASH_COUNT; i++) dashboard_item(i, i == sel);
-    ui_footer("Arrows move  Enter open  Esc back");
+    ui_footer("Arrows  Enter open  Esc/Ctrl-X back");
 
     for (;;) {
         int ch = sys_getchar();
-        if (ch == 0x1B || ch == 3 || ch == 'q' || ch == 'Q') return -1;
+        if (ch == 0x1B || ch == 0x18 || ch == 3 || ch == 'q' || ch == 'Q') return -1;
         if (ch == '\r' || ch == '\n') return sel;
         if (ch >= 'a' && ch <= 'z') ch -= 'a' - 'A';
         for (int i = 0; i < DASH_COUNT; i++) {
@@ -187,15 +187,40 @@ static int dashboard_choose(int sel) {
     }
 }
 
+static void dashboard_games(void) {
+    static const char *const labels[] = {
+        "1  Dice rolls", "2  Coin flips", "3  Guess the number",
+        "4  Snake", "5  HB Tetris", "6  HB Galaga",
+    };
+    static const char *const commands[] = {"dice", "coin", "guess", "snake", "tetris", "galaga"};
+    int selected = 0;
+    for (;;) {
+        selected = ui_menu_accel("Games", "1-6", labels, "123456", 6, selected);
+        if (selected < 0) return;
+        ui_clear();
+        app_run(commands[selected], "");
+        if (selected < 3) {
+            print_line("Press a key to return to Games");
+            (void)sys_getchar();
+        }
+    }
+}
+
 void app_dashboard(const char *arg) {
     (void)arg;
     int sel = 0;
     for (;;) {
         ui_set_fullscreen(true);
         sel = dashboard_choose(sel);
+        /* Clear all 20 rows before the status bar reserves the last row. */
+        if (sel >= 0) ui_clear();
         ui_set_fullscreen(false);
         if (sel < 0) break;
         const char *command = dashboard_items[sel].command;
+        if (strcmp(command, "games") == 0) {
+            dashboard_games();
+            continue;
+        }
         const char *options = strcmp(command, "term") == 0 ? "-e" : "";
         if (!app_run(command, options)) mapp_run(command);
     }

@@ -415,11 +415,11 @@ static int _menu_impl(const char *title, const char *subtitle, const char *const
         }
 
         char hint[48];
-        snprintf(hint, sizeof hint, "up/down move  enter select  esc back");
+        snprintf(hint, sizeof hint, "Up/Down  Enter open  Esc/Ctrl-X back");
         ui_footer(hint);
 
         int ch = sys_getchar();
-        if (ch == 'q' || ch == 'Q' || ch == 0x1B || ch == 0x03) break;
+        if (ch == 'q' || ch == 'Q' || ch == 0x1B || ch == 0x18 || ch == 0x03) break;
         if (ch == '\r' || ch == '\n') {
             result = sel;
             break;

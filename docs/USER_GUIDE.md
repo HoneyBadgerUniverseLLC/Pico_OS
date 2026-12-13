@@ -390,7 +390,9 @@ dashboard
 Files and organizer apps appear on the left, tools and apps on the right.
 Battery and uptime appear below the device name. Press the bracketed
 letter to open an app directly, or use the arrows and Enter. Left and
-Right switch columns on the same row. Esc or Q returns to the shell.
+Right switch columns on the same row. G opens a separate Games menu.
+Use Up and Down with Enter or press 1 through 6. Esc, Ctrl-X or Q goes
+back one level, from Games to the dashboard or from there to the shell.
 
 ### System monitor
 
@@ -764,6 +766,7 @@ term -l /TERM.LOG     # append the raw session to the SD card
 regions, and full-screen apps from routers, switches, and Linux boxes render
 correctly. Leave the terminal with **Ctrl-X**, **Ctrl-]**, or **Esc then Enter**.
 Press Esc twice to send a literal Escape, or Esc then Space to cancel.
+With UART1 selected, Ctrl-X from the host console also exits.
 Ctrl-C goes to the remote device. The dashboard enables local echo so
 typed characters are visible. The shell command `term` defaults to echo off. The bottom row shows the
 port, baud rate, and whether logging is on.

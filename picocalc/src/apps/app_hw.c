@@ -305,9 +305,12 @@ void app_term(const char *arg) {
             lcd_set_cursor(vt100_cursor_col(&vt), vt100_cursor_row(&vt));
         }
 
+        /* UART1 leaves the host console available for an emergency exit.
+           Never interpret bytes from the active terminal port as local keys. */
+        if (port.port == 1 && getchar_timeout_us(0) == 0x18) break;
         int key = kbd_getc();
         if (key >= 0) {
-            if (key == 0x1D || key == 24) break; /* Ctrl-] or Ctrl-X */
+            if (key == 0x1D || key == 0x18) break; /* Ctrl-] or Ctrl-X */
             if (exit_menu) {
                 if (key == '\r' || key == '\n') break;
                 exit_menu = false;
