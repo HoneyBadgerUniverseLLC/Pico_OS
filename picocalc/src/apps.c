@@ -81,6 +81,7 @@ static app_cmd_entry_t *app_table(size_t *out_count) {
         {"home", app_home}, {"launcher", app_home},
         {"dashboard", app_dashboard}, {"status", app_dashboard},
         {"sysmon", app_sysmon}, {"monitor", app_sysmon},
+        {"prefs", app_prefs}, {"open", app_open}, {"recent", app_recent},
         {"settings", app_settings}, {"set", app_set}, {"todo", app_todo}, {"tasks", app_todo},
         {"planner", app_planner}, {"agenda", app_planner}, {"plan", app_planner},
         {"samples", app_samples}, {"demos", app_samples},

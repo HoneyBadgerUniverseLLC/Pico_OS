@@ -50,7 +50,7 @@ a certificate-validation bypass.
 ## Reporting a Vulnerability
 
 Please use
-[GitHub private vulnerability reporting](https://github.com/James-HoneyBadger/PicoOS/security/advisories/new)
+[GitHub private vulnerability reporting](https://github.com/HoneyBadgerUniverseLLC/Pico_OS/security/advisories/new)
 instead of opening a public issue. Include:
 
 - a clear description of the issue

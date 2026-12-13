@@ -30,6 +30,7 @@ SOURCES := \
 	$(SRC_DIR)/core/datetime.c \
 	$(SRC_DIR)/core/json.c \
 	$(SRC_DIR)/core/sha256.c \
+	$(SRC_DIR)/core/hb_life.c \
 	$(SRC_DIR)/core/mpkg.c \
 	$(SRC_DIR)/core/theme_file.c \
 	$(SRC_DIR)/core/mapp_image.c \
@@ -56,7 +57,7 @@ BIN := build/run_tests
 
 all: run
 
-$(BIN): $(SOURCES) $(TEST_SOURCES) $(SUPPORT_SOURCES) test_util.h
+$(BIN): $(SOURCES) $(TEST_SOURCES) $(SUPPORT_SOURCES) test_util.h $(SRC_DIR)/net_readline_impl.h
 	@mkdir -p build
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(SOURCES) $(TEST_SOURCES) $(SUPPORT_SOURCES) -o $@ $(LDFLAGS)
 

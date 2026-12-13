@@ -46,6 +46,7 @@ typedef enum {
     FAT_ERR_NOTEMPTY  = -9,
     FAT_ERR_UNSUPPORTED = -10,
     FAT_ERR_NAMETOOLONG = -11,
+    FAT_ERR_CANCELLED = -12,
 } fat_result_t;
 
 typedef struct {
@@ -81,6 +82,9 @@ fat_result_t fat_ls(const char *path, fat_ls_cb cb, void *ctx);
 fat_result_t fat_ls_ex(const char *path, fat_ls_ex_cb cb, void *ctx);
 fat_result_t fat_open(const char *path, fat_file_t *f);
 int32_t      fat_read(fat_file_t *f, void *buf, uint32_t n);
+fat_result_t fat_geometry(fat_usage_t *out);
+typedef bool (*fat_scan_cb)(uint32_t sector, uint32_t count, void *ctx);
+fat_result_t fat_scan_usage(fat_usage_t *out, fat_scan_cb progress, void *ctx);
 fat_result_t fat_get_usage(fat_usage_t *out);
 
 /* Write-side API */
@@ -90,10 +94,8 @@ fat_result_t fat_create(const char *path, const uint8_t *data, uint32_t len);
 fat_result_t fat_rename(const char *old_path, const char *new_path);
 fat_result_t fat_append(const char *path, const uint8_t *data, uint32_t len);
 
-/* Atomic replace: writes to a temp file then renames over `path`.
-   Reduces the window where a power-loss or reset leaves a half-written
-   settings/journal/history file. Single-threaded firmware only (uses one
-   shared tmp slot at "/_ATOMIC.TMP"). */
+/* Copy-on-write replacement. Assumes single-writer access and intact sector
+   writes. Interrupted saves may leave unreachable clusters. */
 fat_result_t fat_write_atomic(const char *path, const uint8_t *data, uint32_t len);
 
 const char  *fat_result_str(fat_result_t r);

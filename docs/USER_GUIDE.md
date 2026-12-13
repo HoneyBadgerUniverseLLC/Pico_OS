@@ -55,14 +55,17 @@ Advanced shell features:
 
 ## 4. Working with Files and Storage
 
-Before using storage-backed tools, insert your SD card and run:
+Insert the microSD card before power-on. Pico/OS attempts to mount it
+automatically, retrying transient errors up to twice. Use `dmesg` to
+see the attempt number and the last initialization step. If the card was
+inserted after startup or the automatic mount failed, run:
 
 ```text
 mount
 ```
 
 `sdcheck` performs a read-only card initialization and sector-0 check.
-`sdinfo` shows mounted filesystem geometry and free space. Neither command
+`sdinfo` shows mounted filesystem geometry and capacity. Neither command
 repairs or writes to the card.
 
 ### Back up and restore user data
@@ -95,7 +98,10 @@ Common file commands:
 - `stat FILE` for quick file details
 - `tree` for a recursive directory view
 - `du` for directory size totals
-- `df` for total, used, and free space
+- `df` for a quick capacity check. After about one second it stops between
+  sector reads and reports only total capacity if the scan is incomplete.
+- `df full` for exact used and free space. Progress appears once per second.
+  Press Q, Esc or Ctrl+C to stop between reads.
 - append `| more` to long output when you want paging on the LCD
 
 Text processing commands:
@@ -113,6 +119,92 @@ Text processing commands:
 - `hexdump FILE` for hex + ASCII dump
 
 ## 5. Interactive File Tools
+
+### System preferences
+
+Run `prefs`. Move with the arrows or J and K. Enter cycles through the
+choices for theme, backlight, editor line numbers, file preview, text
+handling and recent documents. Choose **Save and close** to write the
+settings to the SD card. Press Q or Esc to discard changes. The existing
+`settings` command shows the saved options and paths.
+
+### Editor recovery
+
+In `prefs`, enable **SD draft copy** and choose **Save and close**.
+It starts off. For one boot, `resume on` and `resume off` override the
+saved preference. Reopen the full-screen editor after changing this option.
+
+After five idle seconds with unsaved changes, the editor writes a checkpoint
+to `/HBEDIT.SES`. The original stays untouched. The checkpoint contains
+plaintext, the absolute path, cursor position and line ending style. Keep
+recovery off for sensitive files. Use a trusted card. The checksum detects
+corruption but cannot authenticate a card.
+
+- `resume status` reports a draft or a saved position.
+- `resume` opens the draft for review or reopens the last saved document at
+  its cursor position. Check the path before Ctrl+S, especially if another
+  device edited the original. Ctrl+X then Y discards the draft.
+- `resume clear` removes the valid checkpoint, including any unsaved text.
+
+Only one full-screen editor session is kept. A pending draft blocks another
+document from taking its slot. Saving or closing a clean file records its
+path and position. The shell announces a pending draft on boot. Edits after
+the most recent checkpoint can be lost. Turning recovery off does not erase
+a previous checkpoint.
+
+### Clipboard and command search
+
+**Ctrl+G** at the shell or `palette` opens command search. Type part of a
+command, move with arrows or Ctrl+P and Ctrl+N, and press Enter to put the
+name at the prompt. A selection replaces the current input. Review it and
+add arguments before pressing Enter again. Esc cancels.
+
+The clipboard holds 256 bytes in RAM. **Ctrl+Y** copies the command line
+or current editor line. **Ctrl+K** cuts from the shell cursor to the end
+or cuts an editor line. **Ctrl+V** pastes in the shell, the editor and
+shared line prompts. Ctrl+U also pastes in the editor. Command-line paste
+converts control characters to spaces and refuses an overlong insertion.
+`clip` shows the length. Use `clip show`, `clip set TEXT` and `clip clear`
+to inspect, replace or clear it. Shell commands can enter history.
+
+### Power controls
+
+Run `power` for battery, backlight and shell idle settings. The default
+`power normal` dims after 60 seconds and starts the screensaver after 180.
+`power save` uses 15 and 45 seconds. `power off` disables these timers
+until another mode is selected or the board restarts. It leaves the board
+running. Waking restores the previous brightness. The shell samples battery
+level on the single-core configuration and warns at 15 percent or below
+while unplugged. The idle timers apply at the shell prompt.
+
+### Opening documents
+
+Use `open /NOTES.TXT` or select a file in the browser and press Enter.
+These actions never run programs. Press V in the browser for read-only
+access regardless of the editor preference.
+
+| Extensions | Default action |
+| --- | --- |
+| TXT, BAS, C, H, MD, CFG, INI, FTH, PIL, CSV | Text reader. Use `settings set text edit` for the full-screen editor |
+| BIN, MAPP, BITE, UF2, ELF, BMP, PNG, WAV, ZIP | Read-only hex viewer |
+| Other names, including files without an extension | Text reader |
+
+Use `settings set text read` to restore the reader. Files larger than the
+editor buffer open in the reader. In the reader, Space advances a page,
+A returns to the beginning, H switches between hex and text, and Q exits.
+The reader displays printable ASCII and substitutes dots for other bytes.
+
+### Recent documents
+
+Run `recent` for the menu or `recent list` for numbered paths over serial.
+Use `recent 1` to reopen the newest entry. The list holds up to six distinct
+paths from the reader and full-screen editor. Existing files are recorded
+when opened and new files after saving. Browser paths can use FAT aliases.
+The list is held in RAM and resets on restart or settings reload.
+
+Use `recent clear` to empty the list or `settings set recent off` to clear
+and disable it. Use `settings set recent on` to enable it again. This option
+does not change the shell's separate command history.
 
 ### File browser
 
@@ -132,15 +224,56 @@ first few lines of a text file with name and size. Only a small bounded
 read is performed, so large files open instantly. Keys are listed in the
 footer bar.
 
+### File browser
+
+Run `browse` for the current directory or `browse /apps` for a specific one.
+The header shows the page number and total pages. Each page holds up to 64
+entries in card order. Within a page, folders come first and names are sorted
+alphabetically. Press **?** for the key list.
+
+| Keys | Action |
+| --- | --- |
+| Up and Down or K and J | Move within the current page |
+| Left and Right or [ and ] | Previous and next page |
+| Enter or U | Open the selection or go up one directory |
+| E or X | Open the text or hex editor |
+| N or M | Create a file or folder |
+| D | Request deletion with confirmation |
+| P | Hide or show the preview for this session |
+| R or Q | Refresh or quit |
+
+Use `settings set preview off` to start with 18 rows and skip reading file
+previews. Use `settings set preview on` to restore the 12-row list with a
+preview. Both settings are stored on the SD card.
+
 ### Text editor
 
-Run:
+Use `edit -f /NOTES.TXT` to open the full-screen editor on the PicoCalc LCD.
+In the file browser, highlight a text file and press **E**. Press **N** to
+create an empty file. Existing names are refused. Use `edit /NOTES.TXT`
+for the original line editor over serial or on the handheld.
 
-```text
-edit /NOTES.TXT
-```
+| Keys | Action |
+| --- | --- |
+| Arrows, Ctrl+A, Ctrl+E | Move, start of line, end of line |
+| Ctrl+S | Save to the current path |
+| Ctrl+X | Exit. Press Y to discard unsaved edits or N to return |
+| Ctrl+W, Enter | Find text, wrapping at the end |
+| Ctrl+G | Find next |
+| Ctrl+K, Ctrl+U | Cut a line up to 256 bytes and paste it |
+| Ctrl+Z | Undo the last edit. Press again to redo |
+| Ctrl+O | Switch insert and overwrite modes |
+| Ctrl+L | Toggle line numbers for this session |
+| Ctrl+D | Delete the character under the cursor |
 
-This opens the compact line editor for writing notes, scripts, and small source files.
+Use `settings set numbers off` or `settings set numbers on` to save the
+line-number default. A star in the title marks unsaved changes. The cursor
+position is shown as line and column. Long lines scroll horizontally.
+
+The screen editor accepts ASCII text with tabs and consistent LF or CRLF
+endings. Tabs occupy one cell. The saved file including line endings must
+fit in 4 KiB on Pico or 8 KiB on Pico 2 and Pico 2 W. If a save fails,
+the buffer stays open. The screen editor draws on the LCD only.
 
 ### Hex editor
 

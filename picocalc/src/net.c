@@ -194,8 +194,15 @@ static int _net_wifi_join_once(const char *ssid, const char *password,
                     printf("NETDIAG: +%ldms starting DHCP outside poll\n",
                            _net_elapsed_ms(start));
                     int dhcp_rc = dhcp_start(nif);
-                    *dhcp_started = true;
                     printf("NETDIAG: dhcp_start rc=%d\n", dhcp_rc);
+                    if (dhcp_rc != ERR_OK) {
+                        /* No DHCP client was started. Let the outer failure
+                         * path clean up the join instead of waiting for a lease
+                         * that cannot arrive. */
+                        rc = PICO_ERROR_CONNECT_FAILED;
+                        break;
+                    }
+                    *dhcp_started = true;
                 }
             }
             if (now == CYW43_LINK_BADAUTH) { rc = PICO_ERROR_BADAUTH; break; }
@@ -213,6 +220,7 @@ static int _net_wifi_join_once(const char *ssid, const char *password,
 
 static int _net_wifi_connect_impl(const char *ssid, const char *password, int timeout_ms) {
     if (!ssid || !*ssid) return PICO_ERROR_INVALID_ARG;
+    if (timeout_ms <= 0) return PICO_ERROR_TIMEOUT;
     if (!_net_inited && _net_init_impl() < 0) return PICO_ERROR_CONNECT_FAILED;
     _wifi_connected = false;
 
@@ -284,6 +292,10 @@ typedef struct {
     void         *ctx;
 } _scan_ctx_t;
 
+/* The driver may retain its callback after a timeout. Keep the callback
+ * context alive and detach the caller under the async-context lock. */
+static _scan_ctx_t _scan_context;
+
 static int _scan_result_cb(void *env, const cyw43_ev_scan_result_t *result) {
     _scan_ctx_t *sc = (_scan_ctx_t *)env;
     if (result && sc->cb) {
@@ -303,22 +315,37 @@ static int _scan_result_cb(void *env, const cyw43_ev_scan_result_t *result) {
 }
 
 static int _net_wifi_scan_impl(net_scan_cb_t cb, void *ctx) {
-    if (!_net_inited) { if (net_init() < 0) return -1; }
+    if (!_net_inited && _net_init_impl() < 0) return PICO_ERROR_CONNECT_FAILED;
 
-    _scan_ctx_t sc = { .cb = cb, .ctx = ctx };
+    cyw43_arch_lwip_begin();
+    if (cyw43_wifi_scan_active(&cyw43_state)) {
+        cyw43_arch_lwip_end();
+        return PICO_ERROR_RESOURCE_IN_USE;
+    }
+    _scan_context = (_scan_ctx_t){ .cb = cb, .ctx = ctx };
     cyw43_wifi_scan_options_t opts = {0};
-    int rc = cyw43_wifi_scan(&cyw43_state, &opts, &sc, _scan_result_cb);
-    if (rc != 0) return -1;
+    int rc = cyw43_wifi_scan(&cyw43_state, &opts, &_scan_context, _scan_result_cb);
+    if (rc != 0) _scan_context = (_scan_ctx_t){0};
+    cyw43_arch_lwip_end();
+    if (rc != 0) return rc;
 
-    /* Poll until scan completes (up to 10 seconds) */
+    /* Poll until completion, or detach the caller on timeout. */
     absolute_time_t deadline = make_timeout_time_ms(10000);
-    while (cyw43_wifi_scan_active(&cyw43_state)) {
-        if (absolute_time_diff_us(get_absolute_time(), deadline) < 0) break;
+    bool active;
+    do {
+        cyw43_arch_lwip_begin();
+        active = cyw43_wifi_scan_active(&cyw43_state);
+        if (!active || time_reached(deadline)) {
+            _scan_context = (_scan_ctx_t){0};
+            cyw43_arch_lwip_end();
+            break;
+        }
+        cyw43_arch_lwip_end();
         watchdog_update();
         net_poll();
         sleep_ms(50);
-    }
-    return 0;
+    } while (true);
+    return active ? PICO_ERROR_TIMEOUT : 0;
 }
 
 /* ============================================================
@@ -593,10 +620,9 @@ struct net_tcp {
     volatile bool   connected;
     volatile bool   error;
     volatile bool   closed;
-    /* The current segment is owned by lwIP until it has been copied out.
-       Holding it (with recv callbacks paused) is what gives the TCP window
-       backpressure, instead of copying into a fixed ring and dropping the
-       overflow. */
+    /* Own one accepted pbuf until drained. lwIP retains refused data
+       (ERR_MEM); keep the callback installed to receive FIN and avoid
+       the default callback discarding data or closing the PCB. */
     struct pbuf    *pending;
     uint16_t        pending_off;
 };
@@ -620,16 +646,13 @@ static err_t _tcp_recv_cb(void *arg, struct tcp_pcb *tpcb, struct pbuf *p, err_t
         if (p) pbuf_free(p);
         return ERR_OK;
     }
+    (void)tpcb;
     if (c->pending) {
-        /* Exactly one segment is held at a time, so this cannot normally
-           happen. Dropping the connection beats silently losing bytes. */
-        pbuf_free(p);
-        c->error = true;
-        return ERR_OK;
+        /* lwIP retries this pbuf; do not free or acknowledge it here. */
+        return ERR_MEM;
     }
     c->pending = p;
     c->pending_off = 0;
-    tcp_recv(tpcb, NULL); /* pause until the caller drains this segment */
     return ERR_OK;
 }
 
@@ -647,16 +670,12 @@ static int _tcp_drain(net_tcp_t *conn, void *buf, size_t cap) {
     pbuf_copy_partial(conn->pending, buf, (u16_t)take, offset);
     conn->pending_off = (uint16_t)(offset + take);
 
+    /* Each byte is acknowledged once, including the final partial read. */
+    if (conn->pcb) tcp_recved(conn->pcb, (u16_t)take);
     if (conn->pending_off >= total) {
-        if (conn->pcb) {
-            tcp_recved(conn->pcb, total);
-            tcp_recv(conn->pcb, _tcp_recv_cb); /* accept the next segment */
-        }
         pbuf_free(conn->pending);
         conn->pending = NULL;
         conn->pending_off = 0;
-    } else if (conn->pcb) {
-        tcp_recved(conn->pcb, (u16_t)take);
     }
     return (int)take;
 }

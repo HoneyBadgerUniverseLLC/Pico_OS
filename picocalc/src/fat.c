@@ -645,7 +645,7 @@ int32_t fat_read(fat_file_t *f, void *buf, uint32_t n) {
     return (int32_t)bytes_read;
 }
 
-fat_result_t fat_get_usage(fat_usage_t *out) {
+fat_result_t fat_geometry(fat_usage_t *out) {
     if (!out) return FAT_ERR_IO;
     memset(out, 0, sizeof *out);
     out->mounted = _mounted;
@@ -656,11 +656,25 @@ fat_result_t fat_get_usage(fat_usage_t *out) {
     out->sectors_per_cluster = _spc;
     out->cluster_count = _cluster_count;
 
+    out->total_bytes = (uint64_t)_cluster_count * _spc * 512u;
+    return FAT_OK;
+}
+
+fat_result_t fat_get_usage(fat_usage_t *out) {
+    return fat_scan_usage(out, NULL, NULL);
+}
+
+fat_result_t fat_scan_usage(fat_usage_t *out, fat_scan_cb progress, void *ctx) {
+    fat_result_t status = fat_geometry(out);
+    if (status != FAT_OK) return status;
     uint32_t free_clusters = 0;
     uint32_t used_clusters = 0;
     uint32_t entries_per_sector = _fat32 ? (512 / 4) : (512 / 2);
 
-    for (uint32_t sector = 0; sector < _fat_size; sector++) {
+    uint32_t count = (uint32_t)(((uint64_t)_cluster_count + 1) / entries_per_sector + 1);
+    if (count > _fat_size) return FAT_ERR_IO;
+    for (uint32_t sector = 0; sector < count; sector++) {
+        if (progress && !progress(sector, count, ctx)) return FAT_ERR_CANCELLED;
         fat_result_t r = read_sector(_fat_lba + sector);
         if (r != FAT_OK) return r;
 
@@ -698,6 +712,8 @@ const char *fat_result_str(fat_result_t r) {
     switch (r) {
     case FAT_OK:
         return "OK";
+    case FAT_ERR_CANCELLED:
+        return "scan cancelled";
     case FAT_ERR_IO:
         return "I/O error";
     case FAT_ERR_NOTFOUND:
@@ -1362,27 +1378,13 @@ fat_result_t fat_unlink(const char *path) {
     return remove_dirent(parent_cluster, parent_root16, e.name, e.ext);
 }
 
-fat_result_t fat_create(const char *path, const uint8_t *data, uint32_t len) {
-    if (!_mounted) return FAT_ERR_NOTMOUNTED;
-    if (!path || !*path) return FAT_ERR_NOTFOUND;
-
-    /* Check it doesn't already exist */
-    dirent_t existing;
-    if (resolve_path(path, &existing) == FAT_OK) return FAT_ERR_EXISTS;
-
-    uint32_t parent_cluster;
-    bool parent_root16;
-    char component[LFN_MAX_CHARS + 1];
-    fat_result_t r = resolve_parent(path, &parent_cluster, &parent_root16, component);
-    if (r != FAT_OK) return r;
-
-    /* Allocate clusters for data (at least one even for zero-length) */
+static fat_result_t write_new_chain(const uint8_t *data, uint32_t len, uint32_t *out) {
+    if (len && !data) return FAT_ERR_IO;
     uint32_t first_cluster = 0;
     if (len > 0) {
         first_cluster = alloc_cluster();
         if (first_cluster == 0) return FAT_ERR_NOSPC;
 
-        uint32_t cluster_bytes = (uint32_t)_spc * 512;
         uint32_t cur = first_cluster;
         uint32_t written = 0;
 
@@ -1412,9 +1414,82 @@ fat_result_t fat_create(const char *path, const uint8_t *data, uint32_t len) {
                 }
                 cur = next;
             }
-            (void)cluster_bytes;
         }
     }
+
+    *out = first_cluster;
+    return FAT_OK;
+}
+
+static fat_result_t publish_chain(const char *path, dirent_t e, uint32_t start_cluster,
+                                  uint32_t new_size) {
+    /* Update directory entry file_size and possibly first_cluster */
+    uint32_t parent_cluster;
+    bool parent_root16;
+    char component[LFN_MAX_CHARS + 1];
+    fat_result_t r = resolve_parent(path, &parent_cluster, &parent_root16, component);
+    if (r != FAT_OK) return r;
+
+    /* Match by the resolved entry's short name (correct when the file has a
+       VFAT long name and an auto-generated 8.3 alias). */
+    const uint8_t *name8 = e.name;
+    const uint8_t *ext3 = e.ext;
+
+    if (parent_root16) {
+        uint32_t max_sectors = (_root_entries * 32 + 511) / 512;
+        for (uint32_t s = 0; s < max_sectors; s++) {
+            if (read_sector(_root_lba + s) != FAT_OK) return FAT_ERR_IO;
+            for (int i = 0; i < 512 / 32; i++) {
+                dirent_t *de = (dirent_t *)(_sector_buf + i * 32);
+                if (de->name[0] == 0x00) return FAT_ERR_NOTFOUND;
+                if (de->name[0] == 0xE5 || (de->attr & FAT_ATTR_VOLUME)) continue;
+                if (memcmp(de->name, name8, 8) == 0 && memcmp(de->ext, ext3, 3) == 0) {
+                    de->file_size = new_size;
+                    de->first_cluster_lo = (uint16_t)(start_cluster & 0xFFFF);
+                    de->first_cluster_hi = (uint16_t)(start_cluster >> 16);
+                    return write_sector(_root_lba + s);
+                }
+            }
+        }
+    } else {
+        uint32_t cur = parent_cluster;
+        while (cur >= 2 && !is_eoc(cur)) {
+            uint32_t lba = cluster_lba(cur);
+            for (uint32_t s = 0; s < _spc; s++) {
+                if (read_sector(lba + s) != FAT_OK) return FAT_ERR_IO;
+                for (int i = 0; i < 512 / 32; i++) {
+                    dirent_t *de = (dirent_t *)(_sector_buf + i * 32);
+                    if (de->name[0] == 0x00) return FAT_ERR_NOTFOUND;
+                    if (de->name[0] == 0xE5 || (de->attr & FAT_ATTR_VOLUME)) continue;
+                    if (memcmp(de->name, name8, 8) == 0 && memcmp(de->ext, ext3, 3) == 0) {
+                        de->file_size = new_size;
+                        de->first_cluster_lo = (uint16_t)(start_cluster & 0xFFFF);
+                        de->first_cluster_hi = (uint16_t)(start_cluster >> 16);
+                        return write_sector(lba + s);
+                    }
+                }
+            }
+            cur = fat_entry(cur);
+        }
+    }
+    return FAT_ERR_NOTFOUND;
+}
+
+fat_result_t fat_create(const char *path, const uint8_t *data, uint32_t len) {
+    if (!_mounted) return FAT_ERR_NOTMOUNTED;
+    if (!path || !*path) return FAT_ERR_NOTFOUND;
+
+    /* Check it doesn't already exist */
+    dirent_t existing;
+    fat_result_t found = resolve_path(path, &existing);
+    if (found == FAT_OK) return FAT_ERR_EXISTS;
+    if (found != FAT_ERR_NOTFOUND) return found;
+
+    uint32_t parent_cluster;
+    bool parent_root16;
+    char component[LFN_MAX_CHARS + 1];
+    fat_result_t r = resolve_parent(path, &parent_cluster, &parent_root16, component);
+    if (r != FAT_OK) return r;
 
     /* Add directory entry */
     dirent_t entry;
@@ -1422,6 +1497,9 @@ fat_result_t fat_create(const char *path, const uint8_t *data, uint32_t len) {
     bool needs_lfn = false;
     r = make_short_alias(parent_cluster, parent_root16, component, entry.name, entry.ext, NULL,
                          NULL, &needs_lfn);
+    if (r != FAT_OK) return r;
+    uint32_t first_cluster;
+    r = write_new_chain(data, len, &first_cluster);
     if (r != FAT_OK) return r;
     entry.attr = 0x20; /* ARCHIVE */
     entry.first_cluster_lo = (uint16_t)(first_cluster & 0xFFFF);
@@ -1567,92 +1645,28 @@ fat_result_t fat_append(const char *path, const uint8_t *data, uint32_t len) {
         }
     }
 
-    /* Update directory entry file_size and possibly first_cluster */
-    uint32_t parent_cluster;
-    bool parent_root16;
-    char component[LFN_MAX_CHARS + 1];
-    r = resolve_parent(path, &parent_cluster, &parent_root16, component);
-    if (r != FAT_OK) return r;
-
-    /* Match by the resolved entry's short name (correct when the file has a
-       VFAT long name and an auto-generated 8.3 alias). */
-    const uint8_t *name8 = e.name;
-    const uint8_t *ext3 = e.ext;
-
-    if (parent_root16) {
-        uint32_t max_sectors = (_root_entries * 32 + 511) / 512;
-        for (uint32_t s = 0; s < max_sectors; s++) {
-            if (read_sector(_root_lba + s) != FAT_OK) return FAT_ERR_IO;
-            for (int i = 0; i < 512 / 32; i++) {
-                dirent_t *de = (dirent_t *)(_sector_buf + i * 32);
-                if (de->name[0] == 0x00) return FAT_ERR_NOTFOUND;
-                if (de->name[0] == 0xE5) continue;
-                if (memcmp(de->name, name8, 8) == 0 && memcmp(de->ext, ext3, 3) == 0) {
-                    de->file_size = new_size;
-                    de->first_cluster_lo = (uint16_t)(start_cluster & 0xFFFF);
-                    de->first_cluster_hi = (uint16_t)(start_cluster >> 16);
-                    return write_sector(_root_lba + s);
-                }
-            }
-        }
-    } else {
-        uint32_t cur = parent_cluster;
-        while (cur >= 2 && !is_eoc(cur)) {
-            uint32_t lba = cluster_lba(cur);
-            for (uint32_t s = 0; s < _spc; s++) {
-                if (read_sector(lba + s) != FAT_OK) return FAT_ERR_IO;
-                for (int i = 0; i < 512 / 32; i++) {
-                    dirent_t *de = (dirent_t *)(_sector_buf + i * 32);
-                    if (de->name[0] == 0x00) return FAT_ERR_NOTFOUND;
-                    if (de->name[0] == 0xE5) continue;
-                    if (memcmp(de->name, name8, 8) == 0 && memcmp(de->ext, ext3, 3) == 0) {
-                        de->file_size = new_size;
-                        de->first_cluster_lo = (uint16_t)(start_cluster & 0xFFFF);
-                        de->first_cluster_hi = (uint16_t)(start_cluster >> 16);
-                        return write_sector(lba + s);
-                    }
-                }
-            }
-            cur = fat_entry(cur);
-        }
-    }
-    return FAT_ERR_NOTFOUND;
+    return publish_chain(path, e, start_cluster, new_size);
 }
 
-/* ------------------------------------------------------------------ */
-/* Atomic replace:  write to "/_ATOMIC.TMP" -> unlink target ->        */
-/*                  rename tmp over target. Single-threaded firmware   */
-/*                  only (one shared tmp slot).                        */
-/* ------------------------------------------------------------------ */
+/* Copy on write. Keep the old chain live until the directory sector commits.
+   An ambiguous I/O failure may leak clusters. Never free possibly live data. */
 fat_result_t fat_write_atomic(const char *path, const uint8_t *data, uint32_t len) {
     if (!_mounted) return FAT_ERR_NOTMOUNTED;
     if (!path || !*path) return FAT_ERR_NOTFOUND;
+    dirent_t old;
+    fat_result_t r = resolve_path(path, &old);
+    if (r == FAT_ERR_NOTFOUND) return fat_create(path, data, len);
+    if (r != FAT_OK) return r;
+    if (old.attr & FAT_ATTR_DIR) return FAT_ERR_NOTFILE;
+    if (old.attr & 0x01) return FAT_ERR_RDONLY;
 
-    /* Keep the temp file in the same directory: fat_rename cannot move
-       across directories. */
-    char tmp[256];
-    const char *slash = strrchr(path, '/');
-    size_t dlen = slash ? (size_t)(slash - path) : 0;
-    if (dlen == 0) {
-        memcpy(tmp, "/_ATOMIC.TMP", 13);
-    } else {
-        if (dlen + 13 > sizeof tmp) return FAT_ERR_NAMETOOLONG;
-        memcpy(tmp, path, dlen);
-        memcpy(tmp + dlen, "/_ATOMIC.TMP", 13);
-    }
-
-    (void)fat_unlink(tmp); /* clean any stale temp from an interrupted call */
-
-    fat_result_t r = fat_create(tmp, data, len);
+    uint32_t first;
+    r = write_new_chain(data, len, &first);
+    if (r != FAT_OK) return r;
+    r = publish_chain(path, old, first, len);
     if (r != FAT_OK) return r;
 
-    fat_result_t ur = fat_unlink(path);
-    if (ur != FAT_OK && ur != FAT_ERR_NOTFOUND) {
-        (void)fat_unlink(tmp);
-        return ur;
-    }
-
-    r = fat_rename(tmp, path);
-    if (r != FAT_OK) (void)fat_unlink(tmp);
-    return r;
+    uint32_t previous = ((uint32_t)old.first_cluster_hi << 16) | old.first_cluster_lo;
+    if (previous >= 2) (void)free_cluster_chain(previous);
+    return FAT_OK;
 }

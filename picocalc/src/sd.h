@@ -27,6 +27,7 @@ typedef enum {
     SD_NOCARD  = 3,
 } sd_result_t;
 
+const char *sd_init_stage(void);
 sd_result_t sd_init(void);
 sd_result_t sd_read_block(uint32_t lba, uint8_t *buf);
 sd_result_t sd_write_block(uint32_t lba, const uint8_t *buf);

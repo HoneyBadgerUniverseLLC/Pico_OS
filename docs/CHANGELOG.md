@@ -4,6 +4,25 @@ All notable changes to **Pico/OS** are documented here.
 
 The format follows Keep a Changelog and Semantic Versioning.
 
+## [3.1.0] - Release candidate
+
+- Open the full-screen editor with `edit -f FILE`. The line editor remains available through `edit FILE`.
+- Browse directories in pages of 64 entries, open files by type, and revisit six recent documents from RAM.
+- Use `prefs` for display and editor settings, `palette` for command search, and `clip` for shared text.
+- Enable SD draft recovery in preferences. After five idle seconds the editor saves a plaintext checkpoint. Use `resume` to review it before saving.
+- Replace existing files using a new cluster chain. A failed write can leave orphan clusters. This is not a journal.
+- Retry SD initialization at boot, report mount errors, and bound the default disk usage scan. Use `df full` for a cancellable allocation scan.
+- Add idle power profiles and restore the previous backlight level on wake.
+- Include the networking, USB BOOTSEL and HB Link work from the unreleased 3.0.1 branch.
+
+
+- Reconcile the Pico 2 W wireless GPIO reservations with the current credential vault and boot recovery.
+- Detach timed-out Wi-Fi scan callbacks safely, reject overlapping scans, and report incomplete scans instead of success.
+- Reject nonpositive Wi-Fi connection timeouts before starting a join.
+- Report DHCP startup errors immediately rather than waiting for an impossible lease.
+- Consume the full Wi-Fi prompt line at capacity and reject overlong input rather than passing leftover bytes to the next prompt.
+- Exercise the firmware Wi-Fi prompt reader in permanent host tests, including keypad and USB input.
+
 ## [3.0.0] - 2026-12-04
 
 - RASH (Ratel Shell) command interpreter identity.

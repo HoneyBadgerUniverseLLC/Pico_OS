@@ -85,7 +85,7 @@ For the user-friendly tour, see [USER_GUIDE.md](USER_GUIDE.md).
 | `find <path> -name PATTERN`  | Find files                                           |
 | `tree [path]`                | Recursive tree view                                  |
 | `du <path>`                  | Disk usage                                           |
-| `df`                         | Free space                                           |
+| `df` | Quick capacity check. Use `df full` for a cancellable allocation scan |
 | `disk` / `space`             | Aliases for `df`                                     |
 | `stat <file>`                | File metadata                                        |
 | `hexdump` / `xxd` / `od`     | Binary dump                                          |
@@ -160,6 +160,11 @@ For the user-friendly tour, see [USER_GUIDE.md](USER_GUIDE.md).
 | `weather [LOCATION]`             | Fetch weather forecast                       |
 | `irc HOST PORT NICK CHAN`        | Minimal IRC client                           |
 | `telnet HOST PORT`               | Telnet client                                |
+| `hblink` | `hblink HOST:PORT/h/ROOM PATH`: access shared LAN applications; private IPv4 and 16 lowercase hex room characters only. Trusted LAN, non-sensitive text. |
+| `hbget` | `hbget HOST:PORT/h/ROOM FROM ID SIZE SHA256 NEWNAME`: retrieve 1–4096 bytes from mac or gizmo; require a new root 8.3 filename, matching size and SHA-256, then verify readback. |
+| `hbput` | `hbput HOST:PORT/h/ROOM TO ROOTFILE`: send an existing root 8.3 file of 1–4096 bytes to mac or gizmo; verify the relay digest. Inspect failed offers before retrying. |
+| `hblife` | `hblife HEXROWS`: compute a packed Life stripe locally from 3–10 hex-encoded bytes including two halo rows. |
+| `hblifework` | `hblifework HOST:PORT/h/ROOM`: request one bounded Life work unit over Wi-Fi and submit its computed result. |
 | `mpkg`                           | Package manager (see below)                  |
 | `netstat`                        | Show open sockets                            |
 
@@ -385,4 +390,11 @@ See `/apps/SPIRAL.FTH` in the starter pack.
 
 | Command            | Description                                              |
 |--------------------|----------------------------------------------------------|
+| `palette` | Search commands and insert a selection at the prompt |
+| `clip` | Show length, set, show or clear shared text |
+| `resume` | Restore the last editor checkpoint or manage recovery |
+| `power` | Show battery and idle settings or choose save, normal or off |
+| `prefs` | Edit system preferences, then save or cancel |
+| `open FILE` | Open a document by type without executing it |
+| `recent` | Choose a recent document, list paths, reopen by number or clear the list |
 | `settings` / `set` | Global settings app (theme, brightness, etc.)            |

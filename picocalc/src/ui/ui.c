@@ -416,9 +416,9 @@ int ui_menu(const char *title, const char *subtitle,
 
         int ch = sys_getchar();
         if (ch == 'q' || ch == 'Q' || ch == 0x1B || ch == 0x03) break;
-        if (ch == 'k' || ch == 'w' || ch == 0x10) {
+        if (ch == 'k' || ch == 'w' || ch == 0x10 || ch == 0xB5) {
             if (sel > 0) sel--;
-        } else if (ch == 'j' || ch == 's' || ch == 0x0E) {
+        } else if (ch == 'j' || ch == 's' || ch == 0x0E || ch == 0xB4) {
             if (sel + 1 < count) sel++;
         } else if (ch == '\r' || ch == '\n') {
             result = sel;
@@ -479,7 +479,7 @@ int ui_launcher(ui_launcher_t *view) {
         ui_clear();
         char counter[24];
         snprintf(counter, sizeof counter, "%d/%d", sel + 1, view->count);
-        ui_header("Pico/OS", counter);
+        ui_header(view->commands ? "Command palette" : "Pico/OS", counter);
 
         char bar[LCD_COLS + 1];
         snprintf(bar, sizeof bar, " / %s", query);
@@ -510,13 +510,13 @@ int ui_launcher(ui_launcher_t *view) {
             }
         }
 
-        ui_footer("type to filter  up/down  enter run  esc back");
+        ui_footer(view->commands ? "Type filter  Enter insert  Esc back" : "Filter  Enter run  Esc back");
 
         int ch = sys_getchar();
-        if (ch == 'q' || ch == 0x1B || ch == 0x03) break;
-        if (ch == 0x10 || ch == 'k') {
+        if ((!view->commands && ch == 'q') || ch == 0x1B || ch == 0x03) break;
+        if (ch == 0x10 || ch == 0xB5 || (!view->commands && ch == 'k')) {
             if (sel > 0) sel--;
-        } else if (ch == 0x0E || ch == 'j') {
+        } else if (ch == 0x0E || ch == 0xB4 || (!view->commands && ch == 'j')) {
             if (sel + 1 < view->count) sel++;
         } else if (ch == '\r' || ch == '\n') {
             result = sel;
@@ -525,14 +525,14 @@ int ui_launcher(ui_launcher_t *view) {
             size_t len = strlen(query);
             if (len > 0) {
                 query[len - 1] = '\0';
-                if (view->query_changed) *view->query_changed = true;
+                if (view->query_changed) { *view->query_changed = true; break; }
             }
         } else if (ch >= 0x20 && ch < 0x7F) {
             size_t len = strlen(query);
             if (len + 1 < sizeof query) {
                 query[len] = (char)ch;
                 query[len + 1] = '\0';
-                if (view->query_changed) *view->query_changed = true;
+                if (view->query_changed) { *view->query_changed = true; break; }
             }
         }
     }

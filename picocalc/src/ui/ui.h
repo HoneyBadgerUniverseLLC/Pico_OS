@@ -100,6 +100,7 @@ typedef struct {
     bool *query_changed; /* set when the user edited the query */
     char *query_out;     /* receives the edited query */
     size_t query_capacity;
+    bool commands;
 } ui_launcher_t;
 
 int ui_launcher(ui_launcher_t *view);

@@ -193,6 +193,9 @@ void kbd_clear_repeat(void) {
     _key_consumed = false;
 }
 
+static uint8_t applied_level;
+uint8_t kbd_backlight(void) { return applied_level; }
+
 void kbd_set_backlight(uint8_t level) {
     if (!_inited) return;
 
@@ -205,6 +208,7 @@ void kbd_set_backlight(uint8_t level) {
     if (!mutex_enter_timeout_ms(&_kbd_i2c_mtx, 25)) return;
     _kbd_write_reg(KBD_REG_LCD_BKLT, lcd_level);
     _kbd_write_reg(KBD_REG_KBD_BKLT, level);
+    applied_level = level;
     mutex_exit(&_kbd_i2c_mtx);
 }
 

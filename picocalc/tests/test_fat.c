@@ -1,4 +1,6 @@
 #include "core/filehash.h"
+#include "core/workspace.h"
+#include <stdlib.h>
 #include "core/lfn.h"
 #include "core/sha256.h"
 #include "fat.h"
@@ -15,6 +17,7 @@
 
 static uint8_t fake_disk[FAKE_SECTOR_COUNT][512];
 static sd_result_t fake_init_result = SD_OK;
+static int32_t writes_left = -1;
 static int32_t fake_read_error_lba = -1;
 
 sd_result_t sd_init(void) {
@@ -29,6 +32,8 @@ sd_result_t sd_read_block(uint32_t lba, uint8_t *buf) {
 
 sd_result_t sd_write_block(uint32_t lba, const uint8_t *buf) {
     if (lba >= FAKE_SECTOR_COUNT) return SD_ERROR;
+    if (writes_left == 0) return SD_ERROR;
+    if (writes_left > 0) writes_left--;
     memcpy(fake_disk[lba], buf, 512);
     return SD_OK;
 }
@@ -97,6 +102,12 @@ static void capture_entry_ex(const char *short_name, const char *long_name, uint
     result->is_dir = is_dir;
 }
 
+static bool stop_scan(uint32_t sector, uint32_t count, void *ctx) {
+    (void)ctx;
+    CHECK(sector < count);
+    return sector < 2;
+}
+
 void test_fat(void) {
     uint8_t contents[900];
     const uint8_t extra[] = {0xA1, 0xB2, 0xC3, 0xD4};
@@ -126,6 +137,91 @@ void test_fat(void) {
     CHECK_EQ(fat_ls("/", capture_entry, &partition_listing), FAT_OK);
     CHECK_EQ(partition_listing.count, 1);
     CHECK_STR_EQ(partition_listing.name, "PART.TXT");
+
+    format_fake_fat16();
+    CHECK_EQ(fat_mount(), FAT_OK);
+    fat_usage_t usage;
+    fake_read_error_lba = 1;
+    CHECK_EQ(fat_geometry(&usage), FAT_OK);
+    uint64_t capacity = usage.total_bytes;
+    CHECK(capacity > 0);
+    CHECK_EQ(fat_get_usage(&usage), FAT_ERR_IO);
+    fake_read_error_lba = -1;
+    CHECK_EQ(fat_scan_usage(&usage, stop_scan, NULL), FAT_ERR_CANCELLED);
+    CHECK_EQ(usage.total_bytes, capacity);
+    CHECK_EQ(usage.free_bytes, 0);
+    CHECK_EQ(fat_get_usage(&usage), FAT_OK);
+    CHECK_EQ(usage.used_bytes + usage.free_bytes, capacity);
+
+    /* A reset after an interrupted checkpoint must leave a complete
+       recoverable draft and the independently saved original. */
+    size_t bytes = sizeof(checkpoint_t) + 8192;
+    checkpoint_t *draft = calloc(1, bytes);
+    CHECK(draft != NULL);
+    if (!draft) return;
+    for (int limit = 0; limit <= 100; limit += 5) {
+        format_fake_fat16();
+        CHECK_EQ(fat_mount(), FAT_OK);
+        CHECK_EQ(fat_create("/ORIG.TXT", contents, sizeof contents), FAT_OK);
+        memcpy(draft->magic, "PICOED1", 8);
+        strcpy(draft->path, "/ORIG.TXT");
+        draft->dirty = 1;
+        draft->pos = 8192;
+        memset(draft->text, 'a', 8192);
+        checkpoint_hash(draft, bytes, draft->digest);
+        CHECK_EQ(fat_write_atomic("/HBEDIT.SES", (uint8_t *)draft, (uint32_t)bytes), FAT_OK);
+        draft->pos = 4096;
+        memset(draft->text, 'b', 8192);
+        checkpoint_hash(draft, bytes, draft->digest);
+        writes_left = limit;
+        fat_result_t rc = fat_write_atomic("/HBEDIT.SES", (uint8_t *)draft, (uint32_t)bytes);
+        writes_left = -1;
+        memset(draft, 0, bytes);
+        CHECK_EQ(fat_mount(), FAT_OK);
+        CHECK_EQ(fat_open("/HBEDIT.SES", &file), FAT_OK);
+        CHECK_EQ(file.size, bytes);
+        CHECK_EQ(fat_read(&file, draft, (uint32_t)bytes), (int32_t)bytes);
+        CHECK(checkpoint_valid(draft, bytes, 8192));
+        CHECK_EQ(draft->pos, rc == FAT_OK ? 4096 : 8192);
+        CHECK_EQ(draft->text[8191], rc == FAT_OK ? 'b' : 'a');
+        CHECK_EQ(fat_open("/ORIG.TXT", &file), FAT_OK);
+        CHECK_EQ(fat_read(&file, received, sizeof contents), sizeof contents);
+        CHECK(memcmp(received, contents, sizeof contents) == 0);
+    }
+    free(draft);
+
+    /* Cut power at successive sector boundaries, including publication and
+       reclamation. The visible long-name file must be entirely old or new. */
+    int failures = 0, successes = 0;
+    for (int limit = 0; limit < 16; limit++) {
+        format_fake_fat16();
+        CHECK_EQ(fat_mount(), FAT_OK);
+        CHECK_EQ(fat_create("/_ATOMIC.TMP", extra, sizeof extra), FAT_OK);
+        CHECK_EQ(fat_create("/Document file.txt", extra, sizeof extra), FAT_OK);
+        writes_left = limit;
+        fat_result_t result = fat_write_atomic("/Document file.txt", contents, sizeof contents);
+        writes_left = -1;
+        CHECK_EQ(fat_mount(), FAT_OK);
+        CHECK_EQ(fat_open("/Document file.txt", &file), FAT_OK);
+        if (result == FAT_OK) {
+            successes++;
+            CHECK_EQ(file.size, sizeof contents);
+            CHECK_EQ(fat_read(&file, received, sizeof contents), sizeof contents);
+            CHECK(memcmp(received, contents, sizeof contents) == 0);
+        } else {
+            failures++;
+            CHECK_EQ(file.size, sizeof extra);
+            CHECK_EQ(fat_read(&file, received, sizeof extra), sizeof extra);
+            CHECK(memcmp(received, extra, sizeof extra) == 0);
+        }
+        CHECK_EQ(fat_open("/_ATOMIC.TMP", &file), FAT_OK);
+        CHECK_EQ(fat_read(&file, received, sizeof extra), sizeof extra);
+        CHECK(memcmp(received, extra, sizeof extra) == 0);
+    }
+    CHECK(failures > 0 && successes > 0);
+    CHECK_EQ(fat_write_atomic("/Document file.txt", NULL, 0), FAT_OK);
+    CHECK_EQ(fat_open("/Document file.txt", &file), FAT_OK);
+    CHECK_EQ(file.size, 0);
 
     format_fake_fat16();
     CHECK_EQ(fat_mount(), FAT_OK);

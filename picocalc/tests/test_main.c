@@ -19,11 +19,16 @@ void test_glob(void);
 void test_textutil(void);
 void test_lfn(void);
 void test_history(void);
+void test_workspace(void);
+void test_documents(void);
+void test_browser_page(void);
+void test_text_buffer(void);
 void test_fat(void);
 void test_datetime(void);
 void test_ramdisk(void);
 void test_json(void);
 void test_sha256(void);
+void test_hb_life(void);
 void test_mpkg(void);
 void test_theme_file(void);
 void test_mapp_image(void);
@@ -38,6 +43,7 @@ void test_xmodem(void);
 void test_workbench(void);
 void test_probe_util(void);
 void test_fuzz(void);
+void test_net_readline(void);
 
 int main(void) {
     RUN(test_strutil);
@@ -50,11 +56,16 @@ int main(void) {
     RUN(test_textutil);
     RUN(test_lfn);
     RUN(test_history);
+    RUN(test_workspace);
+    RUN(test_documents);
+    RUN(test_browser_page);
+    RUN(test_text_buffer);
     RUN(test_fat);
     RUN(test_datetime);
     RUN(test_ramdisk);
     RUN(test_json);
     RUN(test_sha256);
+    RUN(test_hb_life);
     RUN(test_mpkg);
     RUN(test_theme_file);
     RUN(test_mapp_image);
@@ -69,6 +80,7 @@ int main(void) {
     RUN(test_workbench);
     RUN(test_probe_util);
     RUN(test_fuzz);
+    RUN(test_net_readline);
 
     printf("\n%d checks, %d failure(s)\n", test_checks, test_failures);
     return test_failures == 0 ? 0 : 1;

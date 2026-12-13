@@ -3,6 +3,9 @@
  */
 
 #include "console.h"
+#include "core/workspace.h"
+
+clipboard_t system_clip;
 
 #include <ctype.h>
 
@@ -26,6 +29,13 @@ int console_read_line(const char *prompt, char *buf, size_t size) {
             sys_putchar('\n');
             if (size) buf[0] = '\0';
             return -1;
+        }
+        if (ch == 22) {
+            if (clip_insert(&system_clip, buf, size, idx, idx)) {
+                sys_print(buf + idx);
+                idx += system_clip.len;
+            }
+            continue;
         }
         if (isprint((unsigned char)ch) && idx + 1 < size) {
             buf[idx++] = (char)ch;

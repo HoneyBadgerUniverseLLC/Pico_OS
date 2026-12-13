@@ -24,6 +24,7 @@
 #include <string.h>
 
 #include "pico/stdlib.h"
+#include "pico/bootrom.h"
 #include "pico/multicore.h"
 #include "hardware/clocks.h"
 #include "hardware/watchdog.h"
@@ -42,6 +43,8 @@
 #include "syscall.h"
 #include "ui/ui.h"
 #include "apps.h"
+#include "core/workspace.h"
+#include "apps/app_internal.h"
 #include "apps/app_shared.h"
 #include "audio.h"
 #include "core/expr.h"
@@ -52,6 +55,7 @@
 #include "core/path_util.h"
 #include "core/shell_parse.h"
 #include "core/lfn.h"
+#include "core/pinmap.h"
 #include "hal/hal.h"
 #include "pipe.h"
 #include "metrics.h"
@@ -120,6 +124,7 @@ static void rm_recurse(const char *path);
 static bool _lcd_ready = false;
 
 /* Forward declarations for output redirection */
+static bool   _redir_overflow;
 static bool   _redir_active;
 static void   redir_char(char c);
 
@@ -884,7 +889,7 @@ static void cmd_help(const char *arg) {
 
         out_role(UI_ACCENT, "[system]");
         out_str("  help man uname sysinfo uptime clear battery backlight ramdisk\n");
-        out_str("          echo date reboot screenshot version lock sleep dmesg id\n\n");
+        out_str("          echo date reboot [bootsel] screenshot version lock sleep dmesg id\n\n");
 
         out_role(UI_ACCENT, "[shell]");
         out_str("   history alias unalias set unset env script read\n");
@@ -941,7 +946,7 @@ static void cmd_help(const char *arg) {
         out_str("  tree [path]         Recursive directory tree\n");
         out_str("  du [path]           Disk usage\n");
         out_str("  df                  Free space\n");
-        out_str("  edit <file>         Line editor\n");
+        out_str("  edit [-f] <file>    -f full screen, default line\n");
         out_str("  hexedit <file>      Byte editor\n");
         out_str("  browse [path]       Visual file browser\n");
         out_str("  diff <a> <b>        Line diff\n");
@@ -974,6 +979,10 @@ static void cmd_help(const char *arg) {
         out_str("  planner           Dated agenda\n");
         out_str("  habits            Habit tracker with streaks\n");
         out_str("  bookmarks         Saved path/app bookmarks\n");
+        out_str("  palette  clip  resume  power\n");
+        out_str("  prefs             System preferences menu\n");
+        out_str("  recent            Recent documents [list|1-6|clear]\n");
+        out_str("  open FILE         Open document by type\n");
         out_str("  settings          Device preferences (backlight, theme, paths)\n");
         return;
     }
@@ -1004,6 +1013,11 @@ static void cmd_help(const char *arg) {
         out_str("  ifconfig                 IP/gateway/DNS info\n");
         out_str("  dns HOST                 Resolve hostname\n");
         out_str("  ntp [server]             Sync clock from NTP\n");
+        out_str("  hblifework HOST:PORT/h/ROOM  Wi-Fi Life work unit\n");
+        out_str("  hblife HEXROWS           Local packed Life stripe\n");
+        out_str("  hbput HOST:PORT/h/ROOM TO ROOTFILE\n");
+        out_str("  hbget HOST:PORT/h/ROOM FROM ID SIZE SHA256 NEWNAME\n");
+        out_str("  hblink HOST:PORT/h/ROOM PATH  Shared LAN applications\n");
         out_str("  fetch URL                HTTP GET to display\n");
         out_str("  wget URL                 HTTP GET to file\n");
         out_str("  weather [location]       Fetch weather\n");
@@ -1150,8 +1164,7 @@ static void dmesg_log(const char *msg) {
     if (!msg) return;
     int slot = _dmesg_head;
     _dmesg_ts[slot] = sys_time_ms();
-    strncpy(_dmesg[slot], msg, DMESG_LINE_SZ - 1);
-    _dmesg[slot][DMESG_LINE_SZ - 1] = '\0';
+    copy_cstr(_dmesg[slot], DMESG_LINE_SZ, msg);
     _dmesg_head = (_dmesg_head + 1) % DMESG_LINES;
     if (_dmesg_count < DMESG_LINES) _dmesg_count++;
 }
@@ -1637,16 +1650,14 @@ static void cmd_sdinfo(void) {
         return;
     }
     fat_usage_t usage;
-    fat_result_t fr = fat_get_usage(&usage);
+    fat_result_t fr = fat_geometry(&usage);
     if (fr == FAT_OK) {
         out_fmt("Filesystem: FAT%u, %lu bytes/sector, %lu sectors/cluster\n",
                 usage.fat32 ? 32U : 16U,
                 (unsigned long)usage.bytes_per_sector,
                 (unsigned long)usage.sectors_per_cluster);
-        out_fmt("Capacity: %llu total, %llu used, %llu free bytes\n",
-                (unsigned long long)usage.total_bytes,
-                (unsigned long long)usage.used_bytes,
-                (unsigned long long)usage.free_bytes);
+        out_fmt("Capacity: %llu bytes. Use df for free space.\n",
+                (unsigned long long)usage.total_bytes);
     } else {
         out_fmt("Filesystem usage unavailable: %s (run 'mount' first)\n",
                 fat_result_str(fr));
@@ -1675,14 +1686,14 @@ static void cmd_sdcheck(void) {
     out_str("sdcheck: card initialized; sector 0 read and boot signature valid\n");
     if (_fat_mounted) {
         fat_usage_t usage;
-        fat_result_t fr = fat_get_usage(&usage);
+        fat_result_t fr = fat_geometry(&usage);
         if (fr != FAT_OK) {
             out_fmt("sdcheck: mounted filesystem check failed: %s\n",
                     fat_result_str(fr));
             _last_exit = 1;
             return;
         }
-        out_str("sdcheck: mounted FAT geometry and allocation scan succeeded\n");
+        out_str("sdcheck: mounted FAT geometry available\n");
     } else {
         out_str("sdcheck: filesystem not mounted; run 'mount' for FAT checks\n");
     }
@@ -1715,7 +1726,17 @@ static void cmd_clear(void) {
     out_str("\x1b[2J\x1b[H");
 }
 
-static void cmd_reboot(void) {
+static void cmd_reboot(const char *arg) {
+    if(arg && *arg) {
+        if(strcmp(arg,"bootsel")!=0) {out_str("usage: reboot [bootsel]\n");return;}
+        if(!confirm("Enter USB BOOTSEL firmware programming mode?")) {
+            out_str("Cancelled.\n");return;
+        }
+        out_str("Entering BOOTSEL; connect the Pico USB port to the Mac.\n");
+        sleep_ms(150);
+        watchdog_disable();
+        rom_reset_usb_boot(0,0);
+    }
     out_str("Rebooting...\n");
     sleep_ms(100);
     watchdog_reboot(0, 0, 100);
@@ -1751,13 +1772,13 @@ static void cmd_shutdown(void) {
 static void cmd_sleep(void) {
     out_str("Sleeping (press any key)...\n");
     sleep_ms(100);
-    uint8_t saved = 255;
+    uint8_t saved = kbd_backlight();
     kbd_set_backlight(0);
     lcd_cls(LCD_BLACK);
     for (;;) {
         watchdog_update();
         int c = kbd_getc();
-        if (c >= 0) break;
+        if (c >= 0 || getchar_timeout_us(0) >= 0) break;
         sleep_ms(50);
     }
     kbd_set_backlight(saved);
@@ -1814,12 +1835,15 @@ static char *split_arg(char *line) {
 static char  *_redir_buf   = NULL;
 static size_t _redir_pos   = 0;
 static size_t _redir_cap   = 0;
+static bool   _redir_overflow;
 static bool   _redir_active = false;
 
 static void redir_char(char c) {
     if (_redir_active && _redir_buf && _redir_pos + 1 < _redir_cap) {
         _redir_buf[_redir_pos++] = c;
         _redir_buf[_redir_pos] = '\0';
+    } else if (_redir_active) {
+        _redir_overflow = true;
     }
 }
 
@@ -1847,7 +1871,7 @@ bool sys_output_captured(void) {
     X("help", "system") X("man", "system") X("history", "shell") X("alias", "shell") \
     X("unalias", "shell") X("read", "shell") X("which", "shell") X("type", "shell") \
     X("expr", "shell") X("uname", "system") X("uptime", "system") X("clear", "system") \
-    X("battery", "system") X("backlight", "system") X("ramdisk", "system") \
+    X("clip", "apps") X("palette", "apps") X("resume", "apps") X("power", "system") X("battery", "system") X("backlight", "system") X("ramdisk", "system") \
     X("mount", "fs") X("ls", "fs") \
     X("dir", "fs") X("cd", "fs") X("pwd", "fs") X("cat", "fs") X("echo", "system") \
     X("touch", "fs") X("write", "fs") X("mkdir", "fs") X("rm", "fs") X("rename", "fs") \
@@ -1867,7 +1891,7 @@ bool sys_output_captured(void) {
     X("games", "apps") X("game", "apps") X("dice", "apps") X("coin", "apps") X("guess", "apps") \
     X("snake", "apps") X("sprite", "apps") X("terminal", "apps") X("term", "apps") X("tty", "apps") \
     X("serial", "apps") X("rawterm", "apps") X("home", "apps") X("launcher", "apps") X("dashboard", "apps") \
-    X("status", "apps") X("sysmon", "apps") X("monitor", "apps") X("settings", "apps") \
+    X("status", "apps") X("sysmon", "apps") X("monitor", "apps") X("prefs", "apps") X("recent", "apps") X("open", "apps") X("settings", "apps") \
     X("set", "shell") X("todo", "apps") X("tasks", "apps") X("planner", "apps") X("agenda", "apps") \
     X("plan", "apps") X("samples", "apps") X("demos", "apps") X("clock", "time") X("cal", "time") \
     X("calendar", "time") X("basic", "apps") X("tcc", "apps") X("tinyc", "apps") X("script", "shell") \
@@ -1891,7 +1915,9 @@ bool sys_output_captured(void) {
 #define NET_COMMAND_LIST(X) \
     X("wifi", "net") X("ping", "net") X("ifconfig", "net") X("ntp", "net") X("dns", "net") \
     X("fetch", "net") X("wget", "net") X("weather", "net") X("irc", "net") X("netstat", "net") \
-    X("telnet", "net") X("mpkg", "net")
+    X("telnet", "net") X("mpkg", "net") \
+    X("hblink", "net") X("hbget", "net") X("hbput", "net") \
+    X("hblife", "net") X("hblifework", "net")
 #else
 #define NET_COMMAND_LIST(X)
 #endif
@@ -1907,6 +1933,59 @@ static const cmd_meta_t _cmd_registry[] = {
 #undef CMD_META_ENTRY
 #undef NET_COMMAND_LIST
 #undef SHELL_COMMAND_LIST
+
+static const char *palette_pending;
+
+static const char *command_palette(void) {
+    ui_launcher_row_t *rows = calloc(sizeof _cmd_registry / sizeof _cmd_registry[0], sizeof *rows);
+    if (!rows) { out_str("palette: no memory\n"); return NULL; }
+    char query[24] = "";
+    const char *chosen = NULL;
+    for (;;) {
+        int n = 0;
+        for (const cmd_meta_t *c = _cmd_registry; c->name; ++c) {
+            if (palette_match(c->name, query))
+                rows[n++] = (ui_launcher_row_t){c->name, ">", c->group};
+        }
+        if (!n) rows[0] = (ui_launcher_row_t){"No matches", "", ""};
+        bool changed = false;
+        ui_launcher_t view = {.row=rows, .count=n ? n : 1, .query=query,
+            .query_changed=&changed, .query_out=query, .query_capacity=sizeof query,
+            .commands=true};
+        int hit = ui_launcher(&view);
+        if (changed) continue;
+        if (hit < 0) break;
+        if (hit < n) { chosen = rows[hit].title; break; }
+    }
+    free(rows);
+    ui_clear();
+    return chosen;
+}
+
+static unsigned idle_seconds = 60;
+static bool low_battery;
+
+static void cmd_power(const char *arg) {
+    if (arg && *arg) {
+        if (!strcmp(arg, "save")) idle_seconds = 15;
+        else if (!strcmp(arg, "normal")) idle_seconds = 60;
+        else if (!strcmp(arg, "off")) idle_seconds = 0;
+        else { out_str("usage: power [save|normal|off]\n"); _last_exit = 1; return; }
+    }
+    cmd_battery();
+    if (idle_seconds) out_fmt("Idle dim: %u s  Screensaver: %u s\n", idle_seconds, idle_seconds*3);
+    else out_str("Idle dim and screensaver off\n");
+    out_fmt("Backlight: %u/255\n", (unsigned)kbd_backlight());
+}
+
+static void cmd_clip(const char *arg) {
+    if (!arg || !*arg) out_fmt("Clipboard: %u/256 bytes\n", (unsigned)system_clip.len);
+    else if (!strcmp(arg, "clear")) (void)clip_store(&system_clip, NULL, 0);
+    else if (!strcmp(arg, "show")) { out_str(system_clip.data); out_char('\n'); }
+    else if (!strncmp(arg, "set ", 4) && clip_store(&system_clip, arg+4, strlen(arg+4))) return;
+    else { out_str("usage: clip [set TEXT|show|clear]\n"); _last_exit = 1; }
+}
+
 
 /* Return a simple Hamming-style edit distance (substitutions only) up to 3.
    Used for "did you mean?" suggestions. */
@@ -2794,12 +2873,18 @@ static void dispatch_single_no_glob(char *line) {
 
     /* Set up redirection capture buffer if needed */
     static char redir_static_buf[APP_REDIR_MAX];
-    bool redirecting = (redir_file && *redir_file && _fat_mounted);
+    bool redirecting = redir_file && *redir_file;
+    if (redirecting && !_fat_mounted) {
+        out_str("redirect: no mounted card\n");
+        _last_exit = 1;
+        return;
+    }
     if (redirecting) {
         _redir_buf = redir_static_buf;
         _redir_cap = sizeof redir_static_buf;
         _redir_pos = 0;
         _redir_buf[0] = '\0';
+        _redir_overflow = false;
         _redir_active = true;
     }
 
@@ -2835,6 +2920,10 @@ static void dispatch_single_no_glob(char *line) {
     else if (!strcmp(line, "status"))    cmd_status(arg);
     else if (!strcmp(line, "cursor"))    cmd_cursor(arg);
     else if (!strcmp(line, "clear"))     cmd_clear();
+    else if (!strcmp(line, "power")) cmd_power(arg);
+    else if (!strcmp(line, "palette")) palette_pending = command_palette();
+    else if (!strcmp(line, "clip")) cmd_clip(arg);
+    else if (!strcmp(line, "resume")) app_resume(arg);
     else if (!strcmp(line, "battery"))   cmd_battery();
     else if (!strcmp(line, "backlight")) cmd_backlight(arg);
     else if (!strcmp(line, "mount"))     cmd_mount();
@@ -2854,7 +2943,7 @@ static void dispatch_single_no_glob(char *line) {
     else if (!strcmp(line, "sdinfo"))    cmd_sdinfo();
     else if (!strcmp(line, "sdread"))    cmd_sdread(arg);
     else if (!strcmp(line, "sdcheck"))   cmd_sdcheck();
-    else if (!strcmp(line, "reboot"))    cmd_reboot();
+    else if (!strcmp(line, "reboot"))    cmd_reboot(arg);
     else if (!strcmp(line, "shutdown") ||
              !strcmp(line, "halt") ||
              !strcmp(line, "poweroff")) cmd_shutdown();
@@ -2866,6 +2955,11 @@ static void dispatch_single_no_glob(char *line) {
     else if (!strcmp(line, "ifconfig"))   net_app_ifconfig(arg);
     else if (!strcmp(line, "ntp"))        net_app_ntp(arg);
     else if (!strcmp(line, "dns"))        net_app_dns(arg);
+    else if (!strcmp(line, "hblifework")) net_app_hblifework(arg);
+    else if (!strcmp(line, "hblife"))     net_app_hblife(arg);
+    else if (!strcmp(line, "hbput"))      net_app_hbput(arg);
+    else if (!strcmp(line, "hbget"))      net_app_hbget(arg);
+    else if (!strcmp(line, "hblink"))     net_app_hblink(arg);
     else if (!strcmp(line, "fetch"))      net_app_fetch(arg);
     else if (!strcmp(line, "wget"))       net_app_wget(arg);
     else if (!strcmp(line, "weather"))    net_app_weather(arg);
@@ -2897,10 +2991,16 @@ static void dispatch_single_no_glob(char *line) {
         _redir_active = false;
         char abs[CWD_MAX];
         resolve_abs(redir_file, abs);
-        if (redir_append) {
-            fat_append(abs, (const uint8_t *)_redir_buf, (uint32_t)_redir_pos);
+        if (_redir_overflow) {
+            out_str("redirect: output too large, file unchanged\n");
+            _last_exit = 1;
         } else {
-            fat_write_atomic(abs, (const uint8_t *)_redir_buf, (uint32_t)_redir_pos);
+            fat_result_t rc = (redir_append ? fat_append : fat_write_atomic)(
+                abs, (const uint8_t *)_redir_buf, (uint32_t)_redir_pos);
+            if (rc != FAT_OK) {
+                out_fmt("redirect: %s failed (FAT %d)\n", abs, (int)rc);
+                _last_exit = 1;
+            }
         }
         _redir_buf = NULL;
         _redir_pos = 0;
@@ -2931,6 +3031,7 @@ static int read_input(void) {
  */
 static int read_input_blocking(void) {
     for (;;) {
+        watchdog_update();
         int ch = read_input();
         if (ch < 0) { sys_sleep(20); continue; }
         if (ch == 0x03 || ch == 0x1B) return 0; /* Ctrl-C / Esc */
@@ -3226,9 +3327,15 @@ int main(void) {
 
     hal_init();
 
+#ifdef PICO_CYW43_SUPPORTED
+    /* GP23 is WL_REG_ON on wireless boards; leave it to the CYW43 SDK. */
+    pinmap_select_wlan(true);
+#else
+    pinmap_select_wlan(false);
     gpio_init(PICO_PIN_PS);
     gpio_set_dir(PICO_PIN_PS, GPIO_OUT);  // NOLINT(clang-analyzer-core.FixedAddressDereference)
     gpio_put(PICO_PIN_PS, 1);
+#endif
 
     g_boot_time = get_absolute_time();
     strncpy(_sys_cwd, _cwd, sizeof _sys_cwd - 1);
@@ -3257,11 +3364,28 @@ int main(void) {
     sleep_ms(1200);
     lcd_splash_show(PICOOS_VERSION, target_name, 40);
 
-    sd_result_t sd_r = sd_init();
+    sd_result_t sd_r = SD_TIMEOUT;
+    fat_result_t boot_mount = FAT_ERR_IO;
+    for (unsigned attempt = 1; attempt <= 3; ++attempt) {
+        watchdog_update();
+        sd_r = sd_init();
+        if (sd_r == SD_OK) boot_mount = fat_mount();
+        char message[96];
+        snprintf(message, sizeof message, "SD try %u (%s): %s", attempt,
+                 sd_init_stage(), sd_r == SD_OK ? fat_result_str(boot_mount) : sd_result_str(sd_r));
+        dmesg_log(message);
+        if (boot_mount == FAT_OK || boot_mount == FAT_ERR_UNSUPPORTED) break;
+        if (attempt < 3) {
+            lcd_splash_show(PICOOS_VERSION, target_name, 40 + 5*attempt);
+            /* Allow a responding card to settle before the last reset. */
+            sleep_ms(attempt == 2 && sd_r != SD_NOCARD && sd_r != SD_OK
+                         ? 2000u : 300u * attempt);
+        }
+    }
     if (sd_r == SD_OK) {
         lcd_splash_show(PICOOS_VERSION, target_name, 60);
         dmesg_log("SD: card initialized");
-        if (fat_mount() == FAT_OK) {
+        if (boot_mount == FAT_OK) {
             _fat_mounted = true;
             dmesg_log("FAT: mounted");
             alias_load();
@@ -3282,8 +3406,10 @@ int main(void) {
             lcd_splash_show(PICOOS_VERSION, target_name, 70);
         }
     } else {
-        puts("SD: card not detected");
-        dmesg_log("SD: card not detected");
+        const char *failure = sd_r == SD_NOCARD ? "SD: card not detected"
+                                                : "SD: initialization failed";
+        puts(failure);
+        dmesg_log(failure);
         lcd_splash_show(PICOOS_VERSION, target_name, 50);
     }
 
@@ -3317,6 +3443,8 @@ int main(void) {
     lcd_cls(ui_color(UI_BG));
     printf("\x1b[2J\x1b[H");
     out_str(BANNER);
+    if (!_fat_mounted && sd_r != SD_NOCARD)
+        out_str("  SD unavailable. Try mount, then dmesg.\n");
 #ifdef PICOOS_SD_READ_ONLY
     if (_fat_mounted) out_str("  SD recovery: read-only.\n\n");
 #else
@@ -3357,6 +3485,7 @@ int main(void) {
     } else if (planner_failed) {
         out_str("BOOT: planner skipped after watchdog reset.\n");
     }
+    if (_fat_mounted && editor_pending()) out_str("Draft available. Type resume to restore.\n");
     (void)_core1_entry;
     _statusbar_enabled = true;
     lcd_reserve_status(true);
@@ -3377,8 +3506,7 @@ int main(void) {
     uint32_t last_activity_ms = sys_time_ms();
     bool dimmed = false;
     uint32_t last_battery_ms = sys_time_ms();
-    const uint32_t IDLE_DIM_MS = 60000U;        /* 60s idle -> dim */
-    const uint32_t IDLE_SCREENSAVER_MS = 180000U; /* 3 min idle -> screensaver */
+
     uint8_t saved_backlight = 255;
 
     for (;;) {
@@ -3387,7 +3515,13 @@ int main(void) {
 #ifdef PICO_CYW43_SUPPORTED
         if (!core1_is_running()) net_poll();
 #endif
-        if (_statusbar_enabled && !core1_is_running() && sys_time_ms() - last_battery_ms >= 60000u) {
+        if (!core1_is_running() && sys_time_ms() - last_battery_ms >= 60000u) {
+            int percent = kbd_battery_percent();
+            if (percent >= 0) {
+                bool low = percent <= 15 && !kbd_is_charging();
+                if (low && !low_battery) ui_notify("Low battery - save your work");
+                low_battery = low;
+            }
             metrics_sample_battery();
             last_battery_ms = sys_time_ms();
         }
@@ -3395,8 +3529,10 @@ int main(void) {
         if (ch < 0) {
             lcd_cursor_tick();
             uint32_t now = sys_time_ms();
-            if (!_screensaver_active && (now - last_activity_ms) > IDLE_SCREENSAVER_MS) {
+            if (idle_seconds && !_screensaver_active && (now - last_activity_ms) > idle_seconds*3000u) {
                 _run_screensaver();
+                if (dimmed) kbd_set_backlight(saved_backlight);
+                dimmed = false;
                 last_activity_ms = sys_time_ms();
                 /* Restore the shell display */
                 lcd_cls(LCD_BLACK);
@@ -3408,9 +3544,9 @@ int main(void) {
                 lcd_cursor_enable(true, true);
                 continue;
             }
-            if (!dimmed && (now - last_activity_ms) > IDLE_DIM_MS) {
-                /* Save a sane "current" brightness; default to 255 */
-                kbd_set_backlight(48);
+            if (idle_seconds && !dimmed && (now - last_activity_ms) > idle_seconds*1000u) {
+                saved_backlight = kbd_backlight();
+                kbd_set_backlight(idle_level(saved_backlight, low_battery));
                 dimmed = true;
             }
             sleep_ms(20);
@@ -3429,13 +3565,45 @@ int main(void) {
             line[idx] = '\0';
             _interrupted = false;  /* clear stale Ctrl-C from previous cmd */
             if (idx > 0) dispatch(line);
+            last_activity_ms = sys_time_ms();
             idx = 0;
             cursor = 0;
             line[0] = '\0';
             hist_browse = -1;
             kbd_clear_repeat();
             out_prompt();
+            if (palette_pending) {
+                idx = cursor = snprintf(line, sizeof line, "%s ", palette_pending);
+                out_str(line);
+                palette_pending = NULL;
+            }
             lcd_cursor_enable(true, true);
+            continue;
+        }
+
+        if (ch == 7) {
+            lcd_cursor_enable(false, false);
+            const char *pick = command_palette();
+            if (pick) idx = cursor = snprintf(line, sizeof line, "%s ", pick);
+            out_prompt();
+            out_str(line);
+            for (int i = cursor; i < idx; ++i) out_char(8);
+            lcd_cursor_enable(true, true);
+            last_activity_ms = sys_time_ms();
+            continue;
+        }
+        if (ch == 25) {
+            (void)clip_store(&system_clip, line, (size_t)idx);
+            ui_notify("Command copied");
+            continue;
+        }
+        if (ch == 22) {
+            if (clip_insert(&system_clip, line, sizeof line, (size_t)idx, (size_t)cursor)) {
+                idx += (int)system_clip.len;
+                for (int i = cursor; i < idx; ++i) out_char(line[i]);
+                cursor += (int)system_clip.len;
+                for (int i = cursor; i < idx; ++i) out_char(8);
+            } else ui_notify("Paste too long");
             continue;
         }
 
@@ -3493,6 +3661,7 @@ int main(void) {
 
         /* ---- Ctrl+K — kill to end of line ---- */
         if (ch == 0x0B) {
+            if (idx > cursor) (void)clip_store(&system_clip, line+cursor, (size_t)(idx-cursor));
             for (int i = cursor; i < idx; i++) out_char(' ');
             for (int i = cursor; i < idx; i++) out_str("\b");
             line[cursor] = '\0';
