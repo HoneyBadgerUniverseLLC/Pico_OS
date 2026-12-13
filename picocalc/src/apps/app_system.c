@@ -94,33 +94,49 @@ void app_cal(const char *arg) {
 void app_clock(const char *arg) {
     (void)arg;
     ui_set_fullscreen(true);
-    uint32_t next_refresh = 0;
     for (;;) {
-        uint32_t now = sys_time_ms();
-        if ((int32_t)(now - next_refresh) >= 0) {
-            char value[32];
-            ui_clear();
-            ui_header("Clock", "c calendar");
-            clockface_hms(now, value, sizeof value);
-            ui_label_value("uptime", value);
-            snprintf(value, sizeof value, "%s %d", month_name_local(build_month_local()),
-                     build_year_local());
-            ui_label_value("date ref", value);
-            ui_line(UI_MUTED, "  No RTC yet; build date unless set with date.");
-            ui_footer("C Calendar  Q Quit");
-            next_refresh = now + 1000U;
+        char date[32];
+        char previous[9] = {0};
+        ui_clear();
+        ui_header("Clock", "");
+        system_row(1, " Uptime", UI_TEXT);
+        snprintf(date, sizeof date, " Build date     %s %d", month_name_local(build_month_local()),
+                 build_year_local());
+        system_row(2, date, UI_TEXT);
+        ui_footer("C Calendar  Q Quit");
+
+        uint32_t last_second = UINT32_MAX;
+        for (;;) {
+            uint32_t now = sys_time_ms();
+            if (now / 1000U != last_second) {
+                char value[9];
+                clockface_hms(now, value, sizeof value);
+                for (int i = 0; i < 8; i++) {
+                    if (value[i] != previous[i]) {
+                        lcd_draw_cell(17 + i, 1, value[i], ui_color(UI_TEXT), ui_bg());
+                        previous[i] = value[i];
+                    }
+                }
+                last_second = now / 1000U;
+            }
+            int ch = system_poll_key();
+            if (ch == 'q' || ch == 'Q' || ch == 3 || ch == 27 || ch == 24) {
+                ui_set_fullscreen(false);
+                sys_clear();
+                return;
+            }
+            if (ch == 'c' || ch == 'C') break;
+            watchdog_update();
+            sleep_ms(50);
         }
 
-        int ch = system_poll_key();
-        if (ch == 'q' || ch == 'Q' || ch == 0x03) break;
-        if (ch == 'c' || ch == 'C') {
-            app_cal(NULL);
-            next_refresh = 0;
-        }
-        sleep_ms(50);
+        ui_clear();
+        ui_header("Calendar", "");
+        app_cal(NULL);
+        ui_footer("Press any key for Clock");
+        kbd_clear_repeat();
+        (void)sys_getchar();
     }
-    ui_set_fullscreen(false);
-    sys_clear();
 }
 
 /* Each column follows the historical shortcut order. */
