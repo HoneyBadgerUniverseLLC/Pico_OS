@@ -36,7 +36,7 @@ Governing principles, in priority order:
 
 Source `20feae1` on `origin/development/pico-4.0.0`, 2026-12-13.
 
-- Host tests: 4193 checks, 0 failures under ASan/UBSan.
+- Host tests: 4200 checks, 0 failures under ASan/UBSan.
 - All three firmware targets build with Arm GNU 14.3.Rel1 and patched Pico
   SDK 2.3.1.
 - Keyboard state machine is host-tested and was flashed to the Pico 2 W;
@@ -71,8 +71,10 @@ Defects and gaps found in the initial review:
   `Core 1: disabled`. The architecture document claims otherwise, so the
   documentation and the implementation must be reconciled or core 1 enabled
   with evidence.
-- `i2cdetect` scans i2c0 by default and cannot inspect the keyboard's i2c1
-  bus, which limited the independent lockup diagnosis.
+- `i2cdetect --bus 1` uses the free GP2/GP3 mapping rather than the keyboard
+  GP6/GP7, which limited the independent lockup diagnosis. A bounded
+  `kbdtest` now reads the keyboard and battery registers under the driver
+  mutex; physical validation is pending.
 - NETDIAG/DHCP trace output is verbose on every boot. It is useful during
   bring-up but is not release-quality console output.
 - Storage copy refuses existing destinations and has no file associations,
@@ -100,6 +102,7 @@ saved Wi-Fi; no network failure prevents local commands.
 ### B. Input and application lifecycle
 
 - Keep the keyboard state machine and recovery behavior tested.
+- Use `kbdtest` for raw controller diagnostics when input misbehaves.
 - Audit every built-in app for a documented exit path, input ownership and
   resource release.
 - Add an automated launch/exit matrix where the host mocks allow it.

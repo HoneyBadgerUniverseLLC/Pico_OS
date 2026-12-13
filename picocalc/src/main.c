@@ -1348,6 +1348,25 @@ static void cmd_battery(void) {
     }
 }
 
+static void cmd_kbdtest(void) {
+    kbd_diagnostic_t diag;
+    bool ok = kbd_selftest(&diag);
+    out_str("Keyboard self-test\n");
+    out_fmt("  controller: %s\n", ok ? "OK" : "fault");
+    if (diag.key_raw >= 0)
+        out_fmt("  key register: 0x%04X%s\n", (unsigned)diag.key_raw,
+                diag.key_raw == 0 ? " (no key)" : "");
+    else
+        out_str("  key register: unavailable\n");
+    if (diag.battery_percent >= 0)
+        out_fmt("  battery: %d%%%s (raw 0x%04X)\n", diag.battery_percent,
+                diag.charging ? " charging" : "", (unsigned)diag.battery_raw);
+    else
+        out_str("  battery: unavailable\n");
+    out_fmt("  failed polls: %lu, recoveries: %lu\n",
+            (unsigned long)diag.failed_polls, (unsigned long)diag.recoveries);
+}
+
 static void cmd_backlight(const char *arg) {
     if (!arg || !*arg) { out_str("usage: backlight <0-255>\n"); return; }
     int val = atoi(arg);
@@ -1875,7 +1894,7 @@ bool sys_output_captured(void) {
     X("help", "system") X("man", "system") X("history", "shell") X("alias", "shell") \
     X("unalias", "shell") X("read", "shell") X("which", "shell") X("type", "shell") \
     X("expr", "shell") X("uname", "system") X("uptime", "system") X("clear", "system") \
-    X("clip", "apps") X("palette", "apps") X("resume", "apps") X("power", "system") X("battery", "system") X("backlight", "system") X("ramdisk", "system") \
+    X("clip", "apps") X("palette", "apps") X("resume", "apps") X("power", "system") X("battery", "system") X("kbdtest", "system") X("backlight", "system") X("ramdisk", "system") \
     X("mount", "fs") X("ls", "fs") \
     X("dir", "fs") X("cd", "fs") X("pwd", "fs") X("cat", "fs") X("echo", "system") \
     X("touch", "fs") X("write", "fs") X("mkdir", "fs") X("rm", "fs") X("rename", "fs") \
@@ -2967,6 +2986,7 @@ static void dispatch_single_no_glob(char *line) {
     else if (!strcmp(line, "clip")) cmd_clip(arg);
     else if (!strcmp(line, "resume")) app_resume(arg);
     else if (!strcmp(line, "battery"))   cmd_battery();
+    else if (!strcmp(line, "kbdtest"))   cmd_kbdtest();
     else if (!strcmp(line, "backlight")) cmd_backlight(arg);
     else if (!strcmp(line, "mount"))     cmd_mount();
     else if (!strcmp(line, "umount") ||

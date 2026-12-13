@@ -39,6 +39,7 @@ For the user-friendly tour, see [USER_GUIDE.md](USER_GUIDE.md).
 | `sleep MS`                 | Pause for MS milliseconds (script use)                 |
 | `clear`                    | Clear screen                                           |
 | `battery`                  | Show battery percentage and charging state             |
+| `kbdtest`                  | Bounded keyboard controller self-test: key/battery registers, errors, recoveries |
 | `backlight N`              | Set display/keyboard backlight level                   |
 | `echo TEXT`                | Print text                                             |
 | `id`                       | Always prints `picoos`                              |

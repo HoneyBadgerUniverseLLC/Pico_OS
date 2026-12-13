@@ -336,6 +336,10 @@
     "source": "shell completion"
   },
   {
+    "name": "kbdtest",
+    "source": "shell completion"
+  },
+  {
     "name": "launcher",
     "source": "shell completion"
   },

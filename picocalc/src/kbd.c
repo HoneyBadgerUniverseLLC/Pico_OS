@@ -16,6 +16,7 @@
 #include "hardware/gpio.h"
 
 #include <stdio.h>
+#include <string.h>
 
 #define KBD_I2C_TIMEOUT_US 50000u
 #define KBD_READY_MS 16u
@@ -110,6 +111,26 @@ static bool _kbd_write_reg(uint8_t reg, uint8_t value) {
         i2c_write_timeout_us(KBD_I2C_PORT, KBD_I2C_ADDR, msg, 2, false, KBD_I2C_TIMEOUT_US) == 2)
         return true;
     return false;
+}
+
+static int _kbd_read_reg16(uint8_t reg, uint16_t *out) {
+    if (!_inited) return -1;
+    if (i2c_write_timeout_us(KBD_I2C_PORT, KBD_I2C_ADDR, &reg, 1, false, KBD_I2C_TIMEOUT_US) != 1)
+        return -1;
+    sleep_ms(KBD_READY_MS);
+    uint16_t value = 0;
+    if (i2c_read_timeout_us(KBD_I2C_PORT, KBD_I2C_ADDR, (uint8_t *)&value, 2, false,
+                            KBD_I2C_TIMEOUT_US) != 2)
+        return -1;
+    *out = value;
+    return 0;
+}
+
+static int _kbd_battery_decode(uint16_t raw, bool *charging) {
+    uint8_t pct = (uint8_t)(raw >> 8);
+    if (charging) *charging = (pct & 0x80) != 0;
+    pct &= 0x7F;
+    return pct > 100 ? 100 : (int)pct;
 }
 
 void kbd_init(void) {
@@ -220,16 +241,60 @@ int kbd_battery_percent(void) {
         goto kbd_bat_done;
     }
 
-    /* High byte holds percentage; bit 7 = charging flag */
-    uint8_t pct = (uint8_t)(buf >> 8);
-    _last_charging = (pct & 0x80) != 0;
-    pct &= 0x7F; /* strip charging bit */
-    if (pct > 100) pct = 100;
-    result = (int)pct;
+    _last_charging = false;
+    result = _kbd_battery_decode(buf, &_last_charging);
 
 kbd_bat_done:
     mutex_exit(&_kbd_i2c_mtx);
     return result;
+}
+
+bool kbd_selftest(kbd_diagnostic_t *out) {
+    if (!out) return false;
+    memset(out, 0, sizeof *out);
+    out->key_raw = -1;
+    out->battery_raw = -1;
+    out->battery_percent = -1;
+    out->initialized = _inited != 0;
+    if (!_inited) return false;
+
+    if (!mutex_enter_timeout_ms(&_kbd_i2c_mtx, 100)) return false;
+
+    uint16_t raw = 0;
+    bool key_ok = _kbd_read_reg16(KBD_REG_KEY, &raw) == 0;
+    if (key_ok) out->key_raw = (int)raw;
+
+    bool bat_ok = _kbd_read_reg16(KBD_REG_BAT, &raw) == 0;
+    if (bat_ok) {
+        out->battery_raw = (int)raw;
+        out->battery_percent = _kbd_battery_decode(raw, &out->charging);
+    }
+
+    if (!key_ok || !bat_ok) {
+        if (kbd_core_should_recover(&_kbd, _kbd_now_ms())) {
+            kbd_core_prepare_recovery(&_kbd);
+            if (_kbd_bus_recover()) {
+                if (!key_ok && _kbd_read_reg16(KBD_REG_KEY, &raw) == 0) {
+                    out->key_raw = (int)raw;
+                    key_ok = true;
+                }
+                if (!bat_ok && _kbd_read_reg16(KBD_REG_BAT, &raw) == 0) {
+                    out->battery_raw = (int)raw;
+                    out->battery_percent = _kbd_battery_decode(raw, &out->charging);
+                    bat_ok = true;
+                }
+            }
+        }
+    }
+
+    bool ok = key_ok && bat_ok;
+    kbd_core_note_transport(&_kbd, ok);
+    _last_charging = bat_ok ? out->charging : false;
+    out->controller_ok = kbd_core_controller_ok(&_kbd);
+    out->failed_polls = kbd_core_transport_errors(&_kbd);
+    out->recoveries = kbd_core_recoveries(&_kbd);
+    mutex_exit(&_kbd_i2c_mtx);
+    return ok;
 }
 
 bool kbd_is_charging(void) {

@@ -16,6 +16,9 @@ The format follows Keep a Changelog and Semantic Versioning.
 - Start the shell without waiting for Wi-Fi. Saved networks connect on the
   first command that needs the link, and NTP syncs after that connection.
   Warm boot previously blocked for 16–23 seconds on association and DHCP.
+- Add `kbdtest`, a bounded self-test that reads the keyboard and battery
+  registers through the controller mutex and reports raw values, failed polls
+  and recovery counts. It is the safe way to inspect the keyboard's i2c1 bus.
 - Add a common SD/RAM volume view. `df` reports RAM usage, and `cp`/`mv`
   accept `ram:NAME` to copy between the card and the in-memory disk. Copies
   stream to the card, refuse existing destinations, and remove partial files

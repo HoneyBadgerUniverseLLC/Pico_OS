@@ -320,6 +320,22 @@ static void test_repeat_wraps(void) {
     CHECK_EQ(kbd_core_repeat(&s, press_ms + 550u), -1);
 }
 
+static void test_transport_note(void) {
+    kbd_state_t s;
+    kbd_core_reset(&s);
+    CHECK(kbd_core_controller_ok(&s));
+
+    kbd_core_note_transport(&s, false);
+    CHECK(!kbd_core_controller_ok(&s));
+    CHECK_EQ(kbd_core_transport_errors(&s), 1);
+    kbd_core_note_transport(&s, false);
+    CHECK_EQ(kbd_core_transport_errors(&s), 2);
+    kbd_core_note_transport(&s, true);
+    CHECK(kbd_core_controller_ok(&s));
+    CHECK_EQ(kbd_core_transport_errors(&s), 0);
+    CHECK_EQ(kbd_core_recoveries(&s), 0);
+}
+
 void test_kbd_core(void) {
     test_press_edge_and_repeat();
     test_missing_release_stops_repeat();
@@ -332,4 +348,5 @@ void test_kbd_core(void) {
     test_fault_suppresses_repeat();
     test_release_event_and_clear();
     test_repeat_wraps();
+    test_transport_note();
 }

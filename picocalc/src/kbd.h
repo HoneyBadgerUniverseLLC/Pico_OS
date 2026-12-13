@@ -49,4 +49,18 @@ bool kbd_controller_ok(void);
 /* Consecutive failed keyboard polls; cleared by a successful read. */
 uint32_t kbd_controller_errors(void);
 
+typedef struct {
+    bool initialized;
+    bool controller_ok;
+    bool charging;
+    int key_raw;         /* -1 when the register read failed */
+    int battery_raw;     /* -1 when the register read failed */
+    int battery_percent; /* -1 when unavailable */
+    uint32_t failed_polls;
+    uint32_t recoveries;
+} kbd_diagnostic_t;
+
+/* Bounded controller self-test. Returns true when both registers answered. */
+bool kbd_selftest(kbd_diagnostic_t *out);
+
 uint8_t kbd_backlight(void);

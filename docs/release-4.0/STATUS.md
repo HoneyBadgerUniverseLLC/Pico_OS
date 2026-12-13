@@ -107,6 +107,15 @@ targets; the Pico 2 W text grows by 584 bytes to 1,074,204 with unchanged BSS.
 `make test` remains 4193 checks, 0 failures and `make size-gate` passes.
 Physical timing is pending flash authorization.
 
+## Keyboard self-test
+
+`kbdtest` performs a bounded controller probe through the same mutex and
+10 kHz bus as normal input. It reads the key and battery registers, reports
+raw values and charging, and prints failed-poll and recovery counts. The
+transport-health note added to `core/kbd_core.c` is covered by the host
+suite; the command builds for all targets. A physical run is pending the next
+authorized flash.
+
 ## 3.3 keyboard reliability
 
 Reported failure: the physical keypad and battery queries stop together while
@@ -231,6 +240,8 @@ All commands were run in this worktree.
 | `make quality-check` (after volume increment) | PASS: baseline/doc/registry/size reports, 4193 host checks, simulator, mdev and Hub tests |
 | `make all-targets` (boot repair) | PASS: all three targets; Pico 2 W text 1074204, BSS 334712 |
 | `make test` (boot repair) | PASS: 4193 checks, 0 failures |
+| `make test` (kbdtest) | PASS: 4200 checks, 0 failures |
+| `make all-targets` (kbdtest) | PASS: Pico 438204, Pico 2 444052, Pico 2 W 1075356 text; BSS unchanged |
 | `make size-gate` (boot repair) | PASS: all targets within budget |
 | Physical keyboard smoke (owner report) | PASS: keyboard functions properly; image identity and lockup endurance not recorded |
 | Independent 3.2 session review | Found session `76b3768c`; its v3.1.0 transcript records the keypad+battery lockup; its code is in `f158365` |

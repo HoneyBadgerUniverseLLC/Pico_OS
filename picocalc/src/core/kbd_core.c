@@ -54,6 +54,18 @@ uint32_t kbd_core_transport_errors(const kbd_state_t *s) {
     return s ? s->failed_polls : 0;
 }
 
+uint32_t kbd_core_recoveries(const kbd_state_t *s) {
+    return s ? s->recoveries : 0;
+}
+
+void kbd_core_note_transport(kbd_state_t *s, bool ok) {
+    if (!s) return;
+    s->controller_ok = ok;
+    if (ok) s->failed_polls = 0;
+    else if (s->failed_polls != UINT32_MAX)
+        s->failed_polls++;
+}
+
 static int _decode(kbd_state_t *s, uint16_t raw, uint32_t now_ms, bool terminal) {
     /* A successful zero read means no key is held. The controller repeats the
      * pressed key while it is down, so this also covers a lost release event:

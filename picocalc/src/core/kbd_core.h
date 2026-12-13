@@ -94,3 +94,7 @@ bool kbd_core_should_recover(kbd_state_t *s, uint32_t now_ms);
 
 bool kbd_core_controller_ok(const kbd_state_t *s);
 uint32_t kbd_core_transport_errors(const kbd_state_t *s);
+uint32_t kbd_core_recoveries(const kbd_state_t *s);
+
+/* Record the result of a transport probe outside the normal poll path. */
+void kbd_core_note_transport(kbd_state_t *s, bool ok);

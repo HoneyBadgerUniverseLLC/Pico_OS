@@ -29,7 +29,7 @@ A skipped or unavailable test is not a pass.
 
 | Gate | Result |
 | --- | --- |
-| `make test` | PASS: 4193 checks, 0 failures, ASan + UBSan |
+| `make test` | PASS: 4200 checks, 0 failures, ASan + UBSan |
 | `make all-targets` | PASS: Pico, Pico 2 and Pico 2 W ELF and UF2 |
 | `make size-gate` | PASS: all targets within flash/RAM budgets and baseline tolerance |
 | `make format-check` | PASS |
@@ -49,17 +49,17 @@ Conventional `arm-none-eabi-size` figures:
 
 | Board | text | data | bss | static RAM (data+bss) | link-time heap |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Pico | 436852 | 0 | 183348 | 183348 | 74356 |
-| Pico 2 | 442756 | 0 | 246976 | 246976 | 272280 |
-| Pico 2 W | 1074204 | 0 | 334712 | 334712 | 183376 |
+| Pico | 438204 | 0 | 183348 | 183348 | 74356 |
+| Pico 2 | 444052 | 0 | 246976 | 246976 | 272280 |
+| Pico 2 W | 1075356 | 0 | 334712 | 334712 | 183376 |
 
 Programmed image extent from loadable sections (`picotool info` agrees):
 
 | Board | Flash span | UF2 file | UF2 SHA-256 |
 | --- | ---: | ---: | --- |
-| Pico | 430712 | 861696 | `b5b26cc3948c314c7e33bdfdcdd92101244402c9d28def0953d094e65d490788` |
-| Pico 2 | 436612 | 873472 | `7473b1c238e4e85502db0bf4392e8447f2ef61379d1f12e11ac8b41acf928472` |
-| Pico 2 W | 1068060 | 2136576 | `f195aa37799372d6e374826f4151c5914fcdedcf5ecfc3927ec4065fe3624577` |
+| Pico | 432064 | 864256 | `625b2c1dcd972fc402ace7cef918ce174ebb1a994be1e3b2dcf4f1972f1f262b` |
+| Pico 2 | 437908 | 876032 | `90d01c0018f401f1d4a70d8b0793cea6b98917a10ed9675d211cf95fa759023a` |
+| Pico 2 W | 1069212 | 2138624 | `04cdb860f6fd44df3577231cd13adea36c93c372e06b87d696d175e5a8aff3b9` |
 
 The flash span excludes BSS and is smaller than the `size` text figure because
 the linker metadata and alignment are counted differently. Both are recorded
@@ -114,6 +114,7 @@ mandatory before closing it.
 | Formatting and docs | A | PASS | format/doc/registry checks |
 | Static analysis | A | PARTIAL | core clean; firmware host-header limitation |
 | Keyboard state machine | A | PASS | NACK, timeout, recovery, lost release, Ctrl/Break, tick wrap |
+| Keyboard self-test command | A/P | BUILT, P PENDING | `kbdtest` reads both registers under the controller mutex |
 | Keyboard smoke | P | PASS | keypad input, battery 100%, `Keyboard: OK` |
 | Keyboard lockup endurance | P | OPEN | original 3.1.0 transcript; no endurance evidence |
 | Warm startup | P | FIX BUILT, P PENDING | pre-fix 16.09–22.68 s to banner; deferred Wi-Fi built and tested on host |
@@ -143,7 +144,7 @@ mandatory before closing it.
 2. Keyboard/battery lockup cause unresolved; endurance pending.
 3. Core 1 is implemented but not launched; architecture documentation says it
    runs. Reconcile or enable with evidence.
-4. `i2cdetect` cannot scan the keyboard bus, limiting diagnostics.
+4. `i2cdetect --bus 1` reaches the free GP2/GP3 mapping, not the keyboard GP6/GP7. `kbdtest` now provides a safe keyboard-bus read; physical validation is pending.
 5. NETDIAG/DHCP trace output is release-noisy.
 6. Storage recovery, trash/snapshots and metadata recovery are incomplete.
 7. No application launch/exit matrix, stack high-water or heap-fragmentation
