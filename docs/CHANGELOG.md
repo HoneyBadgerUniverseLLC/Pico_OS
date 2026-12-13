@@ -13,6 +13,9 @@ The format follows Keep a Changelog and Semantic Versioning.
   held. Bus recovery now verifies the controller before reporting success,
   failed battery reads clear the charging flag, backlight changes keep the last
   accepted level, and `sysinfo` reports keyboard health.
+- Start the shell without waiting for Wi-Fi. Saved networks connect on the
+  first command that needs the link, and NTP syncs after that connection.
+  Warm boot previously blocked for 16–23 seconds on association and DHCP.
 - Add a common SD/RAM volume view. `df` reports RAM usage, and `cp`/`mv`
   accept `ram:NAME` to copy between the card and the in-memory disk. Copies
   stream to the card, refuse existing destinations, and remove partial files

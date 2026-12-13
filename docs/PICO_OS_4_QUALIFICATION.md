@@ -1,0 +1,169 @@
+# Pico/OS 4.0 qualification record
+
+This record accompanies [PICO_OS_4_MASTER_PLAN.md](PICO_OS_4_MASTER_PLAN.md)
+and the running log in [release-4.0/STATUS.md](release-4.0/STATUS.md).
+
+Evidence is kept in four classes and never merged:
+
+- **A** — automated host tests and static gates.
+- **S** — simulator or emulator.
+- **P** — physical PicoCalc hardware.
+- **N** — not run, blocked or unavailable.
+
+A skipped or unavailable test is not a pass.
+
+## Build and environment
+
+| Item | Value |
+| --- | --- |
+| Source | `20feae1` on `development/pico-4.0.0` |
+| Compiler | Arm GNU Toolchain 14.3.Rel1 (`arm-none-eabi-gcc` 14.3.1) |
+| Host analysis | Homebrew LLVM 19.1.7 (`clang-tidy`, `clang-format`) |
+| CMake / Make | 4.1.0 / GNU Make 3.81, macOS |
+| Pico SDK | 2.3.1, commit `079c6f39023649b154152db30f1d781e884879bc`, patched by the Makefile |
+| Version file | `3.2.0` (intentionally unchanged until candidate) |
+| Pico 2 W under test | board serial `63809708A57E4F05`, CDC `usbmodem112301` |
+| Pico / Pico 2 hardware | not attached in this session |
+
+## Automated baseline (A)
+
+| Gate | Result |
+| --- | --- |
+| `make test` | PASS: 4193 checks, 0 failures, ASan + UBSan |
+| `make all-targets` | PASS: Pico, Pico 2 and Pico 2 W ELF and UF2 |
+| `make size-gate` | PASS: all targets within flash/RAM budgets and baseline tolerance |
+| `make format-check` | PASS |
+| `make doc-consistency-check` | PASS |
+| `make command-registry-check` | PASS |
+| `make quality-check` | PASS (baseline/doc/registry/size reports, host tests, simulator, mdev, Hub) |
+| `make lint` | PARTIAL: `core/` clang-tidy pass clean; firmware pass cannot resolve newlib headers on the host. This affects untouched files and is environmental. |
+
+The host suite covers FAT16, LFN, the in-memory card, the shell parser,
+expression engine, editors, BASIC, Tiny C, Forth, HB PILOT, organizer,
+sprite, graphics, mixer, package planning, themes, app images, VT100, XMODEM,
+keyboard state machine and the SD/RAM volume interface.
+
+## Firmware resources
+
+Conventional `arm-none-eabi-size` figures:
+
+| Board | text | data | bss | static RAM (data+bss) | link-time heap |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Pico | 436852 | 0 | 183348 | 183348 | 74356 |
+| Pico 2 | 442756 | 0 | 246976 | 246976 | 272280 |
+| Pico 2 W | 1074204 | 0 | 334712 | 334712 | 183376 |
+
+Programmed image extent from loadable sections (`picotool info` agrees):
+
+| Board | Flash span | UF2 file | UF2 SHA-256 |
+| --- | ---: | ---: | --- |
+| Pico | 430712 | 861696 | `b5b26cc3948c314c7e33bdfdcdd92101244402c9d28def0953d094e65d490788` |
+| Pico 2 | 436612 | 873472 | `7473b1c238e4e85502db0bf4392e8447f2ef61379d1f12e11ac8b41acf928472` |
+| Pico 2 W | 1068060 | 2136576 | `f195aa37799372d6e374826f4151c5914fcdedcf5ecfc3927ec4065fe3624577` |
+
+The flash span excludes BSS and is smaller than the `size` text figure because
+the linker metadata and alignment are counted differently. Both are recorded
+so neither is mistaken for the other.
+
+## Startup
+
+Warm reboot measurement on the attached Pico 2 W. `reboot` was issued over
+CDC; USB re-enumerated at about 0.97 s. The shell banner was used as the
+prompt-ready marker.
+
+| Run | USB enumerated | Shell banner |
+| --- | ---: | ---: |
+| 1 | 0.96 s | 16.09 s |
+| 2 | 0.98 s | 21.29 s |
+| 3 | 0.98 s | 22.68 s |
+
+The delay was Wi-Fi association and DHCP (`NETDIAG` link-up at 11.3–17.9 s)
+running before the banner. The repair removes the boot-time connection:
+saved networks connect on the first command that needs the link, and NTP
+syncs then if the clock is stale. Boot no longer waits for the radio.
+The fix is built for every target but has not been flashed, so the post-fix
+timing, cold start and boot without Wi-Fi remain **N** until the image is
+authorized and written.
+
+## Physical hardware evidence (P)
+
+December 13, 2026, Pico 2 W:
+
+- Repaired keyboard image flashed from `f2a8e901...`; device rebooted.
+- Physical keypad input reached the shell (`ls`, PILOT commands and prompt
+  editing observed over CDC).
+- `battery` reported 100%.
+- `sysinfo` at 84 s reported `Battery gauge: 100%` and
+  `Keyboard: OK, 0 failed polls`.
+- A separate independent 3.1.0 session at 15:11 recorded the failure this
+  work targets: USB and the shell prompt were alive, the command line could
+  not be typed into, and `battery` was unavailable. Its `i2cdetect` scanned
+  i2c0 rather than the keyboard's i2c1.
+
+The original intermittent keypad/battery lockup is **OPEN**. It has not been
+explained or reproduced on the repaired image, and the endurance run is
+mandatory before closing it.
+
+## Qualification matrix
+
+| Area | Class | Status | Evidence |
+| --- | --- | --- | --- |
+| Clean host build and tests | A | PASS | 4193 checks, 0 failures |
+| All three firmware targets | A | PASS | ELF and UF2 built |
+| Size and heap budgets | A | PASS | `make size-gate` |
+| Formatting and docs | A | PASS | format/doc/registry checks |
+| Static analysis | A | PARTIAL | core clean; firmware host-header limitation |
+| Keyboard state machine | A | PASS | NACK, timeout, recovery, lost release, Ctrl/Break, tick wrap |
+| Keyboard smoke | P | PASS | keypad input, battery 100%, `Keyboard: OK` |
+| Keyboard lockup endurance | P | OPEN | original 3.1.0 transcript; no endurance evidence |
+| Warm startup | P | FIX BUILT, P PENDING | pre-fix 16.09–22.68 s to banner; deferred Wi-Fi built and tested on host |
+| Cold startup | P | N | power control not available |
+| Boot without SD card | P | N | not run on 4.0 |
+| Boot without Wi-Fi | P | N | repair built; retest after flashing |
+| Built-in app launch/exit matrix | A/P | N | no repeatable matrix yet |
+| BASIC / Tiny C / Forth / PILOT | A | PASS | inherited host suites |
+| Program editing and save | A/P | PARTIAL | host tests; physical editor smoke only |
+| FAT16 / LFN / in-memory card | A | PASS | host suites |
+| SD removal, full card, power-loss recovery | A/P | PARTIAL | failure injection only; no power-cut fixture run |
+| SD/RAM volume query and copy | A | PASS | `test_volume.c` |
+| File associations, trash, snapshots, recovery log | A/P | N | not implemented |
+| Wi-Fi association / DHCP | P | PASS | connects at boot after 11–18 s |
+| Network reconnection and loss recovery | P | N | not qualified in 4.0 |
+| HB Link interoperability | A/P | N | inherited code only; no 4.0 peer run |
+| Preferences persistence | A/P | PARTIAL | inherited host tests; limited physical |
+| Corrupt settings recovery | P | N | not run |
+| Resource exhaustion | A/P | N | not run |
+| Endurance (idle/wake, repeated jobs) | P | N | not run |
+| Regression against 3.2 | A | PARTIAL | 4003 → 4193 host checks; physical 3.2 matrix not rerun |
+| Release artifacts, checksums, rollback | A | N | no release candidate yet |
+
+## Open defects and risks
+
+1. Boot blocked on Wi-Fi for 16–23 s; deferred-connection repair is built and awaiting a physical run.
+2. Keyboard/battery lockup cause unresolved; endurance pending.
+3. Core 1 is implemented but not launched; architecture documentation says it
+   runs. Reconcile or enable with evidence.
+4. `i2cdetect` cannot scan the keyboard bus, limiting diagnostics.
+5. NETDIAG/DHCP trace output is release-noisy.
+6. Storage recovery, trash/snapshots and metadata recovery are incomplete.
+7. No application launch/exit matrix, stack high-water or heap-fragmentation
+   evidence for 4.0.
+8. Pico and Pico 2 physical qualification is absent.
+9. Committed size baselines still reflect the 3.2 worktree; refreshing them is
+   an owner decision at candidate time.
+
+## Reproducibility
+
+All automated results above came from this worktree with:
+
+```sh
+export PATH="/Applications/ArmGNUToolchain/14.3.rel1/arm-none-eabi/bin:/opt/homebrew/opt/llvm@19/bin:$PATH"
+make test
+make all-targets
+make size-gate
+make quality-check
+```
+
+The SDK is fetched and patched by the root Makefile. Raw physical traces are
+not committed; the facts and measurements are recorded here and in
+`release-4.0/STATUS.md`.

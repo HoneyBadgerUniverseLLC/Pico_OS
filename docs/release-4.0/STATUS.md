@@ -93,6 +93,20 @@ toolchain. The archived UF2s and their SHA-256 manifests are 3.2 artifacts;
 they were not used for 4.0 testing. The pre-repair device image replaced on
 December 13 belongs to this `f158365` family.
 
+## Boot responsiveness
+
+Warm reboots on the Pico 2 W reached the shell banner at 16.09, 21.29 and
+22.68 s; USB re-enumerated at about 0.97 s. Wi-Fi association and DHCP ran
+before the banner, so local operation depended on the radio.
+
+Repair: saved networks now connect on the first command that needs the link
+(`ping`, `ntp`, `dns`, `fetch`/`wget`, `weather`, `irc`, `telnet`, HB Link and
+`mpkg`). NTP runs after a successful lazy connection when the clock is stale.
+Boot no longer waits for the radio. The deferred path is compiled for all
+targets; the Pico 2 W text grows by 584 bytes to 1,074,204 with unchanged BSS.
+`make test` remains 4193 checks, 0 failures and `make size-gate` passes.
+Physical timing is pending flash authorization.
+
 ## 3.3 keyboard reliability
 
 Reported failure: the physical keypad and battery queries stop together while
@@ -215,6 +229,9 @@ All commands were run in this worktree.
 | `make doc-consistency-check` | PASS |
 | `make command-registry-check` | PASS |
 | `make quality-check` (after volume increment) | PASS: baseline/doc/registry/size reports, 4193 host checks, simulator, mdev and Hub tests |
+| `make all-targets` (boot repair) | PASS: all three targets; Pico 2 W text 1074204, BSS 334712 |
+| `make test` (boot repair) | PASS: 4193 checks, 0 failures |
+| `make size-gate` (boot repair) | PASS: all targets within budget |
 | Physical keyboard smoke (owner report) | PASS: keyboard functions properly; image identity and lockup endurance not recorded |
 | Independent 3.2 session review | Found session `76b3768c`; its v3.1.0 transcript records the keypad+battery lockup; its code is in `f158365` |
 | Independent sprite branch review | NOT MERGED: `107629f` overlaps the newer indexed studio `1750cda` already in HEAD |

@@ -2867,6 +2867,40 @@ static void dispatch_single(char *line) {
     dispatch_single_no_glob(line);
 }
 
+#ifdef PICO_CYW43_SUPPORTED
+/* Saved networks connect on the first command that needs the link. Boot must
+ * not wait for the radio: association and DHCP can take 20 s or fail. */
+static bool _lazy_link_attempted;
+
+static bool _command_needs_link(const char *cmd) {
+    static const char *const names[] = {
+        "ping", "ntp", "dns", "fetch", "wget", "weather", "irc", "telnet",
+        "hbget", "hbput", "hblife", "hblifework", "hblink", "mpkg",
+    };
+    if (!cmd) return false;
+    for (size_t i = 0; i < sizeof names / sizeof names[0]; i++)
+        if (!strcmp(cmd, names[i])) return true;
+    return false;
+}
+
+static void _ensure_link_for(const char *cmd) {
+    if (_lazy_link_attempted || !_command_needs_link(cmd)) return;
+    _lazy_link_attempted = true;
+    if (net_is_connected()) return;
+    sys_print("WiFi: connecting to saved network...\n");
+    if (net_app_wifi_autoconnect() != 0) {
+        sys_print("WiFi: no saved network reachable; run wifi reconnect.\n");
+        return;
+    }
+    sys_print("WiFi: connected.\n");
+    if (sys_now_epoch_ms() < 1577836800000LL) {
+        sys_print("Time: syncing from NTP...\n");
+        net_app_ntp("pool.ntp.org");
+        clock_persist();
+    }
+}
+#endif
+
 static void dispatch_single_no_glob(char *line) {
 
     /* ---- Parse output redirection (>> or >) ---- */
@@ -2895,6 +2929,9 @@ static void dispatch_single_no_glob(char *line) {
 
     /* Separate command from optional argument */
     char *arg = split_arg(line);
+#ifdef PICO_CYW43_SUPPORTED
+    _ensure_link_for(line);
+#endif
 
     /* Default to success for the chained-operator (&&, ||) bookkeeping.
        Commands that detect a real error are free to overwrite _last_exit. */
@@ -3418,26 +3455,6 @@ int main(void) {
         lcd_splash_show(PICOOS_VERSION, target_name, 50);
     }
 
-#ifdef PICO_CYW43_SUPPORTED
-    /* Boot-time WiFi auto-connect + NTP sync (best-effort, fire-and-forget).
-     * Retries saved networks with bounded per-attempt timeouts. */
-    {
-        lcd_splash_show(PICOOS_VERSION, target_name, 80);
-        out_str("WiFi: auto-connecting to saved network...\n");
-        if (net_app_wifi_autoconnect() == 0) {
-            out_str("WiFi: connected.\n");
-            /* If RTC predates 2020, sync from NTP */
-            if (sys_now_epoch_ms() < 1577836800000LL) {
-                lcd_splash_show(PICOOS_VERSION, target_name, 85);
-                out_str("Time: syncing from NTP...\n");
-                net_app_ntp("pool.ntp.org");
-                clock_persist();
-            }
-        } else {
-            out_str("WiFi: no saved network reachable.\n");
-        }
-    }
-#endif
     lcd_splash_show(PICOOS_VERSION, target_name, 95);
     lcd_splash_show(PICOOS_VERSION, target_name, 100);
     sleep_ms(200);
