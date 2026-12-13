@@ -55,7 +55,10 @@ Advanced shell features:
 
 ## 4. Working with Files and Storage
 
-Before using storage-backed tools, insert your SD card and run:
+Insert the microSD card before power-on. Pico/OS attempts to mount it
+automatically, retrying transient errors up to twice. Use `dmesg` to
+see the attempt number and the last initialization step. If the card was
+inserted after startup or the automatic mount failed, run:
 
 ```text
 mount
