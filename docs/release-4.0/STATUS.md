@@ -16,6 +16,9 @@ Toolchain for every firmware figure below:
 
 The version file remains `3.2.0` until candidate qualification.
 
+The branch was published to `origin/development/pico-4.0.0` on December 13,
+2026 at `491d259`; the ledger and repair commits above are included.
+
 ## Milestones
 
 | Milestone | Status | Evidence |
@@ -219,6 +222,7 @@ All commands were run in this worktree.
 | Flash repaired Pico 2 W UF2 | PASS: SHA-256 `f2a8e901455c0d2e308569de32194905dcd5133597e433a667a780791cdb62ff` written via BOOTSEL; device rebooted |
 | Post-flash physical smoke | PASS: keypad input observed; `battery` 100%; `sysinfo` at 84 s shows `Keyboard: OK, 0 failed polls` |
 | `git diff --check` | PASS |
+| `git push -u origin development/pico-4.0.0` | PASS: new remote branch at `491d259` |
 | `make lint` | PARTIAL: the `core/` clang-tidy pass includes `kbd_core.c` and reports no findings; the firmware pass fails before analysis because host clang cannot resolve newlib headers (`ctype.h`, `string.h` not found). The same failure affects untouched files such as `pipe.c`, so it is environmental and pre-existing. |
 
 Keyboard repair cost: +928 text / +24 bss (Pico), +976 / +24 (Pico 2),
