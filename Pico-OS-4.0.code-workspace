@@ -1,0 +1,80 @@
+{
+  "folders": [
+    {
+      "path": ".",
+      "name": "Pico/OS 4.0"
+    }
+  ],
+  "settings": {
+    "files.exclude": {
+      "**/build": true,
+      "**/build-pico2": true,
+      "**/build-pico2w": true
+    },
+    "window.title": "Pico/OS 4.0 — ${activeEditorShort}",
+    "terminal.integrated.env.osx": {
+      "PATH": "/Applications/ArmGNUToolchain/14.3.rel1/arm-none-eabi/bin:/opt/homebrew/opt/llvm@19/bin:${env:PATH}"
+    }
+  },
+  "tasks": {
+    "version": "2.0.0",
+    "tasks": [
+      {
+        "label": "Host tests",
+        "type": "shell",
+        "command": "make test",
+        "group": "test",
+        "problemMatcher": []
+      },
+      {
+        "label": "Quality checks",
+        "type": "shell",
+        "command": "make quality-check",
+        "problemMatcher": []
+      },
+      {
+        "label": "All firmware targets",
+        "type": "shell",
+        "command": "make all-targets",
+        "group": "build",
+        "problemMatcher": []
+      },
+      {
+        "label": "Firmware size gate",
+        "type": "process",
+        "command": "make",
+        "args": [
+          "size-gate"
+        ],
+        "problemMatcher": []
+      },
+      {
+        "label": "Static analysis",
+        "type": "process",
+        "command": "make",
+        "args": [
+          "lint"
+        ],
+        "problemMatcher": []
+      },
+      {
+        "label": "Format check",
+        "type": "process",
+        "command": "make",
+        "args": [
+          "format-check"
+        ],
+        "problemMatcher": []
+      },
+      {
+        "label": "Installer check",
+        "type": "process",
+        "command": "make",
+        "args": [
+          "flasher-check"
+        ],
+        "problemMatcher": []
+      }
+    ]
+  }
+}
