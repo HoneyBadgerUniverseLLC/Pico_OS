@@ -69,17 +69,28 @@ static inline void checkpoint_hash(const checkpoint_t *r, size_t size, uint8_t d
     sha256_final(&ctx, digest);
 }
 
-static inline bool checkpoint_valid(const checkpoint_t *r, size_t size, size_t cap) {
-    if (size < sizeof *r || size-sizeof *r > cap || memcmp(r->magic, "PICOED1", 8) ||
-        r->dirty > 1 || r->crlf > 1 || r->path[0] != '/' || !r->path[1] ||
-        !memchr(r->path, 0, sizeof r->path) || r->pos > cap) return false;
-    size_t n = size-sizeof *r;
-    if (r->dirty ? r->pos > n : n != 0) return false;
-    for (size_t i=0; i<n; ++i) {
-        unsigned char c = r->text[i];
-        if (c != 9 && c != 10 && (c < 32 || c > 126)) return false;
-    }
+/* NULL indicates an intact record. Never parse variable fields before
+   validating the size, format and digest. */
+static inline const char *checkpoint_error(const checkpoint_t *r, size_t size, size_t cap) {
+    if (size < sizeof *r) return "Session header incomplete";
+    if (size-sizeof *r > cap) return "Session exceeds editor capacity";
+    if (memcmp(r->magic, "PICOED1", 8)) return "Unknown session format";
     uint8_t digest[32];
     checkpoint_hash(r, size, digest);
-    return !memcmp(digest, r->digest, 32);
+    if (memcmp(digest, r->digest, 32)) return "Session checksum mismatch";
+    if (r->dirty > 1 || r->crlf > 1) return "Invalid session flags";
+    if (r->path[0] != '/' || !r->path[1] || !memchr(r->path, 0, sizeof r->path))
+        return "Invalid document path";
+    size_t n = size-sizeof *r;
+    if (r->pos > cap || (r->dirty && r->pos > n)) return "Invalid cursor position";
+    if (!r->dirty && n) return "Unexpected draft data";
+    for (size_t i=0; i<n; ++i) {
+        unsigned char c = r->text[i];
+        if (c != 9 && c != 10 && (c < 32 || c > 126)) return "Invalid draft text";
+    }
+    return NULL;
+}
+
+static inline bool checkpoint_valid(const checkpoint_t *r, size_t size, size_t cap) {
+    return checkpoint_error(r, size, cap) == NULL;
 }

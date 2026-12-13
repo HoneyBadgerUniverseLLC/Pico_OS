@@ -36,9 +36,13 @@ void test_workspace(void) {
     CHECK(!checkpoint_valid(r, n, 3));
     r->text[0] = 'X';
     CHECK(!checkpoint_valid(r, n, 4));
+    CHECK_STR_EQ(checkpoint_error(r, n, 4), "Session checksum mismatch");
+    CHECK_STR_EQ(checkpoint_error(r, n, 3), "Session exceeds editor capacity");
+    CHECK_STR_EQ(checkpoint_error(r, 0, 4), "Session header incomplete");
     r->pos = 5;
     checkpoint_hash(r, n, r->digest);
     CHECK(!checkpoint_valid(r, n, 8));
+    CHECK_STR_EQ(checkpoint_error(r, n, 8), "Invalid cursor position");
     r->dirty = 0;
     checkpoint_hash(r, sizeof *r, r->digest);
     CHECK(checkpoint_valid(r, sizeof *r, 8));

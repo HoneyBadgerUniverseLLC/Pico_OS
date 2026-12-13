@@ -26,17 +26,31 @@ typedef struct {
 static int session_enabled = -1;
 
 /* Never claim a file which is not a complete checkpoint. */
-static fat_result_t checkpoint_read(checkpoint_t **out, size_t *length) {
+static fat_result_t checkpoint_read(checkpoint_t **out, size_t *length, const char **why) {
     *out = NULL;
     fat_file_t f;
     fat_result_t rc = fat_open(SESSION_PATH, &f);
-    if (rc != FAT_OK) return rc;
-    if (f.size < sizeof(checkpoint_t) || f.size > sizeof(checkpoint_t)+APP_READ_MAX)
+    if (rc != FAT_OK) {
+        if (why) *why = rc == FAT_ERR_NOTFOUND ? "No saved session" :
+                        rc == FAT_ERR_NOTMOUNTED ? "SD card not mounted" : fat_result_str(rc);
+        return rc;
+    }
+    if (f.size < sizeof(checkpoint_t) || f.size > sizeof(checkpoint_t)+APP_READ_MAX) {
+        if (why) *why = f.size < sizeof(checkpoint_t) ? "Session header incomplete" :
+                        "Session exceeds editor capacity";
         return FAT_ERR_IO;
+    }
     checkpoint_t *r = malloc(f.size);
-    if (!r) return FAT_ERR_IO;
-    if (fat_read(&f, r, f.size) != (int32_t)f.size ||
-        !checkpoint_valid(r, f.size, APP_READ_MAX) || ci_eq(r->path, SESSION_PATH)) {
+    if (!r) {
+        if (why) *why = "Not enough memory for session";
+        return FAT_ERR_IO;
+    }
+    int32_t n = fat_read(&f, r, f.size);
+    const char *error = n < 0 ? "SD read failed" :
+        n != (int32_t)f.size ? "Incomplete SD read" : checkpoint_error(r, f.size, APP_READ_MAX);
+    if (!error && ci_eq(r->path, SESSION_PATH)) error = "Session points to itself";
+    if (error) {
+        if (why) *why = error;
         free(r);
         return FAT_ERR_IO;
     }
@@ -47,7 +61,7 @@ static fat_result_t checkpoint_read(checkpoint_t **out, size_t *length) {
 
 bool editor_pending(void) {
     checkpoint_t *r;
-    bool pending = checkpoint_read(&r, NULL) == FAT_OK && r->dirty;
+    bool pending = checkpoint_read(&r, NULL, NULL) == FAT_OK && r->dirty;
     free(r);
     return pending;
 }
@@ -57,7 +71,7 @@ static bool checkpoint_write(screen_t *s, bool dirty) {
     if (!dirty && !s->owns && !s->exists) return true;
     if (!dirty && !s->owns && s->position_saved && s->saved_pos == s->b.pos) return true;
     checkpoint_t *old;
-    fat_result_t rc = checkpoint_read(&old, NULL);
+    fat_result_t rc = checkpoint_read(&old, NULL, NULL);
     if (rc != FAT_OK && rc != FAT_ERR_NOTFOUND) return false;
     bool blocked = old && old->dirty && (!s->owns || strcmp(old->path, s->path));
     bool remove = !blocked && !dirty && !s->exists && s->owns && old && old->dirty;
@@ -99,9 +113,10 @@ void app_resume(const char *arg) {
     }
     checkpoint_t *r;
     size_t length = 0;
-    fat_result_t rc = checkpoint_read(&r, &length);
+    const char *why = NULL;
+    fat_result_t rc = checkpoint_read(&r, &length, &why);
     if (rc != FAT_OK) {
-        print_line(rc == FAT_ERR_NOTFOUND ? "No saved session" : "Session unreadable or invalid");
+        print_line(why);
         return;
     }
     if (ci_eq(cmd, "clear")) {
