@@ -24,7 +24,7 @@ The version file remains `3.2.0` until candidate qualification.
 | Baseline all-target build | PASS | `make all-targets` at `2314311`: three ELFs and UF2s; sizes recorded below |
 | Baseline size gate | PASS | `make size-gate` at `2314311`: all targets within budget and baseline tolerance |
 | 3.3 keyboard reliability, host | PARTIAL | Fault-injection suite added; 4096 checks, 0 failures |
-| 3.3 keyboard reliability, physical | PARTIAL | Attached Pico 2 W runs a pre-repair 3.2.0 image where the keyboard works; repaired image not yet flashed; lockup endurance not exercised |
+| 3.3 keyboard reliability, physical | PARTIAL | Repaired image flashed December 13; keypad input observed, battery 100%, `Keyboard: OK, 0 failed polls`; lockup endurance still open |
 | 3.4 storage, volume view and copy | PARTIAL | `core/volume.c` host-tested; cross-volume `cp`/`mv` and RAM usage in `df`; no file associations, trash or recovery log yet |
 | 3.5 execution and services | UNTESTED | Not started |
 | 3.6 connectivity | UNTESTED | Not started |
@@ -93,12 +93,26 @@ Owner report, December 13, 2026: the keyboard functions properly on hardware.
 
 Attached-device check, same day: `/dev/cu.usbmodem112301` is a Pico 2 W
 (Raspberry Pi VID 0x2e8a, RP2350 CDC PID 0x0009, serial `63809708A57E4F05`).
-`sysinfo` reports Pico/OS v3.2.0, RP2350 + CYW43, 150 MHz, uptime 1975 s at
-16:49, battery 100%, RAM disk 0/65536, and no `Keyboard:` health line. The
-image therefore predates `7d0151f` and the owner report is a smoke test of the
-pre-repair firmware, not evidence for the repair. The keypad/battery lockup
-and reset-free recovery remain open until the repaired image is flashed and
-exercised.
+Before flashing, `sysinfo` reported Pico/OS v3.2.0, RP2350 + CYW43, uptime
+1975 s and no `Keyboard:` health line, so that report covered the pre-repair
+image.
+
+The owner's `ok` to the proposed flash step was taken as authorization.
+The repaired `PicoOS_pico2w.uf2` (SHA-256
+`f2a8e901455c0d2e308569de32194905dcd5133597e433a667a780791cdb62ff`) was
+written through the RP2350 BOOTSEL volume on December 13. After reboot:
+
+- Physical keypad input reached the shell (`ls`, PILOT commands and prompt
+  editing were observed over the console).
+- `battery` reported 100%.
+- `sysinfo` at 84 s reported `Battery gauge: 100%` and
+  `Keyboard: OK, 0 failed polls`.
+
+This clears the basic keypad and battery smoke check on the repaired image.
+The original intermittent keypad/battery lockup is not explained and has not
+been reproduced; repeated idle/wake, long uptime, backlight changes and
+network activity still need an endurance run. The failure stays open until
+that evidence exists or the original condition is shown to be gone.
 
 ## 3.4 storage: first increment
 
@@ -146,8 +160,9 @@ All commands were run in this worktree.
 | `make command-registry-check` | PASS |
 | `make quality-check` (after volume increment) | PASS: baseline/doc/registry/size reports, 4193 host checks, simulator, mdev and Hub tests |
 | Physical keyboard smoke (owner report) | PASS: keyboard functions properly; image identity and lockup endurance not recorded |
-| Attached-device identity | Pico 2 W, Pico/OS v3.2.0 pre-repair image, uptime 1975 s, no `Keyboard:` line; repaired UF2 not flashed |
-| Flash authorization | PENDING: owner unavailable; repaired UF2 built and hashed, no device write performed |
+| Attached-device identity | Pico 2 W, serial `63809708A57E4F05`; pre-repair image identified by the missing `Keyboard:` line |
+| Flash repaired Pico 2 W UF2 | PASS: SHA-256 `f2a8e901455c0d2e308569de32194905dcd5133597e433a667a780791cdb62ff` written via BOOTSEL; device rebooted |
+| Post-flash physical smoke | PASS: keypad input observed; `battery` 100%; `sysinfo` at 84 s shows `Keyboard: OK, 0 failed polls` |
 | `git diff --check` | PASS |
 | `make lint` | PARTIAL: the `core/` clang-tidy pass includes `kbd_core.c` and reports no findings; the firmware pass fails before analysis because host clang cannot resolve newlib headers (`ctype.h`, `string.h` not found). The same failure affects untouched files such as `pipe.c`, so it is environmental and pre-existing. |
 
@@ -157,14 +172,12 @@ Keyboard repair cost: +928 text / +24 bss (Pico), +976 / +24 (Pico 2),
 
 ## Next actions
 
-1. Flash the repaired Pico 2 W UF2 (SHA-256
-   `f2a8e901455c0d2e308569de32194905dcd5133597e433a667a780791cdb62ff`) after
-   owner authorization, confirm the `Keyboard:` line in `sysinfo`, then run
-   the keypad/battery lockup and reset-free recovery check. Authorization was
-   requested on December 13 but the owner was unavailable, so the UF2 remains
-   unflashed and the attached device keeps its pre-repair image.
-2. Exercise Ctrl, Shift, Break, held keys and backlight changes on hardware;
-   watch for phantom input or a stuck repeat.
+1. Run the endurance check on the flashed image: repeated idle/wake,
+   long uptime, application launch/exit, backlight changes and network
+   traffic while watching `Keyboard:` and battery. Keep the original lockup
+   open until it is explained or no longer reproduces.
+2. Exercise Ctrl, Shift, Break, held keys and sleep/wake on hardware; watch
+   for phantom input or a stuck repeat.
 3. Continue 3.4: file associations, cancellable directory copy and
    trash/restore on top of the volume interface. Exercise `cp ram:NAME`
    and `df` on the physical device when it is next connected.
