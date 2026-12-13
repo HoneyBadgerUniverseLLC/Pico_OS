@@ -259,7 +259,7 @@ without one, so the indexer always records a digest (from a published
 | Command                    | Description                                       |
 |----------------------------|---------------------------------------------------|
 | `paint`                    | Pixel-art editor                                  |
-| `sprite`                   | 16x16 sprite editor                               |
+| `sprite` / `sprite -g`     | 16x16 monochrome or indexed-color editor                               |
 | `snake`                    | Classic snake (persistent high score)             |
 | `tetris`                   | Tetris                                            |
 | `galaga`                   | HB Galaga arcade shooter                          |

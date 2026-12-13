@@ -395,7 +395,14 @@ A 16-color pixel-art editor. On Pico 2 / Pico 2 W the canvas is 304 × 208 pixel
 sprite
 ```
 
-A tiny sprite editing utility for pixel patterns and experiments.
+The original monochrome editor remains available. Run `sprite -g` for
+the graphical 16-color Sprite Studio. Use WASD or keypad arrows, Space
+to paint, +/- to select ink, E to erase, U to undo, C to clear, P to
+save a new file, L to load a color file, or I to import a legacy sprite.
+Q asks before discarding unsaved changes. Color files contain sixteen
+rows of sixteen hexadecimal ANSI palette indices; the SDK can consume
+these as a 16x16 indexed array after decoding. Legacy #/. files import
+without modifying the original. Save refuses existing filenames.
 
 ### Terminal mode
 

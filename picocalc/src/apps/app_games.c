@@ -10,6 +10,9 @@
 #include <string.h>
 
 #include "apps/app_internal.h"
+#include "core/sprite_studio.h"
+#include "core/gfx.h"
+#include "lcd.h"
 #include "syscall.h"
 
 #define SPRITE_FILE      "/SPRITE.TXT"
@@ -279,9 +282,134 @@ static void sprite_render(const uint8_t *pixels, int cur_x, int cur_y, const cha
     }
 }
 
+/* Use the SDK default ANSI palette, so exported indices need no remapping. */
+static uint32_t studio_color(uint8_t ink) {
+    uint8_t r, g, b;
+    (void)gfx_palette_get(ink, &r, &g, &b);
+    return LCD_RGB(r, g, b);
+}
+
+static void studio_draw(const uint8_t *pixels, int x, int y, unsigned ink,
+                        bool dirty, const char *status) {
+    char line[40];
+    lcd_fill_rect(0, 0, LCD_WIDTH, 32, LCD_BLACK);
+    lcd_draw_str(0, 0, "SPRITE STUDIO | 16 x 16", LCD_WHITE, LCD_BLACK);
+    snprintf(line, sizeof line, "X:%02d Y:%02d Ink:%X %s", x, y, ink, dirty ? "*" : "");
+    lcd_draw_str(0, 16, line, LCD_WHITE, LCD_BLACK);
+    for (int row = 0; row < STUDIO_SIDE; ++row) {
+        watchdog_update();
+        for (int col = 0; col < STUDIO_SIDE; ++col) {
+            uint32_t color = studio_color(pixels[row * STUDIO_SIDE + col]);
+            lcd_fill_rect(8 + col * 12, 36 + row * 12, 11, 11, color);
+        }
+    }
+    lcd_draw_rect(8 + x * 12, 36 + y * 12, 12, 12, LCD_WHITE);
+    lcd_draw_rect(9 + x * 12, 37 + y * 12, 10, 10, LCD_BLACK);
+    lcd_draw_str(216, 36, "Preview", LCD_WHITE, LCD_BLACK);
+    for (int row = 0; row < STUDIO_SIDE; ++row) {
+        watchdog_update();
+        for (int col = 0; col < STUDIO_SIDE; ++col)
+            lcd_fill_rect(240 + col * 2, 60 + row * 2, 2, 2,
+                          studio_color(pixels[row * STUDIO_SIDE + col]));
+    }
+    for (unsigned c = 0; c < 16; ++c) {
+        unsigned px = 216 + (c % 4) * 24, py = 112 + (c / 4) * 24;
+        lcd_fill_rect(px + 2, py + 2, 19, 19, studio_color((uint8_t)c));
+        lcd_draw_rect(px, py, 23, 23, c == ink ? LCD_WHITE : LCD_DKGREY);
+    }
+    lcd_draw_str(0, 236, "WASD/arrows move  Space draw", LCD_WHITE, LCD_BLACK);
+    lcd_draw_str(0, 252, "+/- ink  E erase  U undo  C clear", LCD_WHITE, LCD_BLACK);
+    lcd_draw_str(0, 268, "P save  L load  I import  Q quit", LCD_WHITE, LCD_BLACK);
+    lcd_fill_rect(0, 288, LCD_WIDTH, 16, LCD_BLACK);
+    lcd_draw_str(0, 288, status, LCD_YELLOW, LCD_BLACK);
+}
+
+static void app_sprite_studio(void) {
+    uint8_t pixels[STUDIO_PIXELS] = {0}, undo[STUDIO_PIXELS] = {0};
+    int x = 0, y = 0;
+    unsigned ink = 15;
+    bool dirty = false, have_undo = false;
+    const char *status = "New sprite";
+    bool enabled = lcd_cursor_enabled(), block = lcd_cursor_is_block();
+    lcd_cursor_enable(false, false);
+    gfx_palette_reset();
+    sys_clear();
+    while (true) {
+        studio_draw(pixels, x, y, ink, dirty, status);
+        int ch = sys_getchar();
+        status = "";
+        if (ch == 'q' || ch == 'Q' || ch == 3) {
+            if (dirty) {
+                lcd_draw_str(0, 288, "Discard changes? Y/N", LCD_YELLOW, LCD_BLACK);
+                int confirm = sys_getchar();
+                if (confirm != 'y' && confirm != 'Y') continue;
+            }
+            break;
+        }
+        if ((ch == 'w' || ch == 'W' || ch == 0xB5) && y > 0) --y;
+        else if ((ch == 's' || ch == 'S' || ch == 0xB4) && y < 15) ++y;
+        else if ((ch == 'a' || ch == 'A' || ch == 0xB6) && x > 0) --x;
+        else if ((ch == 'd' || ch == 'D' || ch == 0xB7) && x < 15) ++x;
+        else if (ch == '+' || ch == '=') ink = (ink + 1) % 16;
+        else if (ch == '-') ink = (ink + 15) % 16;
+        else if (ch == ' ' || ch == 'e' || ch == 'E' || ch == 'c' || ch == 'C') {
+            memcpy(undo, pixels, sizeof undo);
+            have_undo = true;
+            if (ch == 'c' || ch == 'C') memset(pixels, 0, sizeof pixels);
+            else pixels[y * STUDIO_SIDE + x] = (uint8_t)(ch == ' ' ? ink : 0);
+            dirty = true;
+        } else if ((ch == 'u' || ch == 'U') && have_undo) {
+            memcpy(pixels, undo, sizeof pixels);
+            have_undo = false;
+            dirty = true;
+        } else if (ch == 'p' || ch == 'P' || ch == 'l' || ch == 'L' ||
+                   ch == 'i' || ch == 'I') {
+            bool save = ch == 'p' || ch == 'P';
+            bool legacy = ch == 'i' || ch == 'I';
+            if (!save && dirty) {
+                lcd_draw_str(0, 288, "Discard changes? Y/N", LCD_YELLOW, LCD_BLACK);
+                int confirm = sys_getchar();
+                if (confirm != 'y' && confirm != 'Y') continue;
+            }
+            char filename[80], abs[APP_TOKEN_MAX];
+            sys_clear();
+            lcd_cursor_enable(true, false);
+            kbd_clear_repeat();
+            int len = app_read_line(save ? "Save new file: " : "Load file: ", filename, sizeof filename);
+            lcd_cursor_enable(false, false);
+            sys_clear();
+            if (len <= 0) { status = "Cancelled"; continue; }
+            app_make_abs(filename, abs, sizeof abs);
+            char data[STUDIO_INPUT_MAX + 1];
+            if (save) {
+                if (studio_encode(pixels, data, sizeof data) &&
+                    fat_create(abs, (const uint8_t *)data, STUDIO_BYTES) == FAT_OK) {
+                    dirty = false;
+                    status = "Saved new indexed asset";
+                } else status = "Save failed; use new filename";
+            } else {
+                fat_file_t file;
+                if (fat_open(abs, &file) != FAT_OK || file.size == 0 ||
+                    file.size > STUDIO_INPUT_MAX ||
+                    fat_read(&file, data, file.size) != (int32_t)file.size ||
+                    !studio_decode(data, file.size, legacy, pixels)) {
+                    status = "Invalid file; canvas unchanged";
+                } else {
+                    have_undo = false;
+                    dirty = legacy;
+                    status = legacy ? "Imported legacy sprite" : "Loaded indexed sprite";
+                }
+            }
+        }
+    }
+    sys_clear();
+    lcd_cursor_enable(enabled, block);
+}
+
 void app_sprite(const char *arg) {
     char path[APP_TOKEN_MAX];
     next_token(arg, path, sizeof path);
+    if (strcmp(path, "-g") == 0) { app_sprite_studio(); return; }
     if (!*path) copy_cstr(path, sizeof path, SPRITE_FILE);
 
     char target[APP_TOKEN_MAX];
