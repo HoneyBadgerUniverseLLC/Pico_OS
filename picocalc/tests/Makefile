@@ -28,6 +28,7 @@ SOURCES := \
 	$(SRC_DIR)/core/textutil.c \
 	$(SRC_DIR)/core/history.c \
 	$(SRC_DIR)/core/datetime.c \
+	$(SRC_DIR)/core/organizer.c \
 	$(SRC_DIR)/core/json.c \
 	$(SRC_DIR)/core/sha256.c \
 	$(SRC_DIR)/core/hb_life.c \
@@ -57,7 +58,7 @@ BIN := build/run_tests
 
 all: run
 
-$(BIN): $(SOURCES) $(TEST_SOURCES) $(SUPPORT_SOURCES) test_util.h $(SRC_DIR)/net_readline_impl.h $(SRC_DIR)/core/legacy_text.h
+$(BIN): $(SOURCES) $(TEST_SOURCES) $(SUPPORT_SOURCES) test_util.h $(SRC_DIR)/net_readline_impl.h $(SRC_DIR)/core/legacy_text.h $(SRC_DIR)/core/organizer.h
 	@mkdir -p build
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(SOURCES) $(TEST_SOURCES) $(SUPPORT_SOURCES) -o $@ $(LDFLAGS)
 

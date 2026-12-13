@@ -24,6 +24,7 @@ void test_documents(void);
 void test_browser_page(void);
 void test_text_buffer(void);
 void test_fat(void);
+void test_organizer(void);
 void test_datetime(void);
 void test_ramdisk(void);
 void test_json(void);
@@ -61,6 +62,7 @@ int main(void) {
     RUN(test_browser_page);
     RUN(test_text_buffer);
     RUN(test_fat);
+    RUN(test_organizer);
     RUN(test_datetime);
     RUN(test_ramdisk);
     RUN(test_json);

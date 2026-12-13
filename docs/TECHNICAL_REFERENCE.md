@@ -111,6 +111,11 @@ Important paths include:
 - `JOURNAL.TXT` — dated journal entries
 - `HABITS.CFG` — habit tracking with streak data
 - `WIFI.CFG` — legacy Pico 2 W credential migration file
+
+Organizer files may contain `#` comment lines; the apps preserve them when a
+document is rewritten. Malformed, overlong or excess records are refused and
+the original file is left unchanged.
+
 - `HISCORE.TXT` — snake game high score
 
 Text-based formats make user data accessible from another computer. Saved networks use AES-256-GCM authenticated encryption in onboard flash, with the key stored on the same device. This reduces exposure through the SD card but does not protect against full flash extraction or untrusted native code. Legacy /WIFI.CFG is migrated when possible; old cards, deleted sectors and backups may still contain readable passwords. Back up important files and protect the card.

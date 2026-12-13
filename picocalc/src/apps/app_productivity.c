@@ -7,11 +7,11 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <ctype.h>
 #include <string.h>
 
 #include "apps/app_internal.h"
 #include "core/legacy_text.h"
+#include "core/organizer.h"
 #include "syscall.h"
 #include "ui/ui.h"
 
@@ -20,43 +20,20 @@
 #define BOOKMARKS_FILE   "/BOOKMARKS.CFG"
 #define JOURNAL_FILE     "/JOURNAL.TXT"
 #define HABITS_FILE      "/HABITS.CFG"
-#define TODO_ITEMS_MAX   64
-#define TODO_TEXT_MAX    96
-#define PLANNER_ITEMS_MAX 96
-#define JOURNAL_ITEMS_MAX 96
+#define TODO_ITEMS_MAX   ORG_TODO_ITEMS_MAX
+#define PLANNER_ITEMS_MAX ORG_PLANNER_ITEMS_MAX
+#define JOURNAL_ITEMS_MAX ORG_JOURNAL_ITEMS_MAX
 #define JOURNAL_TEXT_MAX_ENTRY 128
-#define BOOKMARKS_MAX    32
-#define BOOKMARK_LABEL_MAX 24
-#define HABITS_MAX       32
-#define HABIT_NAME_MAX   32
-typedef struct {
-    bool done;
-    char text[TODO_TEXT_MAX];
-} todo_item_t;
+#define BOOKMARKS_MAX    ORG_BOOKMARKS_MAX
+#define HABITS_MAX       ORG_HABITS_MAX
 
-typedef struct {
-    char date[16];
-    char text[TODO_TEXT_MAX];
-} planner_item_t;
+_Static_assert(ORG_TOKEN_MAX == APP_TOKEN_MAX, "organizer and app token sizes must match");
 
-typedef struct {
-    char label[BOOKMARK_LABEL_MAX];
-    char target[APP_TOKEN_MAX];
-    char cwd[APP_TOKEN_MAX];  /* saved CWD context (may be empty) */
-} bookmark_item_t;
-
-typedef struct {
-    char date[16];
-    char text[TODO_TEXT_MAX];
-} journal_item_t;
-
-typedef struct {
-    char name[HABIT_NAME_MAX];
-    int count;
-    char last_date[16];
-    int streak;
-    int best_streak;
-} habit_item_t;
+typedef org_todo_t todo_item_t;
+typedef org_planner_t planner_item_t;
+typedef org_bookmark_t bookmark_item_t;
+typedef org_journal_t journal_item_t;
+typedef org_habit_t habit_item_t;
 
 /* Report refusal without writing the original file. The shell's edit
    command remains available for deliberate repairs or export. */
@@ -79,56 +56,46 @@ static int productivity_invalid(const char *path) {
     return -1;
 }
 
+static int productivity_parsed(int result, const char *path) {
+    return result < 0 ? productivity_invalid(path) : result;
+}
+
+/* Write g_app_io_buf to path, reporting the reason without touching the
+   original file when the document cannot be serialized. */
+static bool productivity_save(const char *path, int written, const char *label) {
+    char out[128];
+    if (written == ORG_ERR_COMMENTS) {
+        snprintf(out, sizeof out, "%s: comments exceed preservation capacity", label);
+        print_line(out);
+        return false;
+    }
+    if (written < 0) {
+        const char *reason = written == ORG_ERR_SPACE ? "file too large to save"
+                                                      : "cannot encode records";
+        snprintf(out, sizeof out, "%s: %s", label, reason);
+        print_line(out);
+        return false;
+    }
+    if (sys_fwrite(path, g_app_io_buf, (uint32_t)written) < 0) {
+        snprintf(out, sizeof out, "%s: save failed", label);
+        print_line(out);
+        return false;
+    }
+    return true;
+}
+
 static int habits_load(habit_item_t *items, int max_items);
 
 static int todo_load(todo_item_t *items, int max_items) {
     char buf[APP_READ_MAX + 1];
     int n = productivity_read(TODO_FILE, buf, APP_READ_MAX + 1);
     if (n < 0) return n;
-
-    int count = 0;
-    char *saveptr = NULL;
-    for (char *line = strtok_r(buf, "\n", &saveptr); line; line = strtok_r(NULL, "\n", &saveptr)) {
-        rtrim_in_place(line);
-        char *s = (char *)skip_ws(line);
-        if (!*s) continue;
-        if (count >= max_items) return productivity_invalid(TODO_FILE);
-
-        bool done = false;
-        if (strncmp(s, "[x]", 3) == 0 || strncmp(s, "[X]", 3) == 0) {
-            done = true;
-            s = (char *)skip_ws(s + 3);
-        } else if (strncmp(s, "[ ]", 3) == 0) {
-            s = (char *)skip_ws(s + 3);
-        }
-
-        if (!*s || strlen(s) >= sizeof items[0].text) return productivity_invalid(TODO_FILE);
-        items[count].done = done;
-        copy_cstr(items[count].text, sizeof items[count].text, s);
-        count++;
-    }
-    return count;
+    return productivity_parsed(org_todo_parse(buf, (size_t)n, items, max_items), TODO_FILE);
 }
 
 static bool todo_save(const todo_item_t *items, int count) {
-    char buf[APP_READ_MAX + 1] = {0};
-    size_t pos = 0;
-
-    for (int i = 0; i < count; i++) {
-        int wrote = snprintf(buf + pos, sizeof buf - pos, "[%c] %s\n",
-                             items[i].done ? 'x' : ' ', items[i].text);
-        if (wrote < 0 || (size_t)wrote >= sizeof buf - pos) {
-            print_line("todo: file too large to save");
-            return false;
-        }
-        pos += (size_t)wrote;
-    }
-
-    if (sys_fwrite(TODO_FILE, buf, (uint32_t)pos) < 0) {
-        print_line("todo: save failed");
-        return false;
-    }
-    return true;
+    int written = org_todo_write(items, count, (char *)g_app_io_buf, APP_READ_MAX + 1);
+    return productivity_save(TODO_FILE, written, "todo");
 }
 
 static void todo_show(const todo_item_t *items, int count) {
@@ -166,8 +133,8 @@ void app_todo(const char *arg) {
 
     if (ci_eq(cmd, "add")) {
         const char *text = skip_ws(s);
-        if (!*text) {
-            print_line("usage: todo add TEXT");
+        if (!organizer_field(text, sizeof items[0].text, false)) {
+            print_line("todo: text empty or too long");
             return;
         }
         if (count >= TODO_ITEMS_MAX) {
@@ -211,7 +178,7 @@ void app_todo(const char *arg) {
     if (ci_eq(cmd, "done") || ci_eq(cmd, "undo") || ci_eq(cmd, "del") || ci_eq(cmd, "rm")) {
         char numtok[16];
         next_token(s, numtok, sizeof numtok);
-        int idx = atoi(numtok) - 1;
+        int idx = organizer_index(numtok, count);
         if (idx < 0 || idx >= count) {
             print_line("usage: todo done N | undo N | del N");
             return;
@@ -260,44 +227,14 @@ static void planner_today_string(char *out, size_t out_sz) {
 }
 
 static bool planner_valid_date(const char *date) {
-    if (!date || strlen(date) != 10 || date[4] != '-' || date[7] != '-') return false;
-    for (int i = 0; i < 10; i++) {
-        if (i == 4 || i == 7) continue;
-        if (!isdigit((unsigned char)date[i])) return false;
-    }
-    int year = atoi(date);
-    int month = atoi(date + 5);
-    int day = atoi(date + 8);
-    if (year < 1 || month < 1 || month > 12) return false;
-    return day >= 1 && day <= days_in_month_local(month, year);
+    return organizer_date(date, NULL);
 }
 
 static int planner_load(planner_item_t *items, int max_items) {
     char *buf = (char *)g_app_io_buf;
     int n = productivity_read(PLANNER_FILE, buf, APP_READ_MAX + 1);
     if (n < 0) return n;
-
-    int count = 0;
-    char *saveptr = NULL;
-    for (char *line = strtok_r(buf, "\n", &saveptr); line; line = strtok_r(NULL, "\n", &saveptr)) {
-        rtrim_in_place(line);
-        char *s = (char *)skip_ws(line);
-        if (!*s || *s == '#') continue;
-        if (count >= max_items) return productivity_invalid(PLANNER_FILE);
-
-        char *sep = strchr(s, '|');
-        if (!sep) return productivity_invalid(PLANNER_FILE);
-        *sep++ = '\0';
-        rtrim_in_place(s);
-        sep = (char *)skip_ws(sep);
-        if (!planner_valid_date(s) || !*sep || strlen(sep) >= sizeof items[0].text)
-            return productivity_invalid(PLANNER_FILE);
-
-        copy_cstr(items[count].date, sizeof items[count].date, s);
-        copy_cstr(items[count].text, sizeof items[count].text, sep);
-        count++;
-    }
-    return count;
+    return productivity_parsed(org_planner_parse(buf, (size_t)n, items, max_items), PLANNER_FILE);
 }
 
 static void planner_sort(planner_item_t *items, int count) {
@@ -316,24 +253,9 @@ static void planner_sort(planner_item_t *items, int count) {
 }
 
 static bool planner_save(planner_item_t *items, int count) {
-    char buf[APP_READ_MAX + 1] = {0};
-    size_t pos = 0;
     planner_sort(items, count);
-
-    for (int i = 0; i < count; i++) {
-        int wrote = snprintf(buf + pos, sizeof buf - pos, "%s|%s\n", items[i].date, items[i].text);
-        if (wrote < 0 || (size_t)wrote >= sizeof buf - pos) {
-            print_line("planner: file too large to save");
-            return false;
-        }
-        pos += (size_t)wrote;
-    }
-
-    if (sys_fwrite(PLANNER_FILE, buf, (uint32_t)pos) < 0) {
-        print_line("planner: save failed");
-        return false;
-    }
-    return true;
+    int written = org_planner_write(items, count, (char *)g_app_io_buf, APP_READ_MAX + 1);
+    return productivity_save(PLANNER_FILE, written, "planner");
 }
 
 static void planner_show(const planner_item_t *items, int count, const char *prefix) {
@@ -560,7 +482,7 @@ void app_planner(const char *arg) {
             text = skip_ws(s);
         }
 
-        if (!planner_valid_date(date) || !text || !*text) {
+        if (!planner_valid_date(date) || !organizer_field(text, sizeof items[0].text, false)) {
             print_line("usage: planner add YYYY-MM-DD TEXT");
             return;
         }
@@ -577,7 +499,7 @@ void app_planner(const char *arg) {
 
     if (ci_eq(cmd, "del") || ci_eq(cmd, "rm")) {
         next_token(s, tok, sizeof tok);
-        int idx = atoi(tok) - 1;
+        int idx = organizer_index(tok, count);
         if (idx < 0 || idx >= count) {
             print_line("usage: planner del N");
             return;
@@ -594,63 +516,13 @@ static int bookmarks_load(bookmark_item_t *items, int max_items) {
     char buf[APP_READ_MAX + 1];
     int n = productivity_read(BOOKMARKS_FILE, buf, APP_READ_MAX + 1);
     if (n < 0) return n;
-
-    int count = 0;
-    char *saveptr = NULL;
-    for (char *line = strtok_r(buf, "\n", &saveptr); line; line = strtok_r(NULL, "\n", &saveptr)) {
-        rtrim_in_place(line);
-        char *s = (char *)skip_ws(line);
-        if (!*s || *s == '#') continue;
-        if (count >= max_items) return productivity_invalid(BOOKMARKS_FILE);
-
-        char *sep = strchr(s, '|');
-        if (!sep) return productivity_invalid(BOOKMARKS_FILE);
-        *sep++ = '\0';
-        rtrim_in_place(s);
-        sep = (char *)skip_ws(sep);
-        if (!*s || !*sep || strlen(s) >= sizeof items[0].label)
-            return productivity_invalid(BOOKMARKS_FILE);
-
-        copy_cstr(items[count].label, sizeof items[count].label, s);
-        /* Parse optional CWD field: LABEL|TARGET|CWD */
-        char *sep2 = strchr(sep, '|');
-        if (sep2) {
-            *sep2++ = '\0';
-            sep2 = (char *)skip_ws(sep2);
-            if (strlen(sep2) >= sizeof items[0].cwd) return productivity_invalid(BOOKMARKS_FILE);
-            copy_cstr(items[count].cwd, sizeof items[count].cwd, sep2);
-        } else {
-            items[count].cwd[0] = '\0';
-        }
-        if (!*sep || strlen(sep) >= sizeof items[0].target) return productivity_invalid(BOOKMARKS_FILE);
-        copy_cstr(items[count].target, sizeof items[count].target, sep);
-        count++;
-    }
-    return count;
+    return productivity_parsed(org_bookmarks_parse(buf, (size_t)n, items, max_items),
+                               BOOKMARKS_FILE);
 }
 
 static bool bookmarks_save(bookmark_item_t *items, int count) {
-    char buf[APP_READ_MAX + 1] = {0};
-    size_t pos = 0;
-
-    for (int i = 0; i < count; i++) {
-        int wrote;
-        if (*items[i].cwd)
-            wrote = snprintf(buf + pos, sizeof buf - pos, "%s|%s|%s\n", items[i].label, items[i].target, items[i].cwd);
-        else
-            wrote = snprintf(buf + pos, sizeof buf - pos, "%s|%s\n", items[i].label, items[i].target);
-        if (wrote < 0 || (size_t)wrote >= sizeof buf - pos) {
-            print_line("bookmarks: file too large to save");
-            return false;
-        }
-        pos += (size_t)wrote;
-    }
-
-    if (sys_fwrite(BOOKMARKS_FILE, buf, (uint32_t)pos) < 0) {
-        print_line("bookmarks: save failed");
-        return false;
-    }
-    return true;
+    int written = org_bookmarks_write(items, count, (char *)g_app_io_buf, APP_READ_MAX + 1);
+    return productivity_save(BOOKMARKS_FILE, written, "bookmarks");
 }
 
 static void bookmarks_show(const bookmark_item_t *items, int count) {
@@ -732,7 +604,7 @@ void app_bookmarks(const char *arg) {
     }
 
     if (ci_eq(cmd, "add")) {
-        char label[BOOKMARK_LABEL_MAX];
+        char label[APP_TOKEN_MAX];
         s = next_token(s, label, sizeof label);
         const char *target = skip_ws(s);
 
@@ -741,6 +613,12 @@ void app_bookmarks(const char *arg) {
             return;
         }
         if (!*target) target = _sys_cwd;
+        if (!organizer_field(label, sizeof items[0].label, true) || label[0] == '#' ||
+            !organizer_field(target, sizeof items[0].target, true) ||
+            !organizer_field(_sys_cwd, sizeof items[0].cwd, true)) {
+            print_line("bookmarks: invalid or overlong field");
+            return;
+        }
 
         int idx = bookmarks_find(items, count, label);
         if (idx < 0) {
@@ -763,7 +641,7 @@ void app_bookmarks(const char *arg) {
             print_line("usage: bookmarks open N|NAME");
             return;
         }
-        int idx = atoi(tok) - 1;
+        int idx = organizer_index(tok, count);
         if (idx < 0 || idx >= count) idx = bookmarks_find(items, count, tok);
         if (idx < 0 || idx >= count) {
             print_line("bookmarks: entry not found");
@@ -779,7 +657,7 @@ void app_bookmarks(const char *arg) {
             print_line("usage: bookmarks del N|NAME");
             return;
         }
-        int idx = atoi(tok) - 1;
+        int idx = organizer_index(tok, count);
         if (idx < 0 || idx >= count) idx = bookmarks_find(items, count, tok);
         if (idx < 0 || idx >= count) {
             print_line("bookmarks: entry not found");
@@ -802,28 +680,7 @@ static int journal_load(journal_item_t *items, int max_items) {
     char buf[APP_READ_MAX + 1];
     int n = productivity_read(JOURNAL_FILE, buf, APP_READ_MAX + 1);
     if (n < 0) return n;
-
-    int count = 0;
-    char *saveptr = NULL;
-    for (char *line = strtok_r(buf, "\n", &saveptr); line; line = strtok_r(NULL, "\n", &saveptr)) {
-        rtrim_in_place(line);
-        char *s = (char *)skip_ws(line);
-        if (!*s || *s == '#') continue;
-        if (count >= max_items) return productivity_invalid(JOURNAL_FILE);
-
-        char *sep = strchr(s, '|');
-        if (!sep) return productivity_invalid(JOURNAL_FILE);
-        *sep++ = '\0';
-        rtrim_in_place(s);
-        sep = (char *)skip_ws(sep);
-        if (!planner_valid_date(s) || !*sep || strlen(sep) >= sizeof items[0].text)
-            return productivity_invalid(JOURNAL_FILE);
-
-        copy_cstr(items[count].date, sizeof items[count].date, s);
-        copy_cstr(items[count].text, sizeof items[count].text, sep);
-        count++;
-    }
-    return count;
+    return productivity_parsed(org_journal_parse(buf, (size_t)n, items, max_items), JOURNAL_FILE);
 }
 
 static void journal_sort(journal_item_t *items, int count) {
@@ -906,8 +763,8 @@ void app_journal(const char *arg) {
             text = skip_ws(s);
         }
 
-        if (!text || !*text) {
-            print_line("usage: journal add [YYYY-MM-DD] TEXT");
+        if (!organizer_field(text, sizeof items[0].text, false) || !planner_valid_date(date)) {
+            print_line("journal: invalid date or overlong text");
             return;
         }
         if (count >= JOURNAL_ITEMS_MAX) {
@@ -916,16 +773,23 @@ void app_journal(const char *arg) {
         }
 
         char record[JOURNAL_TEXT_MAX_ENTRY];
-        int rlen = snprintf(record, sizeof record, "%s|%.96s\n", date, text);
+        int rlen = snprintf(record, sizeof record, "%s|%s\n", date, text);
         if (rlen < 0 || rlen >= (int)sizeof record) {
             print_line("journal: entry too long");
             return;
         }
-        fat_result_t wr = fat_append(JOURNAL_FILE, (const uint8_t *)record,
-                                     (uint32_t)rlen);
-        if (wr == FAT_ERR_NOTFOUND)
-            wr = fat_create(JOURNAL_FILE, (const uint8_t *)record, (uint32_t)rlen);
-        if (wr != FAT_OK) {
+        char *original = (char *)g_app_io_buf;
+        int size = productivity_read(JOURNAL_FILE, original, APP_READ_MAX + 1);
+        if (size < 0) return;
+        size_t pos = (size_t)size;
+        bool newline = pos && original[pos - 1] != '\n';
+        if (pos + (size_t)newline + (size_t)rlen > APP_READ_MAX) {
+            print_line("journal: file capacity reached");
+            return;
+        }
+        if (newline) original[pos++] = '\n';
+        memcpy(original + pos, record, (size_t)rlen);
+        if (sys_fwrite(JOURNAL_FILE, original, (uint32_t)(pos + (size_t)rlen)) < 0) {
             ui_error("journal", "could not write entry");
             return;
         }
@@ -1091,66 +955,12 @@ static int habits_load(habit_item_t *items, int max_items) {
     char buf[APP_READ_MAX + 1];
     int n = productivity_read(HABITS_FILE, buf, APP_READ_MAX + 1);
     if (n < 0) return n;
-
-    int count = 0;
-    char *saveptr = NULL;
-    for (char *line = strtok_r(buf, "\n", &saveptr); line; line = strtok_r(NULL, "\n", &saveptr)) {
-        rtrim_in_place(line);
-        char *s = (char *)skip_ws(line);
-        if (!*s || *s == '#') continue;
-        if (count >= max_items) return productivity_invalid(HABITS_FILE);
-
-        char *sep1 = strchr(s, '|');
-        if (!sep1) return productivity_invalid(HABITS_FILE);
-        *sep1++ = '\0';
-        char *sep2 = strchr(sep1, '|');
-        if (!sep2) return productivity_invalid(HABITS_FILE);
-        *sep2++ = '\0';
-
-        if (!*s || strlen(s) >= sizeof items[0].name) return productivity_invalid(HABITS_FILE);
-        copy_cstr(items[count].name, sizeof items[count].name, s);
-        items[count].count = atoi(sep1);
-        /* Parse optional streak fields (backwards-compatible) */
-        items[count].streak = 0;
-        items[count].best_streak = 0;
-        char *sep3 = strchr(sep2, '|');
-        if (sep3) {
-            *sep3++ = '\0';
-            items[count].streak = atoi(sep3);
-            char *sep4 = strchr(sep3, '|');
-            if (sep4) {
-                *sep4++ = '\0';
-                items[count].best_streak = atoi(sep4);
-            }
-        }
-        if (strlen(sep2) >= sizeof items[0].last_date) return productivity_invalid(HABITS_FILE);
-        copy_cstr(items[count].last_date, sizeof items[count].last_date, sep2);
-        count++;
-    }
-    return count;
+    return productivity_parsed(org_habits_parse(buf, (size_t)n, items, max_items), HABITS_FILE);
 }
 
 static bool habits_save(habit_item_t *items, int count) {
-    char buf[APP_READ_MAX + 1] = {0};
-    size_t pos = 0;
-
-    for (int i = 0; i < count; i++) {
-        int wrote = snprintf(buf + pos, sizeof buf - pos, "%s|%d|%s|%d|%d\n",
-                             items[i].name, items[i].count,
-                             *items[i].last_date ? items[i].last_date : "none",
-                             items[i].streak, items[i].best_streak);
-        if (wrote < 0 || (size_t)wrote >= sizeof buf - pos) {
-            print_line("habits: file too large to save");
-            return false;
-        }
-        pos += (size_t)wrote;
-    }
-
-    if (sys_fwrite(HABITS_FILE, buf, (uint32_t)pos) < 0) {
-        print_line("habits: save failed");
-        return false;
-    }
-    return true;
+    int written = org_habits_write(items, count, (char *)g_app_io_buf, APP_READ_MAX + 1);
+    return productivity_save(HABITS_FILE, written, "habits");
 }
 
 static int habits_find(const habit_item_t *items, int count, const char *key) {
@@ -1199,8 +1009,8 @@ void app_habits(const char *arg) {
 
     if (ci_eq(cmd, "add")) {
         const char *name = skip_ws(s);
-        if (!*name) {
-            print_line("usage: habits add NAME");
+        if (!organizer_field(name, sizeof items[0].name, true) || name[0] == '#') {
+            print_line("habits: invalid or overlong name");
             return;
         }
         if (count >= HABITS_MAX) {
@@ -1228,38 +1038,28 @@ void app_habits(const char *arg) {
             print_line("usage: habits done N|NAME [DATE]");
             return;
         }
-        int idx = atoi(tok) - 1;
+        int idx = organizer_index(tok, count);
         if (idx < 0 || idx >= count) idx = habits_find(items, count, tok);
         if (idx < 0 || idx >= count) {
             print_line("habits: entry not found");
             return;
         }
-        const char *date = planner_valid_date(when) ? when : today;
-        /* Streak logic: if last_date is yesterday or today, continue streak */
-        if (strcmp(items[idx].last_date, date) == 0) {
-            /* Same day — don't double-count, just record */
-        } else {
-            /* Check if this is a consecutive day (simple: compare date strings) */
-            bool consecutive = false;
-            if (*items[idx].last_date && strlen(items[idx].last_date) == 10) {
-                /* Parse YYYY-MM-DD and check if difference is 1 day */
-                int ly = 0, lm = 0, ld = 0, cy = 0, cm = 0, cd = 0;
-                sscanf(items[idx].last_date, "%d-%d-%d", &ly, &lm, &ld);
-                sscanf(date, "%d-%d-%d", &cy, &cm, &cd);
-                /* Approximate: same month and day differs by 1, or month transition */
-                if (cy == ly && cm == lm && cd == ld + 1) consecutive = true;
-                else if (cy == ly && cm == lm + 1 && cd == 1 && ld >= 28) consecutive = true;
-                else if (cy == ly + 1 && cm == 1 && lm == 12 && cd == 1 && ld == 31) consecutive = true;
-            }
-            if (consecutive) {
-                items[idx].streak++;
-            } else {
-                items[idx].streak = 1;
-            }
-            if (items[idx].streak > items[idx].best_streak)
-                items[idx].best_streak = items[idx].streak;
+        const char *date = *when ? when : today;
+        if (!*when && !sys_rtc_is_set()) {
+            print_line("habits: set the clock or supply a date");
+            return;
         }
-        items[idx].count++;
+        int result = organizer_complete(items[idx].last_date, date,
+                                        &items[idx].count, &items[idx].streak,
+                                        &items[idx].best_streak);
+        if (result < 0) {
+            print_line("habits: invalid date, earlier date, or counter limit");
+            return;
+        }
+        if (result == 0) {
+            print_line("habits: already completed today");
+            return;
+        }
         copy_cstr(items[idx].last_date, sizeof items[idx].last_date, date);
         if (habits_save(items, count)) print_line("habits: completion recorded");
         return;
@@ -1271,7 +1071,7 @@ void app_habits(const char *arg) {
             print_line("usage: habits reset N|NAME");
             return;
         }
-        int idx = atoi(tok) - 1;
+        int idx = organizer_index(tok, count);
         if (idx < 0 || idx >= count) idx = habits_find(items, count, tok);
         if (idx < 0 || idx >= count) {
             print_line("habits: entry not found");
