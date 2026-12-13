@@ -30,13 +30,22 @@ static bool editor_load(editor_state_t *ed, const char *path) {
     editor_clear(ed, path);
 
     fat_file_t f;
-    if (fat_open(ed->path, &f) == FAT_OK && f.size > APP_READ_MAX) {
+    fat_result_t result = fat_open(ed->path, &f);
+    if (result == FAT_ERR_NOTFOUND) return true;
+    if (result != FAT_OK) {
+        ui_error("edit", "cannot open file");
+        return false;
+    }
+    if (f.size > APP_READ_MAX) {
         ui_error("edit", "file is too large for the editor; use pager or hexedit");
         return false;
     }
 
-    int n = sys_fread(path, buf, APP_READ_MAX);
-    if (n < 0) return true; /* new file */
+    int n = f.size ? fat_read(&f, buf, f.size) : 0;
+    if (n < 0 || (uint32_t)n != f.size || memchr(buf, 0, (size_t)n)) {
+        ui_error("edit", "incomplete read or binary file");
+        return false;
+    }
     buf[n] = '\0';
 
     const char *p = buf;
@@ -132,7 +141,7 @@ static bool editor_insert_line(editor_state_t *ed, int pos, const char *text) {
     return true;
 }
 
-static bool editor_save(editor_state_t *ed) {
+static bool editor_save(editor_state_t *ed, const char *destination) {
     /* Serialise the buffer and write it atomically. fat_create() refuses to
        overwrite an existing file, and appending directly after truncation
        would destroy the previous file if a later write failed, so build the
@@ -173,7 +182,7 @@ static bool editor_save(editor_state_t *ed) {
         }
     }
 
-    int rc = sys_fwrite(ed->path, buf, (uint32_t)total);
+    int rc = sys_fwrite(destination, buf, (uint32_t)total);
     free(buf);
 
     if (rc < 0) {
@@ -181,6 +190,7 @@ static bool editor_save(editor_state_t *ed) {
         return false;
     }
 
+    if (destination != ed->path) snprintf(ed->path, sizeof ed->path, "%s", destination);
     ed->dirty = false;
     char out[APP_TOKEN_MAX + 32];
     snprintf(out, sizeof out, "saved %s (%d lines)", ed->path, ed->line_count);
@@ -291,11 +301,12 @@ void app_edit(const char *arg) {
             if (!*newpath) {
                 print_line("usage: saveas PATH");
             } else {
-                app_make_abs(newpath, g_editor.path, sizeof g_editor.path);
-                editor_save(&g_editor);
+                char destination[APP_TOKEN_MAX];
+                app_make_abs(newpath, destination, sizeof destination);
+                editor_save(&g_editor, destination);
             }
         } else if (ci_eq(cmd, "save") || ci_eq(cmd, "write") || ci_eq(cmd, "w")) {
-            editor_save(&g_editor);
+            editor_save(&g_editor, g_editor.path);
         } else if (ci_eq(cmd, "quit!") || ci_eq(cmd, "q!")) {
             break;
         } else if (ci_eq(cmd, "quit") || ci_eq(cmd, "exit") || ci_eq(cmd, "q")) {

@@ -122,6 +122,7 @@ static void rm_recurse(const char *path);
 static bool _lcd_ready = false;
 
 /* Forward declarations for output redirection */
+static bool   _redir_overflow;
 static bool   _redir_active;
 static void   redir_char(char c);
 
@@ -1831,12 +1832,15 @@ static char *split_arg(char *line) {
 static char  *_redir_buf   = NULL;
 static size_t _redir_pos   = 0;
 static size_t _redir_cap   = 0;
+static bool   _redir_overflow;
 static bool   _redir_active = false;
 
 static void redir_char(char c) {
     if (_redir_active && _redir_buf && _redir_pos + 1 < _redir_cap) {
         _redir_buf[_redir_pos++] = c;
         _redir_buf[_redir_pos] = '\0';
+    } else if (_redir_active) {
+        _redir_overflow = true;
     }
 }
 
@@ -2813,12 +2817,18 @@ static void dispatch_single_no_glob(char *line) {
 
     /* Set up redirection capture buffer if needed */
     static char redir_static_buf[APP_REDIR_MAX];
-    bool redirecting = (redir_file && *redir_file && _fat_mounted);
+    bool redirecting = redir_file && *redir_file;
+    if (redirecting && !_fat_mounted) {
+        out_str("redirect: no mounted card\n");
+        _last_exit = 1;
+        return;
+    }
     if (redirecting) {
         _redir_buf = redir_static_buf;
         _redir_cap = sizeof redir_static_buf;
         _redir_pos = 0;
         _redir_buf[0] = '\0';
+        _redir_overflow = false;
         _redir_active = true;
     }
 
@@ -2921,10 +2931,16 @@ static void dispatch_single_no_glob(char *line) {
         _redir_active = false;
         char abs[CWD_MAX];
         resolve_abs(redir_file, abs);
-        if (redir_append) {
-            fat_append(abs, (const uint8_t *)_redir_buf, (uint32_t)_redir_pos);
+        if (_redir_overflow) {
+            out_str("redirect: output too large, file unchanged\n");
+            _last_exit = 1;
         } else {
-            fat_write_atomic(abs, (const uint8_t *)_redir_buf, (uint32_t)_redir_pos);
+            fat_result_t rc = (redir_append ? fat_append : fat_write_atomic)(
+                abs, (const uint8_t *)_redir_buf, (uint32_t)_redir_pos);
+            if (rc != FAT_OK) {
+                out_fmt("redirect: %s failed (FAT %d)\n", abs, (int)rc);
+                _last_exit = 1;
+            }
         }
         _redir_buf = NULL;
         _redir_pos = 0;
