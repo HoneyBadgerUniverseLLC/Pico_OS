@@ -94,6 +94,9 @@ Common file commands:
 - `rm PATH` to remove a file or empty directory
 - `cp SRC DST` to copy files (also copies directories one level deep)
 - `mv SRC DST` to move or rename files
+- Add a `ram:` prefix to either side to use the in-memory disk: `cp /NOTES.TXT ram:NOTES.TXT`
+  and `cp ram:NOTES.TXT /NOTES2.TXT` work in both directions. Existing destinations are
+  never replaced; remove the destination first.
 - `rename OLD NEW` to rename a file in the same directory
 - `stat FILE` for quick file details
 - `tree` for a recursive directory view

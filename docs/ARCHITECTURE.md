@@ -60,13 +60,14 @@ shell loop:
 | `apps/app_hw.c` | Hardware Workbench: VT100 terminal, GPIO/PWM/I2C commands, XMODEM/YMODEM |
 | `apps/text.c`, `apps/fs.c`, `apps/hex.c` | Text, filesystem, and hex utilities |
 | `mapp.c`       | `.bite` loader: discovery, RAM arena, relocation, and the app ABI jump table |
-| `core/`        | Portable logic with host tests: expressions, shell parsing, paths, names, regex, globs, text, history, date conversion, JSON, SHA-256, file hashing, indexed graphics surfaces, package planning, theme files and discovery, `.bite` image validation, pin map, VT100, XMODEM, i2cdetect, keyboard events, and workbench commands |
+| `core/`        | Portable logic with host tests: expressions, shell parsing, paths, names, regex, globs, text, history, date conversion, JSON, SHA-256, file hashing, indexed graphics surfaces, package planning, theme files and discovery, `.bite` image validation, pin map, VT100, XMODEM, i2cdetect, keyboard events, volume status and cross-volume copy, and workbench commands |
 | `ui/ui.c/.h`   | Semantic colour roles, built-in and card-loaded palettes, header/footer, menus, notifications |
 | `pipe.c/.h`    | Bounded in-RAM pipeline input/output                         |
 | `console.c/.h` | Blocking line input shared by apps and the HAL                |
 | `audio.c/.h`   | PWM tone output on the stereo pins                            |
 | `kbd.c/.h`     | I2C1 transport for the STM32 co-processor; bus recovery; backlight and battery |
 | `core/kbd_core.c/.h` | Keyboard event decoding, bounded retries, recovery resync and repeat gating |
+| `core/volume.c/.h` | SD/RAM mount status, capacity, error mapping and cancellable cross-volume copy |
 | `lcd.c/.h`     | ILI9488 SPI driver; software framebuffer; ANSI parser          |
 | `sd.c/.h`      | Raw SPI SD-card block driver (CMD0..CMD58)                     |
 | `fat.c/.h`     | FAT16/FAT32 read/write (ls, mkdir, open, write, unlink)        |

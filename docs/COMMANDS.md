@@ -59,8 +59,8 @@ For the user-friendly tour, see [USER_GUIDE.md](USER_GUIDE.md).
 | `touch <file>`               | Create empty file                                    |
 | `mkdir <path>`               | Create directory                                     |
 | `rm [-rRf] <path>`           | Remove file (or recursively for directories)         |
-| `cp [-r] <src> <dst>`        | Copy file or directory                               |
-| `mv <src> <dst>`             | Move a file (streams across directories)             |
+| `cp [-r] <src> <dst>`        | Copy a file or directory; use `ram:NAME` for the RAM disk |
+| `mv <src> <dst>`             | Move a file; works across SD and `ram:NAME` disks     |
 | `rename <old> <new>`         | Rename within the same directory                     |
 | `cat <file>`                 | Display file contents                                |
 | `sdinfo`                     | Show SD-card status and geometry                     |
@@ -85,7 +85,7 @@ For the user-friendly tour, see [USER_GUIDE.md](USER_GUIDE.md).
 | `find <path> -name PATTERN`  | Find files                                           |
 | `tree [path]`                | Recursive tree view                                  |
 | `du <path>`                  | Disk usage                                           |
-| `df` | Quick capacity check. Use `df full` for a cancellable allocation scan |
+| `df` | Quick SD capacity check plus RAM usage. Use `df full` for a cancellable allocation scan |
 | `disk` / `space`             | Aliases for `df`                                     |
 | `stat <file>`                | File metadata                                        |
 | `hexdump` / `xxd` / `od`     | Binary dump                                          |

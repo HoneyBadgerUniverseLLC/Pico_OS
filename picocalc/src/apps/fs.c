@@ -17,6 +17,8 @@
 
 #include "apps/app_internal.h"
 #include "core/browser_page.h"
+#include "core/volume.h"
+#include "ramdisk.h"
 
 /* --------------------------------------------------------------------------
  * Private types
@@ -265,13 +267,39 @@ void app_cp(const char *arg) {
     next_token(s, dst, sizeof dst);
 
     if (!*src || !*dst) {
-        print_line("usage: cp SRC DST");
+        print_line("usage: cp [-r] <src> <dst>   (use ram:NAME for the RAM disk)");
+        return;
+    }
+
+    volume_id_t src_vol, dst_vol;
+    const char *src_rest, *dst_rest;
+    volume_parse_path(src, &src_vol, &src_rest);
+    volume_parse_path(dst, &dst_vol, &dst_rest);
+    if (src_vol == VOLUME_RAM || dst_vol == VOLUME_RAM) {
+        char sd_src[APP_TOKEN_MAX], sd_dst[APP_TOKEN_MAX];
+        const char *sp = src_rest;
+        const char *dp = dst_rest;
+        if (src_vol == VOLUME_SD) {
+            app_make_abs(src_rest, sd_src, sizeof sd_src);
+            sp = sd_src;
+        }
+        if (dst_vol == VOLUME_SD) {
+            app_make_abs(dst_rest, sd_dst, sizeof sd_dst);
+            dp = sd_dst;
+        }
+        volume_result_t vr = volume_copy_file(src_vol, sp, dst_vol, dp, NULL);
+        if (vr != VOLUME_OK) {
+            sys_print("cp: ");
+            print_line(volume_result_str(vr));
+            return;
+        }
+        ui_ok("copied");
         return;
     }
 
     char abs_src[APP_TOKEN_MAX], abs_dst[APP_TOKEN_MAX];
-    app_make_abs(src, abs_src, sizeof abs_src);
-    app_make_abs(dst, abs_dst, sizeof abs_dst);
+    app_make_abs(src_rest, abs_src, sizeof abs_src);
+    app_make_abs(dst_rest, abs_dst, sizeof abs_dst);
 
     if (strcmp(abs_src, abs_dst) == 0) {
         print_line("cp: source and destination are the same");
@@ -309,13 +337,48 @@ void app_mv(const char *arg) {
     next_token(s, dst, sizeof dst);
 
     if (!*src || !*dst) {
-        print_line("usage: mv SRC DST");
+        print_line("usage: mv <src> <dst>   (use ram:NAME for the RAM disk)");
+        return;
+    }
+
+    volume_id_t src_vol, dst_vol;
+    const char *src_rest, *dst_rest;
+    volume_parse_path(src, &src_vol, &src_rest);
+    volume_parse_path(dst, &dst_vol, &dst_rest);
+    if (src_vol == VOLUME_RAM || dst_vol == VOLUME_RAM) {
+        char sd_src[APP_TOKEN_MAX], sd_dst[APP_TOKEN_MAX];
+        const char *sp = src_rest;
+        const char *dp = dst_rest;
+        if (src_vol == VOLUME_SD) {
+            app_make_abs(src_rest, sd_src, sizeof sd_src);
+            sp = sd_src;
+        }
+        if (dst_vol == VOLUME_SD) {
+            app_make_abs(dst_rest, sd_dst, sizeof sd_dst);
+            dp = sd_dst;
+        }
+        volume_result_t vr = volume_copy_file(src_vol, sp, dst_vol, dp, NULL);
+        if (vr != VOLUME_OK) {
+            sys_print("mv: ");
+            print_line(volume_result_str(vr));
+            return;
+        }
+        if (src_vol == VOLUME_RAM) {
+            if (!ramdisk_remove(sp)) {
+                ui_error("mv", "copied but source could not be removed");
+                return;
+            }
+        } else if (fat_unlink(sp) != FAT_OK) {
+            ui_error("mv", "copied but source could not be removed");
+            return;
+        }
+        ui_ok("moved");
         return;
     }
 
     char abs_src[APP_TOKEN_MAX], abs_dst[APP_TOKEN_MAX];
-    app_make_abs(src, abs_src, sizeof abs_src);
-    app_make_abs(dst, abs_dst, sizeof abs_dst);
+    app_make_abs(src_rest, abs_src, sizeof abs_src);
+    app_make_abs(dst_rest, abs_dst, sizeof abs_dst);
 
     if (strcmp(abs_src, abs_dst) == 0) {
         print_line("mv: source and destination are the same");
@@ -690,6 +753,17 @@ void app_df(const char *arg) {
              (unsigned long)usage.cluster_count, (unsigned long)usage.used_clusters,
              (unsigned long)usage.free_clusters);
     print_line(out);
+
+    volume_info_t ram;
+    if (volume_query(VOLUME_RAM, &ram) == VOLUME_OK && ram.mounted) {
+        char rused[32], rcap[32];
+        app_format_size(ram.used_bytes, rused, sizeof rused);
+        app_format_size(ram.capacity_bytes, rcap, sizeof rcap);
+        snprintf(out, sizeof out, "ram: %s used of %s", rused, rcap);
+        print_line(out);
+    } else {
+        print_line("ram: unavailable");
+    }
 }
 
 /* --------------------------------------------------------------------------

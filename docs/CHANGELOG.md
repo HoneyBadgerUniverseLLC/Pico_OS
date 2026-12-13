@@ -13,6 +13,10 @@ The format follows Keep a Changelog and Semantic Versioning.
   held. Bus recovery now verifies the controller before reporting success,
   failed battery reads clear the charging flag, backlight changes keep the last
   accepted level, and `sysinfo` reports keyboard health.
+- Add a common SD/RAM volume view. `df` reports RAM usage, and `cp`/`mv`
+  accept `ram:NAME` to copy between the card and the in-memory disk. Copies
+  stream to the card, refuse existing destinations, and remove partial files
+  on failure or cancellation.
 
 ## [3.2.0] - Unreleased
 

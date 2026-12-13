@@ -1,7 +1,8 @@
 # Pico/OS 4.0 status
 
 Baseline source: `2314311` on `development/pico-4.0.0` (the 3.2 tip
-`f158365` plus the 4.0 workspace and Copilot master prompt). All work stays in
+`f158365` plus the 4.0 workspace and Copilot master prompt). The keyboard
+repair is local commit `7d0151f`. All work stays in
 `/Users/daddy/Developer/Pico-OS-4.0`; no other worktree, publication, tag or
 physical device was changed.
 
@@ -24,7 +25,7 @@ The version file remains `3.2.0` until candidate qualification.
 | Baseline size gate | PASS | `make size-gate` at `2314311`: all targets within budget and baseline tolerance |
 | 3.3 keyboard reliability, host | PARTIAL | Fault-injection suite added; 4096 checks, 0 failures |
 | 3.3 keyboard reliability, physical | UNTESTED | No PicoCalc attached; controller lockup not yet reproduced or cleared without a power cycle |
-| 3.4 storage | UNTESTED | Not started |
+| 3.4 storage, volume view and copy | PARTIAL | `core/volume.c` host-tested; cross-volume `cp`/`mv` and RAM usage in `df`; no file associations, trash or recovery log yet |
 | 3.5 execution and services | UNTESTED | Not started |
 | 3.6 connectivity | UNTESTED | Not started |
 | 3.7 development and retro | UNTESTED | Not started |
@@ -88,6 +89,33 @@ physical lockup, backlight changes across sleep/wake, and whether the repair
 clears the reported lockup. Those need the PicoCalc and a power-cycle
 baseline; the failure stays open until a physical run recovers without one.
 
+## 3.4 storage: first increment
+
+`core/volume.c` gives the SD card and RAM disk one shape: mount status,
+writability, capacity, known/unknown usage and an explicit error. SD free
+space stays unknown in the fast query because it needs a full FAT scan; `df`
+already performs that scan. `ramdisk_init()` failure reports the RAM volume as
+not mounted.
+
+`volume_copy_file()` copies between any two volumes. SD destinations stream in
+512-byte chunks, RAM destinations are buffered up to the source size, and a
+destination that already exists is refused rather than replaced. Failures and
+cancellation remove the partial destination. FAT errors map to volume errors
+so callers do not need to know which filesystem is involved.
+
+Shell wiring: `df` prints RAM usage, and `cp`/`mv` accept `ram:NAME` on either
+side. Plain SD-to-SD `cp` keeps its previous behavior and code path. `mv`
+removes the source only after a successful copy.
+
+`test_volume.c` covers SD and RAM queries, scheme parsing, all four copy
+directions, existing destinations, missing sources, invalid RAM names, tick
+cancellation with partial-file cleanup, no-space, zero-length files and
+injected card read/write failures.
+
+Not yet started for 3.4: file associations, cancellable directory copy,
+trash/restore, document snapshots, integrity checking and the interrupted
+metadata recovery log.
+
 ## Validation log
 
 All commands were run in this worktree.
@@ -97,17 +125,20 @@ All commands were run in this worktree.
 | `make test` (baseline `2314311`) | PASS: 4003 checks, 0 failures |
 | `make all-targets` (baseline `2314311`) | PASS: Pico, Pico 2 and Pico 2 W ELF and UF2 produced |
 | `make size-gate` (baseline `2314311`) | PASS: all targets `ok` |
-| `make test` (after repair) | PASS: 4096 checks, 0 failures |
+| `make test` (after keyboard repair) | PASS: 4096 checks, 0 failures |
+| `make test` (after volume increment) | PASS: 4193 checks, 0 failures |
 | `make all-targets` (after repair) | PASS: three ELFs and UF2s rebuilt |
-| `make size-gate` (after repair) | PASS: Pico 434356/183348, Pico 2 440308/246976, Pico 2 W 1071164/334712 |
+| `make size-gate` (after keyboard repair) | PASS: Pico 434356/183348, Pico 2 440308/246976, Pico 2 W 1071164/334712 |
+| `make size-gate` (after volume increment) | PASS: Pico 436852/183348, Pico 2 442748/246976, Pico 2 W 1073612/334712 |
 | `make format-check` | PASS |
 | `make doc-consistency-check` | PASS |
 | `make command-registry-check` | PASS |
 | `git diff --check` | PASS |
 | `make lint` | PARTIAL: the `core/` clang-tidy pass includes `kbd_core.c` and reports no findings; the firmware pass fails before analysis because host clang cannot resolve newlib headers (`ctype.h`, `string.h` not found). The same failure affects untouched files such as `pipe.c`, so it is environmental and pre-existing. |
 
-Repair cost: +928 text / +24 bss (Pico), +976 / +24 (Pico 2),
-+880 / +20 (Pico 2 W) against the `2314311` build.
+Keyboard repair cost: +928 text / +24 bss (Pico), +976 / +24 (Pico 2),
++880 / +20 (Pico 2 W) against the `2314311` build. The volume increment adds
++2496 text (Pico), +2440 (Pico 2) and +2448 (Pico 2 W) with no additional BSS.
 
 ## Next actions
 
@@ -115,6 +146,7 @@ Repair cost: +928 text / +24 bss (Pico), +976 / +24 (Pico 2),
    keep the failure open until it recovers without a power cycle.
 2. Exercise Ctrl, Shift, Break, held keys and backlight changes on hardware;
    watch for phantom input or a stuck repeat.
-3. Continue with the 3.4 storage interface while physical testing is pending.
+3. Continue 3.4: file associations, cancellable directory copy and
+   trash/restore on top of the volume interface.
 4. Add `ps`, `jobs`, `fg`, `bg` and `kill` on the existing service queues for
    3.5 once storage work is coherent.
