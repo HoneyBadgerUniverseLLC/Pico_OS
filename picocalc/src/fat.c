@@ -645,7 +645,7 @@ int32_t fat_read(fat_file_t *f, void *buf, uint32_t n) {
     return (int32_t)bytes_read;
 }
 
-fat_result_t fat_get_usage(fat_usage_t *out) {
+fat_result_t fat_geometry(fat_usage_t *out) {
     if (!out) return FAT_ERR_IO;
     memset(out, 0, sizeof *out);
     out->mounted = _mounted;
@@ -656,11 +656,25 @@ fat_result_t fat_get_usage(fat_usage_t *out) {
     out->sectors_per_cluster = _spc;
     out->cluster_count = _cluster_count;
 
+    out->total_bytes = (uint64_t)_cluster_count * _spc * 512u;
+    return FAT_OK;
+}
+
+fat_result_t fat_get_usage(fat_usage_t *out) {
+    return fat_scan_usage(out, NULL, NULL);
+}
+
+fat_result_t fat_scan_usage(fat_usage_t *out, fat_scan_cb progress, void *ctx) {
+    fat_result_t status = fat_geometry(out);
+    if (status != FAT_OK) return status;
     uint32_t free_clusters = 0;
     uint32_t used_clusters = 0;
     uint32_t entries_per_sector = _fat32 ? (512 / 4) : (512 / 2);
 
-    for (uint32_t sector = 0; sector < _fat_size; sector++) {
+    uint32_t count = (uint32_t)(((uint64_t)_cluster_count + 1) / entries_per_sector + 1);
+    if (count > _fat_size) return FAT_ERR_IO;
+    for (uint32_t sector = 0; sector < count; sector++) {
+        if (progress && !progress(sector, count, ctx)) return FAT_ERR_CANCELLED;
         fat_result_t r = read_sector(_fat_lba + sector);
         if (r != FAT_OK) return r;
 
@@ -698,6 +712,8 @@ const char *fat_result_str(fat_result_t r) {
     switch (r) {
     case FAT_OK:
         return "OK";
+    case FAT_ERR_CANCELLED:
+        return "scan cancelled";
     case FAT_ERR_IO:
         return "I/O error";
     case FAT_ERR_NOTFOUND:

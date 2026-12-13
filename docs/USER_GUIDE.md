@@ -62,7 +62,7 @@ mount
 ```
 
 `sdcheck` performs a read-only card initialization and sector-0 check.
-`sdinfo` shows mounted filesystem geometry and free space. Neither command
+`sdinfo` shows mounted filesystem geometry and capacity. Neither command
 repairs or writes to the card.
 
 ### Back up and restore user data
@@ -95,7 +95,10 @@ Common file commands:
 - `stat FILE` for quick file details
 - `tree` for a recursive directory view
 - `du` for directory size totals
-- `df` for total, used, and free space
+- `df` for a quick capacity check. After about one second it stops between
+  sector reads and reports only total capacity if the scan is incomplete.
+- `df full` for exact used and free space. Progress appears once per second.
+  Press Q, Esc or Ctrl+C to stop between reads.
 - append `| more` to long output when you want paging on the LCD
 
 Text processing commands:

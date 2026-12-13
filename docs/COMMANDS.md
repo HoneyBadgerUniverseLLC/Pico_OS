@@ -85,7 +85,7 @@ For the user-friendly tour, see [USER_GUIDE.md](USER_GUIDE.md).
 | `find <path> -name PATTERN`  | Find files                                           |
 | `tree [path]`                | Recursive tree view                                  |
 | `du <path>`                  | Disk usage                                           |
-| `df`                         | Free space                                           |
+| `df` | Quick capacity check. Use `df full` for a cancellable allocation scan |
 | `disk` / `space`             | Aliases for `df`                                     |
 | `stat <file>`                | File metadata                                        |
 | `hexdump` / `xxd` / `od`     | Binary dump                                          |

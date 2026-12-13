@@ -115,6 +115,8 @@ if (CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     endif()
     set_source_files_properties(${PICOOS_SOURCES}
         PROPERTIES COMPILE_OPTIONS "${PICOOS_WARNINGS}")
+    # File browser and storage commands favor size on all boards.
+    set_property(SOURCE src/apps/fs.c APPEND PROPERTY COMPILE_OPTIONS "$<$<CONFIG:Release>:-Os>")
     # The original RP2040 has the tightest firmware growth budget.
     # Optimize cold shell tools for size, without changing the SDK or hot paths.
     if (PICO_PLATFORM STREQUAL "rp2040")
@@ -122,7 +124,7 @@ if (CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
             src/apps/app_tools.c src/apps/app_mpkg.c src/apps/app_setup.c
             src/apps/app_util.c src/apps/app_documents.c src/apps/app_settings.c src/apps/app_editor.c
             src/apps/app_langs.c src/apps/app_productivity.c src/apps/app_system.c
-            src/apps/app_builtins.c src/apps/app_hw.c src/apps/text.c src/apps/hex.c src/apps/fs.c
+            src/apps/app_builtins.c src/apps/app_hw.c src/apps/text.c src/apps/hex.c
             APPEND PROPERTY COMPILE_OPTIONS "$<$<CONFIG:Release>:-Os>")
     endif()
 endif()

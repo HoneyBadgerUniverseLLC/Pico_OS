@@ -622,12 +622,48 @@ static void app_format_size(uint64_t bytes, char *out, size_t out_sz) {
     }
 }
 
+typedef struct {
+    uint32_t start, last;
+    bool full;
+} df_scan_t;
+
+static bool df_progress(uint32_t sector, uint32_t count, void *ctx) {
+    df_scan_t *scan = ctx;
+    watchdog_update();
+    uint32_t now = sys_time_ms();
+    if (!scan->full) return now - scan->start < 1000u;
+    int key = getchar_timeout_us(0);
+    if (key < 0) key = kbd_getc();
+    if (key == 3 || key == 27 || key == 'q' || key == 'Q') return false;
+    if (now - scan->last >= 1000u) {
+        char msg[40];
+        snprintf(msg, sizeof msg, "Scanning FAT: %lu%%  Q cancels",
+                 (unsigned long)((uint64_t)sector*100/count));
+        print_line(msg);
+        scan->last = now;
+    }
+    return true;
+}
+
 void app_df(const char *arg) {
-    (void)arg;
+    const char *opt = skip_ws(arg);
+    df_scan_t scan = {.start=sys_time_ms(), .full=ci_eq(opt, "full")};
+    scan.last = scan.start;
+    if (*opt && !scan.full) { print_line("usage: df [full]"); return; }
+    if (scan.full) print_line("Scanning FAT. Q or Ctrl+C cancels.");
     fat_usage_t usage;
-    fat_result_t r = fat_get_usage(&usage);
+    fat_result_t r = fat_scan_usage(&usage, df_progress, &scan);
+    if (r == FAT_ERR_CANCELLED && !scan.full) {
+        char capacity[32];
+        app_format_size(usage.total_bytes, capacity, sizeof capacity);
+        sys_print("Total: ");
+        print_line(capacity);
+        print_line("Free space pending. Run df full.");
+        return;
+    }
     if (r != FAT_OK) {
-        print_line("df: filesystem not mounted");
+        sys_print("df: ");
+        print_line(fat_result_str(r));
         return;
     }
 

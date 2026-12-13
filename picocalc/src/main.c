@@ -1651,16 +1651,14 @@ static void cmd_sdinfo(void) {
         return;
     }
     fat_usage_t usage;
-    fat_result_t fr = fat_get_usage(&usage);
+    fat_result_t fr = fat_geometry(&usage);
     if (fr == FAT_OK) {
         out_fmt("Filesystem: FAT%u, %lu bytes/sector, %lu sectors/cluster\n",
                 usage.fat32 ? 32U : 16U,
                 (unsigned long)usage.bytes_per_sector,
                 (unsigned long)usage.sectors_per_cluster);
-        out_fmt("Capacity: %llu total, %llu used, %llu free bytes\n",
-                (unsigned long long)usage.total_bytes,
-                (unsigned long long)usage.used_bytes,
-                (unsigned long long)usage.free_bytes);
+        out_fmt("Capacity: %llu bytes. Use df for free space.\n",
+                (unsigned long long)usage.total_bytes);
     } else {
         out_fmt("Filesystem usage unavailable: %s (run 'mount' first)\n",
                 fat_result_str(fr));
@@ -1689,14 +1687,14 @@ static void cmd_sdcheck(void) {
     out_str("sdcheck: card initialized; sector 0 read and boot signature valid\n");
     if (_fat_mounted) {
         fat_usage_t usage;
-        fat_result_t fr = fat_get_usage(&usage);
+        fat_result_t fr = fat_geometry(&usage);
         if (fr != FAT_OK) {
             out_fmt("sdcheck: mounted filesystem check failed: %s\n",
                     fat_result_str(fr));
             _last_exit = 1;
             return;
         }
-        out_str("sdcheck: mounted FAT geometry and allocation scan succeeded\n");
+        out_str("sdcheck: mounted FAT geometry available\n");
     } else {
         out_str("sdcheck: filesystem not mounted; run 'mount' for FAT checks\n");
     }

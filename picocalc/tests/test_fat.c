@@ -102,6 +102,12 @@ static void capture_entry_ex(const char *short_name, const char *long_name, uint
     result->is_dir = is_dir;
 }
 
+static bool stop_scan(uint32_t sector, uint32_t count, void *ctx) {
+    (void)ctx;
+    CHECK(sector < count);
+    return sector < 2;
+}
+
 void test_fat(void) {
     uint8_t contents[900];
     const uint8_t extra[] = {0xA1, 0xB2, 0xC3, 0xD4};
@@ -131,6 +137,21 @@ void test_fat(void) {
     CHECK_EQ(fat_ls("/", capture_entry, &partition_listing), FAT_OK);
     CHECK_EQ(partition_listing.count, 1);
     CHECK_STR_EQ(partition_listing.name, "PART.TXT");
+
+    format_fake_fat16();
+    CHECK_EQ(fat_mount(), FAT_OK);
+    fat_usage_t usage;
+    fake_read_error_lba = 1;
+    CHECK_EQ(fat_geometry(&usage), FAT_OK);
+    uint64_t capacity = usage.total_bytes;
+    CHECK(capacity > 0);
+    CHECK_EQ(fat_get_usage(&usage), FAT_ERR_IO);
+    fake_read_error_lba = -1;
+    CHECK_EQ(fat_scan_usage(&usage, stop_scan, NULL), FAT_ERR_CANCELLED);
+    CHECK_EQ(usage.total_bytes, capacity);
+    CHECK_EQ(usage.free_bytes, 0);
+    CHECK_EQ(fat_get_usage(&usage), FAT_OK);
+    CHECK_EQ(usage.used_bytes + usage.free_bytes, capacity);
 
     /* A reset after an interrupted checkpoint must leave a complete
        recoverable draft and the independently saved original. */
