@@ -23,6 +23,9 @@ void kbd_init(void);
  */
 int  kbd_getc(void);
 
+/* Break exits locally as Ctrl-]; ordinary Ctrl-C still reaches the peer. */
+int kbd_terminal_getc(void);
+
 /* Set keyboard backlight brightness (0 = off, 255 = full). */
 void kbd_set_backlight(uint8_t level);
 

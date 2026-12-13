@@ -107,7 +107,7 @@ void kbd_init(void) {
     _inited = 1;
 }
 
-int kbd_getc(void) {
+static int read_key(bool terminal) {
     int result = -1;
     if (!_inited) return -1;
 
@@ -135,12 +135,26 @@ int kbd_getc(void) {
     uint8_t status  = (uint8_t)(buf & 0xFF);
     uint8_t keycode = (uint8_t)(buf >> 8);
 
+    /* ClockworkPi STM32 keyboard.h reports Ctrl separately from the
+       legacy 0x7E hold/release events handled above. */
+    if (keycode == 0xA5) {
+        _ctrl_held = status == KBD_STAT_PRESSED || status == 2;
+        goto kbd_getc_done;
+    }
+
     if (status != KBD_STAT_PRESSED) {
         /* Key released — reset edge-detect state */
         if (_last_key >= 0) {
             _last_key = -1;
             _key_consumed = false;
         }
+        goto kbd_getc_done;
+    }
+
+    if (keycode == 0xB1) keycode = 27; /* Esc */
+    if (keycode == 0xD0) { /* Shift+Esc (Break), never auto-repeat */
+        kbd_clear_repeat();
+        result = terminal ? 0x1D : 3;
         goto kbd_getc_done;
     }
 
@@ -176,6 +190,10 @@ kbd_getc_done:
     mutex_exit(&_kbd_i2c_mtx);
     return result;
 }
+
+int kbd_getc(void) { return read_key(false); }
+
+int kbd_terminal_getc(void) { return read_key(true); }
 
 int kbd_get_repeat(void) {
     if (_last_key < 0) return -1;

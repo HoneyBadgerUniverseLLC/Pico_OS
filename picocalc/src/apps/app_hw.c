@@ -165,7 +165,7 @@ static void _render_row(const vt100_t *vt, int row) {
 
 static void _render_status(const term_port_t *port, bool echo, const char *log_path) {
     char line[TERM_COLS + 1] = {0};
-    snprintf(line, sizeof line, "%s %lu %s %s Esc menu ^X exit",
+    snprintf(line, sizeof line, "%s %lu %s %s Esc menu Brk exit",
              port->port < 0 ? "USB" : port->port ? "UART1" : "UART0",
              (unsigned long)port->baud, echo ? "Echo" : "    ", *log_path ? "Log" : "   ");
 
@@ -183,7 +183,7 @@ static void _term_help(void) {
     ui_line(UI_MUTED, "  -b  baud rate: 300..921600 (default 115200)");
     ui_line(UI_MUTED, "  -e  local echo (useful when the far end does not echo)");
     ui_line(UI_MUTED, "  -l  append the raw session to FILE on the SD card");
-    ui_line(UI_MUTED, "  Esc menu, Ctrl-X or Ctrl-] exits.");
+    ui_line(UI_MUTED, "  Esc menu, Brk or Ctrl-X exits.");
 }
 
 void app_term(const char *arg) {
@@ -308,7 +308,7 @@ void app_term(const char *arg) {
         /* UART1 leaves the host console available for an emergency exit.
            Never interpret bytes from the active terminal port as local keys. */
         if (port.port == 1 && getchar_timeout_us(0) == 0x18) break;
-        int key = kbd_getc();
+        int key = kbd_terminal_getc();
         if (key >= 0) {
             if (key == 0x1D || key == 0x18) break; /* Ctrl-] or Ctrl-X */
             if (exit_menu) {

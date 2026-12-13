@@ -764,7 +764,7 @@ term -l /TERM.LOG     # append the raw session to the SD card
 
 `term` is a real VT100/ANSI screen: cursor addressing, colours, scroll
 regions, and full-screen apps from routers, switches, and Linux boxes render
-correctly. Leave the terminal with **Ctrl-X**, **Ctrl-]**, or **Esc then Enter**.
+correctly. Leave the terminal with **Shift+Esc (Brk)**, **Ctrl-X**, **Ctrl-]**, or **Esc then Enter**.
 Press Esc twice to send a literal Escape, or Esc then Space to cancel.
 With UART1 selected, Ctrl-X from the host console also exits.
 Ctrl-C goes to the remote device. The dashboard enables local echo so
