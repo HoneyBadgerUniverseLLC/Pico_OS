@@ -37,6 +37,7 @@ Governing principles, in priority order:
 Baseline `20feae1`; current work is on `development/pico-4.0.0`. The measured build in the qualification record includes the boot and `kbdtest` increments.
 
 - Host tests: 4200 checks, 0 failures under ASan/UBSan.
+- Warm boot: 3.87–4.40 s to the shell banner with no Wi-Fi connection.
 - All three firmware targets build with Arm GNU 14.3.Rel1 and patched Pico
   SDK 2.3.1.
 - Keyboard state machine is host-tested and was flashed to the Pico 2 W;
@@ -62,8 +63,8 @@ Defects and gaps found in the initial review:
 
 - **Boot was blocked by Wi-Fi.** Warm reboot reached the shell banner only
   after 16–23 s because saved-network association and DHCP ran before the
-  shell. The deferred-connection repair is implemented; physical timing is
-  pending a flash authorization.
+  shell. The deferred-connection repair now reaches the banner in 3.87–4.40 s
+  and boots offline.
 - **Keyboard lockup is unresolved.** An independent 3.1.0 session reproduced
   the keypad+battery stop while USB stayed alive. The repaired image passes a
   smoke test, but the original condition has not been explained or endured.
@@ -75,8 +76,8 @@ Defects and gaps found in the initial review:
   GP6/GP7, which limited the independent lockup diagnosis. A bounded
   `kbdtest` now reads the keyboard and battery registers under the driver
   mutex; physical validation is pending.
-- NETDIAG/DHCP trace output is verbose on every boot. It is useful during
-  bring-up but is not release-quality console output.
+- NETDIAG/DHCP trace output is verbose on the first lazy connection. It is
+  useful during bring-up but is not release-quality console output.
 - Storage copy refuses existing destinations and has no file associations,
   directory copy, trash/restore, snapshots or metadata recovery log yet.
 - No repeatable application launch/exit matrix, stack high-water or heap
@@ -90,9 +91,8 @@ Work is ordered so defects are resolved before optional features.
 
 ### A. Boot and responsiveness (first)
 
-- Remove the boot-time dependency on Wi-Fi. (Implemented; physical timing
-  pending.)
-- Keep the shell usable while the radio is down.
+- Remove the boot-time dependency on Wi-Fi. (Verified: 3.87–4.40 s banner.)
+- Keep the shell usable while the radio is down. (Verified offline.)
 - Measure warm and cold startup separately.
 - Bound every network operation that can block the input loop.
 

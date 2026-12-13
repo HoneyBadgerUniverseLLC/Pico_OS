@@ -105,7 +105,11 @@ Repair: saved networks now connect on the first command that needs the link
 Boot no longer waits for the radio. The deferred path is compiled for all
 targets; the Pico 2 W text grows by 584 bytes to 1,074,204 with unchanged BSS.
 `make test` remains 4193 checks, 0 failures and `make size-gate` passes.
-Physical timing is pending flash authorization.
+The image was flashed and measured: warm reboots reached the banner at
+4.40, 3.87 and 3.87 s (USB at 0.23–0.98 s), with `wifi status` reporting
+`not connected`. `ping 192.168.1.1` started the saved network, reached link
+up at +11.3 s, returned 4/4 packets, and `wifi status` then showed
+`192.168.1.232`. `ntp` set the RTC. Cold start remains untested.
 
 ## Keyboard self-test
 
@@ -113,8 +117,8 @@ Physical timing is pending flash authorization.
 10 kHz bus as normal input. It reads the key and battery registers, reports
 raw values and charging, and prints failed-poll and recovery counts. The
 transport-health note added to `core/kbd_core.c` is covered by the host
-suite; the command builds for all targets. A physical run is pending the next
-authorized flash.
+suite. On the flashed image it reports: controller OK, key register `0x0000`
+(no key), battery 100% (raw `0x640B`), 0 failed polls, 0 recoveries.
 
 ## 3.3 keyboard reliability
 
@@ -243,6 +247,7 @@ All commands were run in this worktree.
 | `make test` (kbdtest) | PASS: 4200 checks, 0 failures |
 | `make all-targets` (kbdtest) | PASS: Pico 438204, Pico 2 444052, Pico 2 W 1075356 text; BSS unchanged |
 | Device verification, 17:23 | Pico 2 W runs v3.2.0 built 16:41:45; `Keyboard: OK, 0 failed polls`, battery 100%, heap 65544/117832, `kbdtest` unknown. The boot-fix/kbdtest image is not flashed. |
+| Boot-fix/kbdtest flash, 17:24 | PASS: image `04cdb860...`, built 17:15:54; banner 3.87–4.40 s; offline status; lazy connect +11.3 s, ping 4/4; `kbdtest` OK |
 | `make size-gate` (boot repair) | PASS: all targets within budget |
 | Physical keyboard smoke (owner report) | PASS: keyboard functions properly; image identity and lockup endurance not recorded |
 | Independent 3.2 session review | Found session `76b3768c`; its v3.1.0 transcript records the keypad+battery lockup; its code is in `f158365` |

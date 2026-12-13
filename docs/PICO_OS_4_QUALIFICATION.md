@@ -80,10 +80,19 @@ prompt-ready marker.
 The delay was Wi-Fi association and DHCP (`NETDIAG` link-up at 11.3–17.9 s)
 running before the banner. The repair removes the boot-time connection:
 saved networks connect on the first command that needs the link, and NTP
-syncs then if the clock is stale. Boot no longer waits for the radio.
-The fix is built for every target but has not been flashed, so the post-fix
-timing, cold start and boot without Wi-Fi remain **N** until the image is
-authorized and written.
+syncs then if the clock is stale.
+
+The repaired image (`04cdb860...`, built 17:15:54) was flashed and measured:
+
+| Run | USB enumerated | Shell banner |
+| --- | ---: | ---: |
+| 1 | 0.23 s | 4.40 s |
+| 2 | 0.94 s | 3.87 s |
+| 3 | 0.98 s | 3.87 s |
+
+No Wi-Fi log appears before the banner, and `wifi status` reports
+`not connected`. Local commands remain responsive offline. Cold start
+(true power cycle) is still **N**.
 
 ## Physical hardware evidence (P)
 
@@ -99,6 +108,14 @@ December 13, 2026, Pico 2 W:
   work targets: USB and the shell prompt were alive, the command line could
   not be typed into, and `battery` was unavailable. Its `i2cdetect` scanned
   i2c0 rather than the keyboard's i2c1.
+- Boot-fix/`kbdtest` image flashed at 17:24: version built 17:15:54; banner
+  at 3.87–4.40 s; `wifi status` not connected after boot; local commands
+  responsive.
+- Lazy connection: `ping 192.168.1.1` started the saved network, reached link
+  up at +11.3 s, returned 4/4 packets, and `wifi status` then showed
+  `192.168.1.232`. `ntp` set the RTC from `pool.ntp.org`.
+- `kbdtest`: controller OK, key register `0x0000` (no key), battery 100%
+  (raw `0x640B`), 0 failed polls, 0 recoveries.
 
 Device verification at 17:23: the attached Pico 2 W runs v3.2.0 built
 16:41:45, reports `Keyboard: OK, 0 failed polls`, battery 100%, heap
@@ -119,13 +136,13 @@ mandatory before closing it.
 | Formatting and docs | A | PASS | format/doc/registry checks |
 | Static analysis | A | PARTIAL | core clean; firmware host-header limitation |
 | Keyboard state machine | A | PASS | NACK, timeout, recovery, lost release, Ctrl/Break, tick wrap |
-| Keyboard self-test command | A/P | BUILT, P PENDING | `kbdtest` reads both registers under the controller mutex |
+| Keyboard self-test command | A/P | PASS | controller OK, key 0x0000, battery 100%, 0 errors/recoveries |
 | Keyboard smoke | P | PASS | keypad input, battery 100%, `Keyboard: OK` |
 | Keyboard lockup endurance | P | OPEN | original 3.1.0 transcript; no endurance evidence |
-| Warm startup | P | FIX BUILT, P PENDING | pre-fix 16.09–22.68 s to banner; deferred Wi-Fi built and tested on host |
+| Warm startup | P | PASS | 3.87–4.40 s to banner on the flashed repair; pre-fix 16.09–22.68 s |
 | Cold startup | P | N | power control not available |
 | Boot without SD card | P | N | not run on 4.0 |
-| Boot without Wi-Fi | P | N | repair built; retest after flashing |
+| Boot without Wi-Fi | P | PASS | no connection at boot; local commands responsive |
 | Built-in app launch/exit matrix | A/P | N | no repeatable matrix yet |
 | BASIC / Tiny C / Forth / PILOT | A | PASS | inherited host suites |
 | Program editing and save | A/P | PARTIAL | host tests; physical editor smoke only |
@@ -133,7 +150,7 @@ mandatory before closing it.
 | SD removal, full card, power-loss recovery | A/P | PARTIAL | failure injection only; no power-cut fixture run |
 | SD/RAM volume query and copy | A | PASS | `test_volume.c` |
 | File associations, trash, snapshots, recovery log | A/P | N | not implemented |
-| Wi-Fi association / DHCP | P | PASS | connects at boot after 11–18 s |
+| Wi-Fi association / DHCP | P | PASS | lazy connect on first link command, link up +11.3 s |
 | Network reconnection and loss recovery | P | N | not qualified in 4.0 |
 | HB Link interoperability | A/P | N | inherited code only; no 4.0 peer run |
 | Preferences persistence | A/P | PARTIAL | inherited host tests; limited physical |
@@ -145,11 +162,11 @@ mandatory before closing it.
 
 ## Open defects and risks
 
-1. Boot blocked on Wi-Fi for 16–23 s; deferred-connection repair is built and awaiting a physical run.
+1. NETDIAG/DHCP trace output remains noisy on the first connection.
 2. Keyboard/battery lockup cause unresolved; endurance pending.
 3. Core 1 is implemented but not launched; architecture documentation says it
    runs. Reconcile or enable with evidence.
-4. `i2cdetect --bus 1` reaches the free GP2/GP3 mapping, not the keyboard GP6/GP7. `kbdtest` now provides a safe keyboard-bus read; physical validation is pending.
+4. `i2cdetect --bus 1` reaches the free GP2/GP3 mapping, not the keyboard GP6/GP7. `kbdtest` provides a safe keyboard-bus read and has been verified on hardware.
 5. NETDIAG/DHCP trace output is release-noisy.
 6. Storage recovery, trash/snapshots and metadata recovery are incomplete.
 7. No application launch/exit matrix, stack high-water or heap-fragmentation
