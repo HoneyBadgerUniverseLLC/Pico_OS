@@ -147,6 +147,7 @@ All commands were run in this worktree.
 | `make quality-check` (after volume increment) | PASS: baseline/doc/registry/size reports, 4193 host checks, simulator, mdev and Hub tests |
 | Physical keyboard smoke (owner report) | PASS: keyboard functions properly; image identity and lockup endurance not recorded |
 | Attached-device identity | Pico 2 W, Pico/OS v3.2.0 pre-repair image, uptime 1975 s, no `Keyboard:` line; repaired UF2 not flashed |
+| Flash authorization | PENDING: owner unavailable; repaired UF2 built and hashed, no device write performed |
 | `git diff --check` | PASS |
 | `make lint` | PARTIAL: the `core/` clang-tidy pass includes `kbd_core.c` and reports no findings; the firmware pass fails before analysis because host clang cannot resolve newlib headers (`ctype.h`, `string.h` not found). The same failure affects untouched files such as `pipe.c`, so it is environmental and pre-existing. |
 
@@ -159,7 +160,9 @@ Keyboard repair cost: +928 text / +24 bss (Pico), +976 / +24 (Pico 2),
 1. Flash the repaired Pico 2 W UF2 (SHA-256
    `f2a8e901455c0d2e308569de32194905dcd5133597e433a667a780791cdb62ff`) after
    owner authorization, confirm the `Keyboard:` line in `sysinfo`, then run
-   the keypad/battery lockup and reset-free recovery check.
+   the keypad/battery lockup and reset-free recovery check. Authorization was
+   requested on December 13 but the owner was unavailable, so the UF2 remains
+   unflashed and the attached device keeps its pre-repair image.
 2. Exercise Ctrl, Shift, Break, held keys and backlight changes on hardware;
    watch for phantom input or a stuck repeat.
 3. Continue 3.4: file associations, cancellable directory copy and
