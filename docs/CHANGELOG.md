@@ -4,6 +4,17 @@ All notable changes to **Pico/OS** are documented here.
 
 The format follows Keep a Changelog and Semantic Versioning.
 
+## [3.2.0] - Unreleased
+
+- Open the daily organizer dashboard and preserve comments in legacy records.
+  Organizer commands reject malformed or oversized files before rewriting them.
+- Edit indexed sprites, import legacy artwork, undo changes and export C assets.
+- Run Tiny C buffers from either editor and interrupt loops with Ctrl+C.
+  Esc leaves the full-screen editor. The line editor offers save, discard or cancel.
+- Use multi-item PRINT and IF THEN ELSE in BASIC. The bundled programs use
+  the interpreter's integer arithmetic.
+- Use keyboard shortcuts on the dashboard and view the last six stopwatch laps.
+
 ## [3.1.0] - 2026-12-13
 
 - Open the full-screen editor with `edit -f FILE`. The line editor remains available through `edit FILE`.

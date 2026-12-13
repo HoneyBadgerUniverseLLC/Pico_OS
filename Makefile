@@ -13,7 +13,7 @@ PICO_PLATFORM ?= rp2040
 PICO_UF2_FAMILY ?= rp2040
 PICO_ELF = $(PICO_BUILD_DIR)/PicoOS.elf
 PICO_UF2 = $(PICO_BUILD_DIR)/PicoOS.uf2
-PICOTOOL = $(PICO_BUILD_DIR)/_deps/picotool/picotool
+PICOTOOL = $(or $(wildcard $(PICO_BUILD_DIR)/_deps/picotool/picotool),$(shell command -v picotool))
 
 .PHONY: all all-targets picocalc picocalc-pico2 pico2 picocalc-pico2w pico2w picocalc-sdk picocalc-config picocalc-build picocalc-uf2 picocalc-clean picocalc-pico2-clean picocalc-pico2w-clean baseline-report doc-consistency-check command-registry-report command-registry-check quality-check test lint format-check size-report size-baseline size-gate starter-pack flasher-check sim sim-check mdev-test hub-test hub-index clean
 
@@ -39,7 +39,6 @@ picocalc-pico2: PICO_UF2_FAMILY = rp2350-arm-s
 picocalc-pico2: PICO_BUILD_DIR = $(PICO_DIR)/build-pico2
 picocalc-pico2: PICO_ELF = $(PICO_BUILD_DIR)/PicoOS.elf
 picocalc-pico2: PICO_UF2 = $(PICO_BUILD_DIR)/PicoOS_pico2.uf2
-picocalc-pico2: PICOTOOL = $(PICO_BUILD_DIR)/_deps/picotool/picotool
 picocalc-pico2: picocalc-sdk picocalc-config picocalc-build picocalc-uf2
 	@echo "=== PicoCalc Pico 2 UF2 ready ==="
 	@echo "  $(PICO_UF2)"
@@ -52,7 +51,6 @@ picocalc-pico2w: PICO_UF2_FAMILY = rp2350-arm-s
 picocalc-pico2w: PICO_BUILD_DIR = $(PICO_DIR)/build-pico2w
 picocalc-pico2w: PICO_ELF = $(PICO_BUILD_DIR)/PicoOS.elf
 picocalc-pico2w: PICO_UF2 = $(PICO_BUILD_DIR)/PicoOS_pico2w.uf2
-picocalc-pico2w: PICOTOOL = $(PICO_BUILD_DIR)/_deps/picotool/picotool
 picocalc-pico2w: picocalc-sdk picocalc-config picocalc-build picocalc-uf2
 	@echo "=== PicoCalc Pico 2W (WiFi) UF2 ready ==="
 	@echo "  $(PICO_UF2)"
@@ -77,8 +75,8 @@ picocalc-sdk:
 			git -C "$$SDK_DIR" submodule update --init --recursive --depth 1; \
 		fi; \
 		PATCH="$(CURDIR)/$(PICO_DIR)/sdk-patches/pico-sdk-2.3.1-picoos.patch"; \
-		if (cd "$$SDK_DIR" && patch --dry-run -R -p1 < "$$PATCH" >/dev/null 2>&1); then :; \
-		elif (cd "$$SDK_DIR" && patch --dry-run -p1 < "$$PATCH" >/dev/null 2>&1); then (cd "$$SDK_DIR" && patch -p1 < "$$PATCH") || exit 1; \
+		if (cd "$$SDK_DIR" && git apply --check --reverse < "$$PATCH" >/dev/null 2>&1); then :; \
+		elif (cd "$$SDK_DIR" && git apply --check < "$$PATCH" >/dev/null 2>&1); then (cd "$$SDK_DIR" && git apply < "$$PATCH") || exit 1; \
 		else echo "SDK patch state invalid" >&2; exit 1; fi; \
 	fi
 
