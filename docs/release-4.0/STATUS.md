@@ -2,9 +2,9 @@
 
 Baseline source: `2314311` on `development/pico-4.0.0` (the 3.2 tip
 `f158365` plus the 4.0 workspace and Copilot master prompt). The keyboard
-repair is local commit `7d0151f`. All work stays in
-`/Users/daddy/Developer/Pico-OS-4.0`; no other worktree, publication, tag or
-physical device was changed.
+repair is local commit `7d0151f`; the volume increment is `6843dfe`. All work
+stays in `/Users/daddy/Developer/Pico-OS-4.0`; no other worktree, publication,
+tag or physical device was changed.
 
 Toolchain for every firmware figure below:
 
@@ -129,10 +129,11 @@ All commands were run in this worktree.
 | `make test` (after volume increment) | PASS: 4193 checks, 0 failures |
 | `make all-targets` (after repair) | PASS: three ELFs and UF2s rebuilt |
 | `make size-gate` (after keyboard repair) | PASS: Pico 434356/183348, Pico 2 440308/246976, Pico 2 W 1071164/334712 |
-| `make size-gate` (after volume increment) | PASS: Pico 436852/183348, Pico 2 442748/246976, Pico 2 W 1073612/334712 |
+| `make size-gate` (after volume increment) | PASS: Pico 436852/183348, Pico 2 442756/246976, Pico 2 W 1073612/334712 |
 | `make format-check` | PASS |
 | `make doc-consistency-check` | PASS |
 | `make command-registry-check` | PASS |
+| `make quality-check` (after volume increment) | PASS: baseline/doc/registry/size reports, 4193 host checks, simulator, mdev and Hub tests |
 | `git diff --check` | PASS |
 | `make lint` | PARTIAL: the `core/` clang-tidy pass includes `kbd_core.c` and reports no findings; the firmware pass fails before analysis because host clang cannot resolve newlib headers (`ctype.h`, `string.h` not found). The same failure affects untouched files such as `pipe.c`, so it is environmental and pre-existing. |
 
@@ -147,6 +148,7 @@ Keyboard repair cost: +928 text / +24 bss (Pico), +976 / +24 (Pico 2),
 2. Exercise Ctrl, Shift, Break, held keys and backlight changes on hardware;
    watch for phantom input or a stuck repeat.
 3. Continue 3.4: file associations, cancellable directory copy and
-   trash/restore on top of the volume interface.
+   trash/restore on top of the volume interface. Exercise `cp ram:NAME`
+   and `df` on the physical device when it is next connected.
 4. Add `ps`, `jobs`, `fg`, `bg` and `kill` on the existing service queues for
    3.5 once storage work is coherent.
