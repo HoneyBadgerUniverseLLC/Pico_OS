@@ -19,6 +19,7 @@ void test_glob(void);
 void test_textutil(void);
 void test_lfn(void);
 void test_history(void);
+void test_browser_page(void);
 void test_text_buffer(void);
 void test_fat(void);
 void test_datetime(void);
@@ -53,6 +54,7 @@ int main(void) {
     RUN(test_textutil);
     RUN(test_lfn);
     RUN(test_history);
+    RUN(test_browser_page);
     RUN(test_text_buffer);
     RUN(test_fat);
     RUN(test_datetime);

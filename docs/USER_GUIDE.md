@@ -132,6 +132,28 @@ first few lines of a text file with name and size. Only a small bounded
 read is performed, so large files open instantly. Keys are listed in the
 footer bar.
 
+### File browser
+
+Run `browse` for the current directory or `browse /apps` for a specific one.
+The header shows the page number and total pages. Each page holds up to 64
+entries in card order. Within a page, folders come first and names are sorted
+alphabetically. Press **?** for the key list.
+
+| Keys | Action |
+| --- | --- |
+| Up and Down or K and J | Move within the current page |
+| Left and Right or [ and ] | Previous and next page |
+| Enter or U | Open the selection or go up one directory |
+| E or X | Open the text or hex editor |
+| N or M | Create a file or folder |
+| D | Request deletion with confirmation |
+| P | Hide or show the preview for this session |
+| R or Q | Refresh or quit |
+
+Use `settings set preview off` to start with 18 rows and skip reading file
+previews. Use `settings set preview on` to restore the 12-row list with a
+preview. Both settings are stored on the SD card.
+
 ### Text editor
 
 Use `edit -f /NOTES.TXT` to open the full-screen editor on the PicoCalc LCD.

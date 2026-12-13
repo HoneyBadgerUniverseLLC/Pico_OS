@@ -21,6 +21,7 @@ typedef struct {
     char startup_app[APP_TOKEN_MAX];
     char autorun_path[APP_TOKEN_MAX];
     char theme[32];
+    bool browser_preview;
     bool editor_numbers;
     bool loaded;
 } app_settings_state_t;

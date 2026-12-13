@@ -15,8 +15,8 @@
 #include "ui/ui.h"
 #include "fat.h"
 
-/* Full-screen editor for the selected file. */
-extern void app_screen_edit(const char *path);
+#include "apps/app_internal.h"
+#include "core/browser_page.h"
 
 /* --------------------------------------------------------------------------
  * Private types
@@ -47,6 +47,9 @@ typedef struct {
     char cwd[APP_TOKEN_MAX];
     browser_entry_t items[BROWSE_ITEMS_MAX];
     int count;
+    browser_page_t page;
+    bool show_preview;
+    bool failed;
     int preview_sel;
     bool preview_dirty;
     char preview[BROWSE_PREVIEW_LINES][LCD_COLS + 1];
@@ -676,7 +679,7 @@ static void browser_collect_cb(const char *short_name, const char *long_name, ui
     browser_state_t *br = (browser_state_t *)opaque;
     if (!br || !short_name || !*short_name) return;
     if (strcmp(short_name, ".") == 0 || strcmp(short_name, "..") == 0) return;
-    if (br->count >= BROWSE_ITEMS_MAX) return;
+    if (!browser_accept(&br->page, BROWSE_ITEMS_MAX)) return;
 
     browser_entry_t *e = &br->items[br->count];
     copy_cstr(e->name, sizeof e->name, long_name ? long_name : short_name);
@@ -704,8 +707,23 @@ static void browser_sort(browser_state_t *br) {
 }
 
 static void browser_refresh(browser_state_t *br) {
-    br->count = 0;
-    if (fat_ls_ex(br->cwd, browser_collect_cb, br) == FAT_OK) browser_sort(br);
+    for (;;) {
+        br->count = 0;
+        br->page.seen = 0;
+        br->failed = fat_ls_ex(br->cwd, browser_collect_cb, br) != FAT_OK;
+        if (br->failed) {
+            br->count = 0;
+            br->page = (browser_page_t){0};
+            break;
+        }
+        if (br->count || !br->page.offset) {
+            browser_sort(br);
+            break;
+        }
+        /* Deleting the last item on a page can empty it. */
+        br->page.offset = br->page.seen ?
+            ((br->page.seen - 1) / BROWSE_ITEMS_MAX) * BROWSE_ITEMS_MAX : 0;
+    }
     br->preview_dirty = true;
 }
 
@@ -791,10 +809,14 @@ static void _browser_size(uint32_t bytes, char *out, size_t out_sz) {
 
 static void browser_render(browser_state_t *br, int sel) {
     ui_clear();
-    ui_header("Files", br->cwd);
+    char title[32];
+    snprintf(title, sizeof title, "Files %lu/%lu",
+             (unsigned long)(1 + br->page.offset / BROWSE_ITEMS_MAX),
+             (unsigned long)(br->page.seen ? 1 + (br->page.seen-1) / BROWSE_ITEMS_MAX : 1));
+    ui_header(title, br->cwd);
 
     const int top_row = 1;
-    const int list_bottom = LCD_ROWS - 8;   /* rule + 5 preview rows + footer */
+    const int list_bottom = LCD_ROWS - (br->show_preview ? 8 : 2);   /* rule + 5 preview rows + footer */
     const int visible = list_bottom - top_row + 1;
     int base = (strcmp(br->cwd, "/") != 0) ? 1 : 0;
     int page_start = 0;
@@ -827,10 +849,14 @@ static void browser_render(browser_state_t *br, int sel) {
         browser_draw_row(y, line, fg, bg);
     }
 
-    if (br->count == 0 && base == 0) {
+    if (br->failed) {
+        browser_draw_row(top_row+base, "  Read failed. R retries.", ui_color(UI_ERROR), ui_bg());
+    } else if (br->count == 0 && base == 0) {
         browser_draw_row(top_row, "  (empty directory)", ui_color(UI_MUTED), ui_bg());
     }
 
+    ui_footer("E Edit  N New  P View  ? Keys  Q Quit");
+    if (!br->show_preview) return;
     /* Separator + preview pane. */
     char rule[LCD_COLS + 1];
     memset(rule, '-', LCD_COLS);
@@ -845,56 +871,111 @@ static void browser_render(browser_state_t *br, int sel) {
         browser_draw_row(LCD_ROWS - 6 + i, br->preview[i], fg, ui_bg());
     }
 
-    ui_footer("j/k Move  E Edit  X Hex  N New  Q Quit");
+
 }
 
 void app_browse(const char *arg) {
-    browser_state_t br;
-    char path[APP_TOKEN_MAX];
-    next_token(arg, path, sizeof path);
-    if (*path) app_make_abs(path, br.cwd, sizeof br.cwd);
+    /* The listing alone nearly fills the 4 KiB stack. Keep it off the
+       stack while nested editors and filesystem calls are active. */
+    browser_state_t *br = calloc(1, sizeof *br);
+    if (!br) {
+        print_line("browse: insufficient memory");
+        return;
+    }
+    br->show_preview = app_settings_get()->browser_preview;
+    const char *path = skip_ws(arg);
+    if (strlen(path) + (*path == '/' ? 1 : strlen(_sys_cwd)+2) > sizeof _sys_cwd && *path) {
+        free(br);
+        print_line("browse: path too long");
+        return;
+    }
+    if (*path) app_make_abs(path, br->cwd, sizeof br->cwd);
     else
-        copy_cstr(br.cwd, sizeof br.cwd, _sys_cwd);
+        copy_cstr(br->cwd, sizeof br->cwd, _sys_cwd);
 
-    if (fat_is_dir(br.cwd) != FAT_OK) {
+    if (fat_is_dir(br->cwd) != FAT_OK) {
+        free(br);
         print_line("browse: path is not a directory");
         return;
     }
 
     ui_set_fullscreen(true);
-    copy_cstr(_sys_cwd, sizeof _sys_cwd, br.cwd);
-    browser_refresh(&br);
+    copy_cstr(_sys_cwd, sizeof _sys_cwd, br->cwd);
+    browser_refresh(br);
 
     int sel = 0;
     while (1) {
-        int base = (strcmp(br.cwd, "/") != 0) ? 1 : 0;
-        int total = br.count + base;
-        if (sel < 0) sel = 0;
+        int base = (strcmp(br->cwd, "/") != 0) ? 1 : 0;
+        int total = br->count + base;
+        if (sel < 0 || !total) sel = 0;
         if (sel >= total && total > 0) sel = total - 1;
-        browser_render(&br, sel);
+        browser_render(br, sel);
 
         int ch = sys_getchar();
         if (ch == 'q' || ch == 'Q' || ch == 0x03) break;
 
-        if (ch == 'j' || ch == 's' || ch == 0x0E) {
+        if (ch == '?') {
+            ui_clear();
+            ui_header("Files", "Keys");
+            static const char *const help[] = {
+                "Up/Down or K/J    Move",
+                "Left/Right or [ ] Previous/next page",
+                "Enter             Open or read",
+                "U                 Parent folder",
+                "E / X             Text / hex editor",
+                "N / M             New file / folder",
+                "D                 Delete with prompt",
+                "P                 Toggle preview",
+                "R                 Refresh",
+                "Q                 Quit"
+            };
+            for (size_t i=0; i<sizeof help/sizeof help[0]; ++i)
+                browser_draw_row((int)i+2, help[i], ui_color(UI_TEXT), ui_bg());
+            ui_footer("Press any key to return");
+            kbd_clear_repeat();
+            (void)sys_getchar();
+            continue;
+        }
+        if (ch == 'p' || ch == 'P') {
+            br->show_preview = !br->show_preview;
+            br->preview_dirty = true;
+            continue;
+        }
+        if (ch == '[' || ch == ']' || ch == 0xB6 || ch == 0xB7) {
+            if (browser_step(&br->page, BROWSE_ITEMS_MAX, (ch == '[' || ch == 0xB6) ? -1 : 1)) {
+                browser_refresh(br);
+                sel = base;
+            }
+            continue;
+        }
+        if (ch == 'j' || ch == 's' || ch == 0x0E || ch == 0xB4) {
             if (sel + 1 < total) sel++;
             continue;
         }
-        if (ch == 'k' || ch == 'w' || ch == 0x10) {
+        if (ch == 'k' || ch == 'w' || ch == 0x10 || ch == 0xB5) {
             if (sel > 0) sel--;
             continue;
         }
         if (ch == 'r' || ch == 'R') {
-            browser_refresh(&br);
+            browser_refresh(br);
             continue;
         }
         if (ch == 'u' || ch == 'U') {
             char parent[APP_TOKEN_MAX];
-            browser_parent_dir(br.cwd, parent, sizeof parent);
-            copy_cstr(br.cwd, sizeof br.cwd, parent);
-            copy_cstr(_sys_cwd, sizeof _sys_cwd, br.cwd);
-            browser_refresh(&br);
+            browser_parent_dir(br->cwd, parent, sizeof parent);
+            copy_cstr(br->cwd, sizeof br->cwd, parent);
+            copy_cstr(_sys_cwd, sizeof _sys_cwd, br->cwd);
+            br->page.offset = 0;
+            browser_refresh(br);
             sel = 0;
+            continue;
+        }
+
+        int index = browser_index(sel, base, br->count);
+        if (index >= 0 && strlen(br->cwd) + strlen(br->items[index].short_name) + 2 > sizeof _sys_cwd &&
+            (ch == 13 || ch == 10 || strchr("eExXdD", ch))) {
+            ui_footer("Path too long. Press a key");
+            (void)sys_getchar();
             continue;
         }
 
@@ -904,10 +985,9 @@ void app_browse(const char *arg) {
             if (app_read_line("", name, sizeof name) >= 0) {
                 rtrim_in_place(name);
                 if (*name) {
-                    strncpy(_sys_cwd, br.cwd, sizeof _sys_cwd - 1);
-                    _sys_cwd[sizeof _sys_cwd - 1] = '\0';
+                    copy_cstr(_sys_cwd, sizeof _sys_cwd, br->cwd);
                     char target[256];
-                    if (strlen(name) + (*name == '/' ? 1 : strlen(br.cwd)+2) > sizeof target) {
+                    if (strlen(name) + (*name == '/' ? 1 : strlen(br->cwd)+2) > sizeof target) {
                         print_line("browse: path too long");
                         continue;
                     }
@@ -916,8 +996,13 @@ void app_browse(const char *arg) {
                     if (rc == FAT_ERR_EXISTS) print_line("browse: file already exists");
                     else if (rc != FAT_OK) print_line("browse: create failed");
                     else {
-                        browser_refresh(&br);
-                        sel = total > 0 ? total - 1 : 0;
+                        browser_refresh(br);
+                        for (int i = 0; i < br->count; ++i) {
+                            if (ci_eq(name, br->items[i].name) || ci_eq(name, br->items[i].short_name)) {
+                                sel = base + i;
+                                break;
+                            }
+                        }
                     }
                 }
             }
@@ -930,31 +1015,29 @@ void app_browse(const char *arg) {
             if (app_read_line("", name, sizeof name) >= 0) {
                 rtrim_in_place(name);
                 if (*name) {
-                    strncpy(_sys_cwd, br.cwd, sizeof _sys_cwd - 1);
-                    _sys_cwd[sizeof _sys_cwd - 1] = '\0';
+                    copy_cstr(_sys_cwd, sizeof _sys_cwd, br->cwd);
                     if (sys_mkdir(name) < 0) print_line("browse: mkdir failed");
                     else
-                        browser_refresh(&br);
+                        browser_refresh(br);
                 }
             }
             continue;
         }
 
         if (ch == 'd' || ch == 'D') {
-            if (sel >= base && total > 0) {
-                browser_entry_t *ent = &br.items[sel - base];
+            if (browser_index(sel, base, br->count) >= 0) {
+                browser_entry_t *ent = &br->items[sel - base];
                 char prompt[96];
                 snprintf(prompt, sizeof prompt, "Delete %s? [y/N] ", ent->name);
                 sys_print(prompt);
                 int ok = sys_getchar();
                 sys_putchar('\n');
                 if (ok == 'y' || ok == 'Y') {
-                    strncpy(_sys_cwd, br.cwd, sizeof _sys_cwd - 1);
-                    _sys_cwd[sizeof _sys_cwd - 1] = '\0';
+                    copy_cstr(_sys_cwd, sizeof _sys_cwd, br->cwd);
                     if (sys_delete(ent->short_name) < 0) print_line("browse: delete failed");
                     else {
-                        browser_refresh(&br);
-                        if (sel > 0 && sel >= br.count + base) sel--;
+                        browser_refresh(br);
+                        if (sel > 0 && sel >= br->count + base) sel--;
                     }
                 }
             }
@@ -962,45 +1045,42 @@ void app_browse(const char *arg) {
         }
 
         if (ch == 'e' || ch == 'E' || ch == 'x' || ch == 'X') {
-            if (sel >= base && total > 0) {
-                browser_entry_t *ent = &br.items[sel - base];
+            if (browser_index(sel, base, br->count) >= 0) {
+                browser_entry_t *ent = &br->items[sel - base];
                 if (!ent->is_dir) {
                     char abs[APP_TOKEN_MAX];
-                    strncpy(_sys_cwd, br.cwd, sizeof _sys_cwd - 1);
-                    _sys_cwd[sizeof _sys_cwd - 1] = '\0';
+                    copy_cstr(_sys_cwd, sizeof _sys_cwd, br->cwd);
                     app_make_abs(ent->short_name, abs, sizeof abs);
                     if (ch == 'x' || ch == 'X') app_hexedit(abs);
                     else
                         app_screen_edit(abs);
-                    browser_refresh(&br);
+                    browser_refresh(br);
                 }
             }
             continue;
         }
 
         if (ch == '\r' || ch == '\n') {
-            if (strcmp(br.cwd, "/") != 0 && sel == 0) {
+            if (strcmp(br->cwd, "/") != 0 && sel == 0) {
                 char parent[APP_TOKEN_MAX];
-                browser_parent_dir(br.cwd, parent, sizeof parent);
-                strncpy(br.cwd, parent, sizeof br.cwd - 1);
-                br.cwd[sizeof br.cwd - 1] = '\0';
-                strncpy(_sys_cwd, br.cwd, sizeof _sys_cwd - 1);
-                _sys_cwd[sizeof _sys_cwd - 1] = '\0';
-                browser_refresh(&br);
+                browser_parent_dir(br->cwd, parent, sizeof parent);
+                copy_cstr(br->cwd, sizeof br->cwd, parent);
+                copy_cstr(_sys_cwd, sizeof _sys_cwd, br->cwd);
+                br->page.offset = 0;
+                browser_refresh(br);
                 sel = 0;
                 continue;
             }
 
-            if (sel < base) continue;
-            browser_entry_t *ent = &br.items[sel - base];
-            strncpy(_sys_cwd, br.cwd, sizeof _sys_cwd - 1);
-            _sys_cwd[sizeof _sys_cwd - 1] = '\0';
+            if (browser_index(sel, base, br->count) < 0) continue;
+            browser_entry_t *ent = &br->items[sel - base];
+            copy_cstr(_sys_cwd, sizeof _sys_cwd, br->cwd);
 
             if (ent->is_dir) {
                 if (sys_chdir(ent->short_name) == 0) {
-                    strncpy(br.cwd, _sys_cwd, sizeof br.cwd - 1);
-                    br.cwd[sizeof br.cwd - 1] = '\0';
-                    browser_refresh(&br);
+                    copy_cstr(br->cwd, sizeof br->cwd, _sys_cwd);
+                    br->page.offset = 0;
+                    browser_refresh(br);
                     sel = 0;
                 }
             } else {
@@ -1011,8 +1091,8 @@ void app_browse(const char *arg) {
         }
     }
 
-    strncpy(_sys_cwd, br.cwd, sizeof _sys_cwd - 1);
-    _sys_cwd[sizeof _sys_cwd - 1] = '\0';
+    copy_cstr(_sys_cwd, sizeof _sys_cwd, br->cwd);
+    free(br);
     ui_set_fullscreen(false);
     sys_clear();
 }
