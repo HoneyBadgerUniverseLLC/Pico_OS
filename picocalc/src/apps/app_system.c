@@ -123,43 +123,81 @@ void app_clock(const char *arg) {
     sys_clear();
 }
 
-/* Dashboard actions. Each letter matches the historical shortcut key, so a
-   single keystroke still opens the same app; arrow keys and Enter navigate
-   the list for users who do not remember the letters. */
-static const char *const _dash_labels[] = {
-    "b  Browse files",  "n  Notes",        "d  Tasks",        "p  Planner",
-    "j  Journal",       "u  Habits",       "m  Bookmarks",    "g  Games",
-    "y  Sprite editor", "z  Terminal",     "c  Calculator",   "s  Samples",
-    "t  Clock",         "h  Home launcher",
+/* Each column follows the historical shortcut order. */
+static const struct {
+    char key;
+    const char *label;
+    const char *command;
+} dashboard_items[] = {
+    {'B', "Browse files", "browse"}, {'N', "Notes", "notes"},
+    {'D', "Tasks", "todo"},          {'P', "Planner", "planner"},
+    {'J', "Journal", "journal"},     {'U', "Habits", "habits"},
+    {'M', "Bookmarks", "bookmarks"},
+    {'G', "Games", "games"},         {'Y', "Sprite editor", "sprite"},
+    {'Z', "Terminal", "term"},       {'C', "Calculator", "calc"},
+    {'S', "Samples", "samples"},     {'T', "Clock", "clock"},
+    {'H', "Home launcher", "home"},
 };
-static const char *const _dash_commands[] = {
-    "browse", "notes", "todo", "planner", "journal", "habits", "bookmarks",
-    "games",  "sprite", "term", "calc",   "samples", "clock",  "home",
-};
-static const char _dash_keys[] = "bndpjumgyzcsth";
 
-_Static_assert(sizeof _dash_labels / sizeof _dash_labels[0] ==
-                   sizeof _dash_commands / sizeof _dash_commands[0],
-               "dashboard labels and commands must match");
-_Static_assert(sizeof _dash_labels / sizeof _dash_labels[0] == sizeof _dash_keys - 1,
-               "dashboard accelerators must match the row count");
+enum { DASH_ROWS = 7, DASH_COUNT = sizeof dashboard_items / sizeof dashboard_items[0] };
+_Static_assert(DASH_COUNT == 2 * DASH_ROWS, "dashboard needs two full columns");
+
+static void dashboard_item(int index, bool selected) {
+    char line[20];
+    snprintf(line, sizeof line, "%c[%c] %-13.13s", selected ? '>' : ' ',
+             dashboard_items[index].key, dashboard_items[index].label);
+    int col = index / DASH_ROWS * (LCD_COLS / 2);
+    int row = 4 + 2 * (index % DASH_ROWS);
+    lcd_draw_str(col * LCD_CHAR_W, row * LCD_CHAR_H, line,
+                 ui_color(selected ? UI_SELECT_TEXT : UI_TEXT),
+                 selected ? ui_color(UI_SELECT_BG) : ui_bg());
+}
+
+static int dashboard_choose(int sel) {
+    const app_settings_state_t *settings = app_settings_get();
+    char battery[8], uptime[16], line[LCD_COLS + 1];
+    clockface_battery(kbd_battery_percent(), battery, sizeof battery);
+    clockface_hms(sys_time_ms(), uptime, sizeof uptime);
+    snprintf(line, sizeof line, "Battery %-4.4s        Uptime %.11s", battery, uptime);
+    ui_clear();
+    ui_header("Dashboard", *settings->device_name ? settings->device_name : "Pico/OS");
+    system_row(1, line, UI_TEXT);
+    system_row(3, "FILES & ORGANIZER   TOOLS & APPS", UI_ACCENT);
+    for (int i = 0; i < DASH_COUNT; i++) dashboard_item(i, i == sel);
+    ui_footer("Arrows move  Enter open  Esc back");
+
+    for (;;) {
+        int ch = sys_getchar();
+        if (ch == 0x1B || ch == 3 || ch == 'q' || ch == 'Q') return -1;
+        if (ch == '\r' || ch == '\n') return sel;
+        if (ch >= 'a' && ch <= 'z') ch -= 'a' - 'A';
+        for (int i = 0; i < DASH_COUNT; i++) {
+            if (ch == dashboard_items[i].key) return i;
+        }
+        int next = sel;
+        if ((ch == 0xB5 || ch == 0x10 || ch == 'K' || ch == 'W') && sel > 0) next--;
+        if ((ch == 0xB4 || ch == 0x0E) && sel + 1 < DASH_COUNT) next++;
+        if (ch == 0xB6 && sel >= DASH_ROWS) next -= DASH_ROWS;
+        if (ch == 0xB7 && sel < DASH_ROWS) next += DASH_ROWS;
+        if (next != sel) {
+            dashboard_item(sel, false);
+            dashboard_item(next, true);
+            sel = next;
+        }
+    }
+}
 
 void app_dashboard(const char *arg) {
     (void)arg;
-    const int count = (int)(sizeof _dash_labels / sizeof _dash_labels[0]);
     int sel = 0;
     for (;;) {
-        const app_settings_state_t *settings = app_settings_get();
-        char title[32];
-        char status[24];
-        snprintf(title, sizeof title, "%s",
-                 *settings->device_name ? settings->device_name : "Pico/OS");
-        clockface_status(kbd_battery_percent(), sys_time_ms(), status, sizeof status);
-
-        int choice = ui_menu_accel(title, status, _dash_labels, _dash_keys, count, sel);
-        if (choice < 0) break;
-        sel = choice;
-        if (!app_run(_dash_commands[choice], "")) mapp_run(_dash_commands[choice]);
+        ui_set_fullscreen(true);
+        sel = dashboard_choose(sel);
+        ui_set_fullscreen(false);
+        if (sel < 0) break;
+        const char *command = dashboard_items[sel].command;
+        const char *options = strcmp(command, "term") == 0 ? "-e" : "";
+        if (!app_run(command, options)) mapp_run(command);
     }
     sys_clear();
 }

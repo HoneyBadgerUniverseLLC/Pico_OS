@@ -147,8 +147,10 @@ term -l /TERM.LOG    # append the raw session to the card
 
 Supported sequences include cursor addressing, erase/insert/delete, scroll
 regions, SGR colour and attributes, save/restore, device status replies, and
-OSC title suppression. Exit with **Ctrl-]** or **Ctrl-X**; every other key,
-including Ctrl-C, is sent to the far end.
+OSC title suppression. Exit with **Ctrl-X**, **Ctrl-]**, or **Esc then Enter**.
+Press Esc twice to send a literal Escape, or Esc then Space to cancel.
+Ctrl-C goes to the remote device. The dashboard enables local echo so
+typed characters are visible. The shell command `term` defaults to echo off.
 
 ## SD Card Layout
 

@@ -20,14 +20,28 @@ static void reset_app(void) {
 }
 
 void test_app_system(void) {
-    /* Status is in the header; a letter shortcut dispatches its app. */
+    /* Status is below the header; a letter shortcut dispatches its app. */
     reset_app();
     mock_apps_push_key('b');
     mock_apps_push_key(0x1B);
     app_dashboard(NULL);
     CHECK_STR_EQ(mock_apps_last_command(), "browse");
-    CHECK(strstr(mock_lcd_captured_row(0), "82%") != NULL);
-    CHECK(strstr(mock_lcd_captured_row(0), "00:00:00") != NULL);
+    CHECK(strstr(mock_lcd_captured_row(1), "82%") != NULL);
+    CHECK(strstr(mock_lcd_captured_row(1), "00:00:00") != NULL);
+
+    CHECK(strstr(mock_lcd_captured_row(0), "Dashboard") != NULL);
+    CHECK(strstr(mock_lcd_captured_row(4), "[B] Browse files") != NULL);
+    CHECK(strstr(mock_lcd_captured_row(4), "[G] Games") != NULL);
+    CHECK(strstr(mock_lcd_captured_row(16), "[H] Home launcher") != NULL);
+
+    reset_app();
+    mock_apps_push_key(0xB7);
+    mock_apps_push_key(0xB4);
+    mock_apps_push_key('\r');
+    mock_apps_push_key(0x1B);
+    app_dashboard(NULL);
+    CHECK_STR_EQ(mock_apps_last_command(), "sprite");
+    CHECK(strstr(mock_lcd_captured_row(6), ">[Y] Sprite editor") != NULL);
 
     /* Arrow keys navigate the same list and Enter dispatches the selection. */
     reset_app();

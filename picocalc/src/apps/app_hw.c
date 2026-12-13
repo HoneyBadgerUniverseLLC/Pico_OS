@@ -164,12 +164,10 @@ static void _render_row(const vt100_t *vt, int row) {
 }
 
 static void _render_status(const term_port_t *port, bool echo, const char *log_path) {
-    char line[TERM_COLS + 1];
-    char left[24];
-    snprintf(left, sizeof left, "%s %lu 8N1", port->port < 0 ? "usb" : "uart",
-             (unsigned long)port->baud);
-    snprintf(line, sizeof line, "%-20.20s %s%s %s", left, echo ? "echo " : "     ",
-             *log_path ? "log" : "   ", "^] exit");
+    char line[TERM_COLS + 1] = {0};
+    snprintf(line, sizeof line, "%s %lu %s %s Esc menu ^X exit",
+             port->port < 0 ? "USB" : port->port ? "UART1" : "UART0",
+             (unsigned long)port->baud, echo ? "Echo" : "    ", *log_path ? "Log" : "   ");
 
     uint32_t fg = ui_color(UI_STATUS_TEXT);
     uint32_t bg = ui_color(UI_STATUS_BG);
@@ -185,7 +183,7 @@ static void _term_help(void) {
     ui_line(UI_MUTED, "  -b  baud rate: 300..921600 (default 115200)");
     ui_line(UI_MUTED, "  -e  local echo (useful when the far end does not echo)");
     ui_line(UI_MUTED, "  -l  append the raw session to FILE on the SD card");
-    ui_line(UI_MUTED, "  Exit with Ctrl-] or Ctrl-X.");
+    ui_line(UI_MUTED, "  Esc menu, Ctrl-X or Ctrl-] exits.");
 }
 
 void app_term(const char *arg) {
@@ -286,8 +284,9 @@ void app_term(const char *arg) {
     _render_status(&port, echo, log_path);
 
     uint8_t rx[TERM_RX_CHUNK];
-    bool running = true;
-    while (running) {
+    bool exit_menu = false;
+    for (;;) {
+        watchdog_update();
         int got = 0;
         if (port.port < 0) {
             if (g_hw->cdc_read) got = g_hw->cdc_read(rx, sizeof rx);
@@ -309,6 +308,18 @@ void app_term(const char *arg) {
         int key = kbd_getc();
         if (key >= 0) {
             if (key == 0x1D || key == 24) break; /* Ctrl-] or Ctrl-X */
+            if (exit_menu) {
+                if (key == '\r' || key == '\n') break;
+                exit_menu = false;
+                _render_status(&port, echo, log_path);
+                if (key != 0x1B) continue;
+            } else if (key == 0x1B) {
+                exit_menu = true;
+                lcd_draw_str(0, TERM_STATUS_ROW * LCD_CHAR_H,
+                             "Enter exit  Esc send Esc  Other cancel  ",
+                             ui_color(UI_STATUS_TEXT), ui_color(UI_STATUS_BG));
+                continue;
+            }
             char ch = (char)key;
             _term_send(&sink, &ch, 1);
             if (echo) {
@@ -321,10 +332,10 @@ void app_term(const char *arg) {
             }
         }
 
-        watchdog_update();
         if (got == 0 && key < 0) sleep_ms(5);
     }
 
+    kbd_clear_repeat();
     if (port.port >= 0 && g_hw->uart_close) g_hw->uart_close(port.port);
     lcd_cursor_enable(false, false);
     ui_set_fullscreen(false);
