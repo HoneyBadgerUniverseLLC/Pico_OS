@@ -1,4 +1,6 @@
 #include "core/filehash.h"
+#include "core/workspace.h"
+#include <stdlib.h>
 #include "core/lfn.h"
 #include "core/sha256.h"
 #include "fat.h"
@@ -129,6 +131,43 @@ void test_fat(void) {
     CHECK_EQ(fat_ls("/", capture_entry, &partition_listing), FAT_OK);
     CHECK_EQ(partition_listing.count, 1);
     CHECK_STR_EQ(partition_listing.name, "PART.TXT");
+
+    /* A reset after an interrupted checkpoint must leave a complete
+       recoverable draft and the independently saved original. */
+    size_t bytes = sizeof(checkpoint_t) + 8192;
+    checkpoint_t *draft = calloc(1, bytes);
+    CHECK(draft != NULL);
+    if (!draft) return;
+    for (int limit = 0; limit <= 100; limit += 5) {
+        format_fake_fat16();
+        CHECK_EQ(fat_mount(), FAT_OK);
+        CHECK_EQ(fat_create("/ORIG.TXT", contents, sizeof contents), FAT_OK);
+        memcpy(draft->magic, "PICOED1", 8);
+        strcpy(draft->path, "/ORIG.TXT");
+        draft->dirty = 1;
+        draft->pos = 8192;
+        memset(draft->text, 'a', 8192);
+        checkpoint_hash(draft, bytes, draft->digest);
+        CHECK_EQ(fat_write_atomic("/HBEDIT.SES", (uint8_t *)draft, (uint32_t)bytes), FAT_OK);
+        draft->pos = 4096;
+        memset(draft->text, 'b', 8192);
+        checkpoint_hash(draft, bytes, draft->digest);
+        writes_left = limit;
+        fat_result_t rc = fat_write_atomic("/HBEDIT.SES", (uint8_t *)draft, (uint32_t)bytes);
+        writes_left = -1;
+        memset(draft, 0, bytes);
+        CHECK_EQ(fat_mount(), FAT_OK);
+        CHECK_EQ(fat_open("/HBEDIT.SES", &file), FAT_OK);
+        CHECK_EQ(file.size, bytes);
+        CHECK_EQ(fat_read(&file, draft, (uint32_t)bytes), (int32_t)bytes);
+        CHECK(checkpoint_valid(draft, bytes, 8192));
+        CHECK_EQ(draft->pos, rc == FAT_OK ? 4096 : 8192);
+        CHECK_EQ(draft->text[8191], rc == FAT_OK ? 'b' : 'a');
+        CHECK_EQ(fat_open("/ORIG.TXT", &file), FAT_OK);
+        CHECK_EQ(fat_read(&file, received, sizeof contents), sizeof contents);
+        CHECK(memcmp(received, contents, sizeof contents) == 0);
+    }
+    free(draft);
 
     /* Cut power at successive sector boundaries, including publication and
        reclamation. The visible long-name file must be entirely old or new. */
