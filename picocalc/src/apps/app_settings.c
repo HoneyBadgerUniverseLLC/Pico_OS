@@ -19,12 +19,15 @@
 
 #define SETTINGS_FILE    "/SETTINGS.CFG"
 static app_settings_state_t g_settings;
+static bool settings_read_failed;
 
 static void settings_reset_defaults(void) {
     memset(&g_settings, 0, sizeof g_settings);
     g_settings.backlight = 128;
     g_settings.editor_numbers = true;
     g_settings.browser_preview = true;
+    g_settings.track_recent = true;
+    documents_clear();
     copy_cstr(g_settings.device_name, sizeof g_settings.device_name, "PicoCalc");
     copy_cstr(g_settings.notes_path, sizeof g_settings.notes_path, "/NOTES.TXT");
     copy_cstr(g_settings.home_path, sizeof g_settings.home_path, "/");
@@ -46,7 +49,11 @@ static void settings_apply_pair(const char *key, const char *value) {
     const char *v = skip_ws(value ? value : "");
     if (!key || !*key) return;
 
-    if (ci_eq(key, "preview")) {
+    if (ci_eq(key, "recent")) {
+        if (ci_eq(v, "on") || ci_eq(v, "off")) g_settings.track_recent = ci_eq(v, "on");
+    } else if (ci_eq(key, "text")) {
+        if (ci_eq(v, "edit") || ci_eq(v, "read")) g_settings.edit_text = ci_eq(v, "edit");
+    } else if (ci_eq(key, "preview")) {
         if (ci_eq(v, "on") || ci_eq(v, "off")) g_settings.browser_preview = ci_eq(v, "on");
     } else if (ci_eq(key, "numbers")) {
         if (ci_eq(v, "on") || ci_eq(v, "off")) g_settings.editor_numbers = ci_eq(v, "on");
@@ -100,14 +107,21 @@ static void settings_apply_live(void) {
 
 static bool settings_load(bool verbose) {
     char *buf = (char *)g_app_io_buf;
-    int n = sys_fread(SETTINGS_FILE, buf, APP_READ_MAX);
-    if (n < 0) {
-        g_settings.loaded = false;
-        if (verbose) print_line("settings: using defaults");
-        settings_apply_live();
+    fat_file_t file;
+    fat_result_t rc = fat_open(SETTINGS_FILE, &file);
+    settings_read_failed = rc != FAT_ERR_NOTFOUND;
+    if (rc == FAT_ERR_NOTFOUND) {
+        if (verbose) print_line("settings: no saved preferences");
         return false;
     }
-
+    if (rc != FAT_OK || file.size >= APP_READ_MAX ||
+        (file.size && fat_read(&file, buf, file.size) != (int32_t)file.size) ||
+        memchr(buf, 0, file.size)) {
+        if (verbose) print_line("settings: read failed or invalid file");
+        return false;
+    }
+    settings_read_failed = false;
+    int n = (int)file.size;
     settings_reset_defaults();
     buf[n] = '\0';
 
@@ -129,8 +143,12 @@ static bool settings_load(bool verbose) {
     return true;
 }
 
-static bool settings_save(bool verbose) {
+static bool settings_write(const app_settings_state_t *st, bool verbose) {
     char *buf = (char *)g_app_io_buf;
+    if (settings_read_failed) {
+        if (verbose) print_line("settings: reload with settings load before saving");
+        return false;
+    }
     int n = snprintf(buf, APP_READ_MAX,
                      "# Pico/OS settings\n"
                      "NAME=%s\n"
@@ -141,16 +159,20 @@ static bool settings_save(bool verbose) {
                      "AUTORUN=%s\n"
                      "THEME=%s\n"
                      "NUMBERS=%s\n"
-                     "PREVIEW=%s\n",
-                     *g_settings.device_name ? g_settings.device_name : "PicoCalc",
-                     g_settings.backlight,
-                     *g_settings.home_path ? g_settings.home_path : "/",
-                     *g_settings.notes_path ? g_settings.notes_path : "/NOTES.TXT",
-                     *g_settings.startup_app ? g_settings.startup_app : "none",
-                     *g_settings.autorun_path ? g_settings.autorun_path : "none",
-                     *g_settings.theme ? g_settings.theme : "noir",
-                     g_settings.editor_numbers ? "on" : "off",
-                     g_settings.browser_preview ? "on" : "off");
+                     "PREVIEW=%s\n"
+                     "TEXT=%s\n"
+                     "RECENT=%s\n",
+                     *st->device_name ? st->device_name : "PicoCalc",
+                     st->backlight,
+                     *st->home_path ? st->home_path : "/",
+                     *st->notes_path ? st->notes_path : "/NOTES.TXT",
+                     *st->startup_app ? st->startup_app : "none",
+                     *st->autorun_path ? st->autorun_path : "none",
+                     *st->theme ? st->theme : "noir",
+                     st->editor_numbers ? "on" : "off",
+                     st->browser_preview ? "on" : "off",
+                     st->edit_text ? "edit" : "read",
+                     st->track_recent ? "on" : "off");
     if (n < 0 || n >= (int)APP_READ_MAX) {
         if (verbose) print_line("settings: buffer overflow while saving");
         return false;
@@ -159,10 +181,58 @@ static bool settings_save(bool verbose) {
         if (verbose) print_line("settings: save failed");
         return false;
     }
-    g_settings.loaded = true;
     if (verbose) ui_ok("settings saved");
     ui_notify("settings saved");
     return true;
+}
+
+static bool settings_save(bool verbose) {
+    if (!settings_write(&g_settings, verbose)) return false;
+    g_settings.loaded = true;
+    return true;
+}
+
+void app_prefs(const char *arg) {
+    (void)arg;
+    app_settings_state_t *draft = malloc(sizeof *draft);
+    if (!draft) { print_line("prefs: out of memory"); return; }
+    *draft = g_settings;
+    int sel = 0, theme = ui_theme_current();
+    for (;;) {
+        char labels[6][40];
+        snprintf(labels[0], 40, "Theme          %.22s", draft->theme);
+        snprintf(labels[1], 40, "Backlight      %d", draft->backlight);
+        snprintf(labels[2], 40, "Line numbers   %s", draft->editor_numbers ? "On" : "Off");
+        snprintf(labels[3], 40, "File preview   %s", draft->browser_preview ? "On" : "Off");
+        snprintf(labels[4], 40, "Text files     %s", draft->edit_text ? "Editor" : "Reader");
+        snprintf(labels[5], 40, "Recent files   %s", draft->track_recent ? "On" : "Off");
+        const char *rows[] = {labels[0], labels[1], labels[2], labels[3], labels[4], labels[5],
+                              "Save and close", "Cancel"};
+        sel = ui_menu("Preferences", "Enter changes value", rows, 8, sel);
+        ui_clear();
+        if (sel < 0 || sel == 7) break;
+        if (sel == 0 && ui_theme_count() > 0) {
+            theme = (theme+1) % ui_theme_count();
+            copy_cstr(draft->theme, sizeof draft->theme, ui_theme_name(theme));
+        } else if (sel == 1) {
+            draft->backlight = draft->backlight >= 255 ? 0 :
+                draft->backlight >= 224 ? 255 : draft->backlight + 32;
+        } else if (sel == 2) draft->editor_numbers = !draft->editor_numbers;
+        else if (sel == 3) draft->browser_preview = !draft->browser_preview;
+        else if (sel == 4) draft->edit_text = !draft->edit_text;
+        else if (sel == 5) draft->track_recent = !draft->track_recent;
+        else if (sel == 6) {
+            if (settings_write(draft, true)) {
+                g_settings = *draft;
+                g_settings.loaded = true;
+                if (!g_settings.track_recent) documents_clear();
+                kbd_set_backlight((uint8_t)g_settings.backlight);
+                (void)theme_apply_by_name(g_settings.theme);
+            }
+            break;
+        }
+    }
+    free(draft);
 }
 
 static void settings_show(void) {
@@ -172,6 +242,8 @@ static void settings_show(void) {
     ui_label_value("name", *g_settings.device_name ? g_settings.device_name : "PicoCalc");
     snprintf(value, sizeof value, "%d", g_settings.backlight);
     ui_label_value("backlight", value);
+    ui_label_value("recent", g_settings.track_recent ? "on" : "off");
+    ui_label_value("text", g_settings.edit_text ? "edit" : "read");
     ui_label_value("preview", g_settings.browser_preview ? "on" : "off");
     ui_label_value("numbers", g_settings.editor_numbers ? "on" : "off");
     ui_label_value("home", *g_settings.home_path ? g_settings.home_path : "/");
@@ -217,10 +289,23 @@ void app_settings(const char *arg) {
 
     s = skip_ws(s);
     if (!*key || !*s) {
-        print_line("usage: settings set [backlight|home|notes|startup|autorun|theme|numbers|preview] VALUE");
+        print_line("usage: settings set [backlight|home|notes|startup|autorun|theme|numbers|preview|text|recent] VALUE");
         return;
     }
 
+    if (ci_eq(key, "text") || ci_eq(key, "recent")) {
+        bool text = ci_eq(key, "text");
+        if (text ? (!ci_eq(s, "edit") && !ci_eq(s, "read")) : (!ci_eq(s, "on") && !ci_eq(s, "off"))) {
+            print_line(text ? "usage: settings set text edit|read" : "usage: settings set recent on|off");
+            return;
+        }
+        bool *option = text ? &g_settings.edit_text : &g_settings.track_recent;
+        bool previous = *option;
+        settings_apply_pair(key, s);
+        if (!settings_save(true)) *option = previous;
+        else if (!g_settings.track_recent) documents_clear();
+        return;
+    }
     if (ci_eq(key, "numbers") || ci_eq(key, "preview")) {
         if (!ci_eq(s, "on") && !ci_eq(s, "off")) {
             print_line("usage: settings set [numbers|preview] on|off");
@@ -335,7 +420,7 @@ bool app_settings_is_fresh(void) {
     /* Probe with fat_open rather than a zero-length read: a successful read
        of nothing returns 0, which is indistinguishable from an empty file. */
     fat_file_t file;
-    return fat_open(SETTINGS_FILE, &file) != FAT_OK;
+    return fat_open(SETTINGS_FILE, &file) == FAT_ERR_NOTFOUND;
 }
 
 bool app_settings_apply_onboarding(const char *name, const char *theme, int backlight) {

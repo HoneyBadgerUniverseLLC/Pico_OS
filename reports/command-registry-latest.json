@@ -420,6 +420,10 @@
     "source": "shell completion"
   },
   {
+    "name": "open",
+    "source": "shell completion"
+  },
+  {
     "name": "pager",
     "source": "shell completion"
   },
@@ -464,6 +468,10 @@
     "source": "shell completion"
   },
   {
+    "name": "prefs",
+    "source": "shell completion"
+  },
+  {
     "name": "printf",
     "source": "shell completion"
   },
@@ -489,6 +497,10 @@
   },
   {
     "name": "reboot",
+    "source": "shell completion"
+  },
+  {
+    "name": "recent",
     "source": "shell completion"
   },
   {

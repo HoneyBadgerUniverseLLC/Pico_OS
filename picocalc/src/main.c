@@ -977,6 +977,9 @@ static void cmd_help(const char *arg) {
         out_str("  planner           Dated agenda\n");
         out_str("  habits            Habit tracker with streaks\n");
         out_str("  bookmarks         Saved path/app bookmarks\n");
+        out_str("  prefs             System preferences menu\n");
+        out_str("  recent            Recent documents [list|1-6|clear]\n");
+        out_str("  open FILE         Open document by type\n");
         out_str("  settings          Device preferences (backlight, theme, paths)\n");
         return;
     }
@@ -1888,7 +1891,7 @@ bool sys_output_captured(void) {
     X("games", "apps") X("game", "apps") X("dice", "apps") X("coin", "apps") X("guess", "apps") \
     X("snake", "apps") X("sprite", "apps") X("terminal", "apps") X("term", "apps") X("tty", "apps") \
     X("serial", "apps") X("rawterm", "apps") X("home", "apps") X("launcher", "apps") X("dashboard", "apps") \
-    X("status", "apps") X("sysmon", "apps") X("monitor", "apps") X("settings", "apps") \
+    X("status", "apps") X("sysmon", "apps") X("monitor", "apps") X("prefs", "apps") X("recent", "apps") X("open", "apps") X("settings", "apps") \
     X("set", "shell") X("todo", "apps") X("tasks", "apps") X("planner", "apps") X("agenda", "apps") \
     X("plan", "apps") X("samples", "apps") X("demos", "apps") X("clock", "time") X("cal", "time") \
     X("calendar", "time") X("basic", "apps") X("tcc", "apps") X("tinyc", "apps") X("script", "shell") \

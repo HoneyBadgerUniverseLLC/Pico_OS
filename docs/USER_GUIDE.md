@@ -114,6 +114,43 @@ Text processing commands:
 
 ## 5. Interactive File Tools
 
+### System preferences
+
+Run `prefs`. Move with the arrows or J and K. Enter cycles through the
+choices for theme, backlight, editor line numbers, file preview, text
+handling and recent documents. Choose **Save and close** to write the
+settings to the SD card. Press Q or Esc to discard changes. The existing
+`settings` command shows the saved options and paths.
+
+### Opening documents
+
+Use `open /NOTES.TXT` or select a file in the browser and press Enter.
+These actions never run programs. Press V in the browser for read-only
+access regardless of the editor preference.
+
+| Extensions | Default action |
+| --- | --- |
+| TXT, BAS, C, H, MD, CFG, INI, FTH, PIL, CSV | Text reader. Use `settings set text edit` for the full-screen editor |
+| BIN, MAPP, BITE, UF2, ELF, BMP, PNG, WAV, ZIP | Read-only hex viewer |
+| Other names, including files without an extension | Text reader |
+
+Use `settings set text read` to restore the reader. Files larger than the
+editor buffer open in the reader. In the reader, Space advances a page,
+A returns to the beginning, H switches between hex and text, and Q exits.
+The reader displays printable ASCII and substitutes dots for other bytes.
+
+### Recent documents
+
+Run `recent` for the menu or `recent list` for numbered paths over serial.
+Use `recent 1` to reopen the newest entry. The list holds up to six distinct
+paths from the reader and full-screen editor. Existing files are recorded
+when opened and new files after saving. Browser paths can use FAT aliases.
+The list is held in RAM and resets on restart or settings reload.
+
+Use `recent clear` to empty the list or `settings set recent off` to clear
+and disable it. Use `settings set recent on` to enable it again. This option
+does not change the shell's separate command history.
+
 ### File browser
 
 Run:

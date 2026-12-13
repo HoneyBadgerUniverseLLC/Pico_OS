@@ -920,7 +920,8 @@ void app_browse(const char *arg) {
             static const char *const help[] = {
                 "Up/Down or K/J    Move",
                 "Left/Right or [ ] Previous/next page",
-                "Enter             Open or read",
+                "Enter             Open by type",
+                "V                 Read only",
                 "U                 Parent folder",
                 "E / X             Text / hex editor",
                 "N / M             New file / folder",
@@ -973,7 +974,7 @@ void app_browse(const char *arg) {
 
         int index = browser_index(sel, base, br->count);
         if (index >= 0 && strlen(br->cwd) + strlen(br->items[index].short_name) + 2 > sizeof _sys_cwd &&
-            (ch == 13 || ch == 10 || strchr("eExXdD", ch))) {
+            (ch == 13 || ch == 10 || strchr("eExXdDvV", ch))) {
             ui_footer("Path too long. Press a key");
             (void)sys_getchar();
             continue;
@@ -1060,7 +1061,7 @@ void app_browse(const char *arg) {
             continue;
         }
 
-        if (ch == '\r' || ch == '\n') {
+        if (ch == 'v' || ch == 'V' || ch == '\r' || ch == '\n') {
             if (strcmp(br->cwd, "/") != 0 && sel == 0) {
                 char parent[APP_TOKEN_MAX];
                 browser_parent_dir(br->cwd, parent, sizeof parent);
@@ -1086,7 +1087,8 @@ void app_browse(const char *arg) {
             } else {
                 char abs[APP_TOKEN_MAX];
                 app_make_abs(ent->short_name, abs, sizeof abs);
-                app_pager(abs);
+                documents_open(abs, ent->name, ch == 'v' || ch == 'V');
+                browser_refresh(br);
             }
         }
     }

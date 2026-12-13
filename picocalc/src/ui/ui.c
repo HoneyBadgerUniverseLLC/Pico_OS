@@ -416,9 +416,9 @@ int ui_menu(const char *title, const char *subtitle,
 
         int ch = sys_getchar();
         if (ch == 'q' || ch == 'Q' || ch == 0x1B || ch == 0x03) break;
-        if (ch == 'k' || ch == 'w' || ch == 0x10) {
+        if (ch == 'k' || ch == 'w' || ch == 0x10 || ch == 0xB5) {
             if (sel > 0) sel--;
-        } else if (ch == 'j' || ch == 's' || ch == 0x0E) {
+        } else if (ch == 'j' || ch == 's' || ch == 0x0E || ch == 0xB4) {
             if (sel + 1 < count) sel++;
         } else if (ch == '\r' || ch == '\n') {
             result = sel;

@@ -390,4 +390,7 @@ See `/apps/SPIRAL.FTH` in the starter pack.
 
 | Command            | Description                                              |
 |--------------------|----------------------------------------------------------|
+| `prefs` | Edit system preferences, then save or cancel |
+| `open FILE` | Open a document by type without executing it |
+| `recent` | Choose a recent document, list paths, reopen by number or clear the list |
 | `settings` / `set` | Global settings app (theme, brightness, etc.)            |

@@ -96,6 +96,7 @@ static bool save_screen(screen_t *s) {
         g_app_io_buf[n++] = (uint8_t)b->data[i];
     }
     if (fat_write_atomic(s->path, g_app_io_buf, (uint32_t)n) != FAT_OK) return false;
+    documents_note(s->path);
     b->dirty = false;
     b->other_dirty = true;
     return true;
@@ -205,6 +206,7 @@ void app_screen_edit(const char *path) {
             b->data[b->len++] = (char)c;
         }
         if (lf && s->crlf) goto fail;
+        documents_note(s->path);
     } else if (rc != FAT_ERR_NOTFOUND) goto fail;
     bool cursor = lcd_cursor_enabled(), block = lcd_cursor_is_block();
     lcd_cursor_enable(false, false);
