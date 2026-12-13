@@ -20,6 +20,7 @@ SRC_DIR := ../src
 SOURCES := \
 	$(SRC_DIR)/apps/app_shared.c \
 	$(SRC_DIR)/apps/app_productivity.c \
+	$(SRC_DIR)/apps/app_langs.c \
 	$(SRC_DIR)/core/expr.c \
 	$(SRC_DIR)/core/shell_parse.c \
 	$(SRC_DIR)/core/path_util.c \

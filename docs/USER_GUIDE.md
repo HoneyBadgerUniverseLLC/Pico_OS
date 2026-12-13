@@ -605,10 +605,11 @@ tcc /TEST.TC
 Tiny C supports integer-oriented experiments such as:
 
 - variable declarations
-- small arrays
-- arithmetic and bitwise operations
+- small arrays, including `a[i]` and `a[j + 1]` expressions
+- arithmetic, bitwise, shift (`<<`, `>>`) and `~` operations
 - `if` statements
 - `while` and `for (init; cond; step)` loops
+- braced `{ ... }` blocks, including nested blocks
 - `break` and `continue`
 - `print`, `puts`, `vars`, and `clear`
 
@@ -622,9 +623,11 @@ vars
 ```
 
 Separate several statements on one line with `;`; semicolons inside a
-`for (...)` header or a string literal are left alone. File diagnostics
+`for (...)` header, a braced block or a string literal are left alone.
+Statements and braced blocks may span several lines. File diagnostics
 name the failing line. A loop stops after 1024 iterations, and Ctrl-C
-interrupts a running loop.
+interrupts a running loop. Every bundled Tiny C sample runs on the host
+test harness.
 
 ## 12. Network Commands (Pico 2W Only)
 

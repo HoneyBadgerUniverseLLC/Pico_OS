@@ -57,6 +57,7 @@ typedef struct {
 static int expr_lookup_tinyc(void *ctx, const char *name, size_t len);
 static int expr_lookup_basic(void *ctx, const char *name, size_t len);
 static void tinyc_set_var(tinyc_env_t *env, const char *name, int value);
+static int tinyc_eval(const char *expr, bool *ok);
 static void tinyc_show_vars(void);
 
 static basic_line_t *g_basic_program;
@@ -65,7 +66,31 @@ static int g_basic_count = 0;
 static basic_env_t g_basic_env;
 static tinyc_env_t g_tinyc_env;
 static int g_tinyc_line;
+static char g_tinyc_block[1024];
 #define TINYC_LINE_STMTS 8
+
+/* Net brace depth of a line, ignoring strings and // comments. */
+static int tinyc_brace_delta(const char *s) {
+    int delta = 0;
+    bool quoted = false;
+    bool escaped = false;
+    for (; *s; s++) {
+        if (quoted) {
+            if (escaped) escaped = false;
+            else if (*s == '\\') escaped = true;
+            else if (*s == '"') quoted = false;
+        } else if (*s == '"') {
+            quoted = true;
+        } else if (s[0] == '/' && s[1] == '/') {
+            break;
+        } else if (*s == '{') {
+            delta++;
+        } else if (*s == '}') {
+            delta--;
+        }
+    }
+    return delta;
+}
 
 static void tinyc_exec_line(char *line);
 
@@ -174,7 +199,7 @@ void app_calc(const char *arg) {
             p = skip_ws(p);
             if (*p == '=' && p[1] != '=') {
                 bool ok = false;
-                int value = expr_eval(p + 1, expr_lookup_tinyc, &g_tinyc_env, &ok);
+                int value = tinyc_eval(p + 1, &ok);
                 if (!ok) { print_line("calc: bad expression"); return; }
                 tinyc_set_var(&g_tinyc_env, name, value);
                 tinyc_set_var(&g_tinyc_env, "ans", value);
@@ -185,7 +210,7 @@ void app_calc(const char *arg) {
             }
         }
         bool ok = false;
-        int value = expr_eval(s, expr_lookup_tinyc, &g_tinyc_env, &ok);
+        int value = tinyc_eval(s, &ok);
         if (!ok) { print_line("calc: bad expression"); return; }
         tinyc_set_var(&g_tinyc_env, "ans", value);
         char out[48];
@@ -212,7 +237,7 @@ void app_calc(const char *arg) {
     }
 }
 
-static const char *sample_body(const char *name, const char **default_path, const char **kind) {
+const char *app_sample_body(const char *name, const char **default_path, const char **kind) {
     if (!name || !*name || ci_eq(name, "list")) return NULL;
 
     if (ci_eq(name, "hello.bas") || ci_eq(name, "hello") || ci_eq(name, "basic-hello")) {
@@ -540,25 +565,20 @@ static const char *sample_body(const char *name, const char **default_path, cons
     if (ci_eq(name, "roman.tc") || ci_eq(name, "romantc")) {
         if (default_path) *default_path = "ROMAN.TC";
         if (kind) *kind = "tinyc";
-        return "int to_roman(int n) {\n"
-               "  int vals[7];\n"
-               "  vals[0]=1000; vals[1]=500; vals[2]=100;\n"
-               "  vals[3]=50;   vals[4]=10;  vals[5]=5; vals[6]=1;\n"
-               "  print(\"Roman numerals 1-20:\");\n"
-               "  int i = 1;\n"
-               "  while (i <= 20) {\n"
-               "    int v = i;\n"
-               "    print(v);\n"
-               "    i = i + 1;\n"
-               "  }\n"
-               "  return 0;\n"
-               "}\n"
-               "to_roman(0);\n";
+        return "int vals[7];\n"
+               "vals[0]=1000; vals[1]=500; vals[2]=100;\n"
+               "vals[3]=50;   vals[4]=10;  vals[5]=5; vals[6]=1;\n"
+               "print(\"Roman numeral values:\");\n"
+               "int i = 0;\n"
+               "while (i < 7) {\n"
+               "  print(vals[i]);\n"
+               "  i = i + 1;\n"
+               "}\n";
     }
     if (ci_eq(name, "stack.tc") || ci_eq(name, "stackdemo")) {
         if (default_path) *default_path = "STACK.TC";
         if (kind) *kind = "tinyc";
-        return "/* Stack simulation using an array */\n"
+        return "// Stack simulation using an array\n"
                "int stk[16];\n"
                "int top = 0;\n"
                "stk[top] = 10; top = top + 1;\n"
@@ -573,7 +593,7 @@ static const char *sample_body(const char *name, const char **default_path, cons
     if (ci_eq(name, "sieve2.tc") || ci_eq(name, "primesieve")) {
         if (default_path) *default_path = "SIEVE2.TC";
         if (kind) *kind = "tinyc";
-        return "/* Sieve of Eratosthenes up to 100 */\n"
+        return "// Sieve of Eratosthenes up to 100\n"
                "int a[101];\n"
                "int i = 0;\n"
                "while (i <= 100) { a[i] = 1; i = i + 1; }\n"
@@ -623,7 +643,7 @@ void app_samples(const char *arg) {
         print_line("    bits.tc     - bitwise AND/OR/XOR/shift demo");
         print_line("    sort.tc     - bubble sort of 8 integers");
         print_line("    fib.tc      - Fibonacci sequence in C");
-        print_line("    roman.tc    - Roman numerals demo");
+        print_line("    roman.tc    - Roman numeral value table");
         print_line("    stack.tc    - stack simulation with an array");
         print_line("    sieve2.tc   - primes up to 100 (compact version)");
         print_line("  Other:");
@@ -637,7 +657,7 @@ void app_samples(const char *arg) {
         next_token(s, name, sizeof name);
         const char *def = NULL;
         const char *kind = NULL;
-        const char *body = sample_body(name, &def, &kind);
+        const char *body = app_sample_body(name, &def, &kind);
         if (!body) {
             print_line("samples: unknown sample");
             return;
@@ -651,7 +671,7 @@ void app_samples(const char *arg) {
         next_token(s, path, sizeof path);
         const char *def = NULL;
         const char *kind = NULL;
-        const char *body = sample_body(name, &def, &kind);
+        const char *body = app_sample_body(name, &def, &kind);
         if (!body) {
             print_line("samples: unknown sample");
             return;
@@ -671,7 +691,7 @@ void app_samples(const char *arg) {
         next_token(s, name, sizeof name);
         const char *def = NULL;
         const char *kind = NULL;
-        const char *body = sample_body(name, &def, &kind);
+        const char *body = app_sample_body(name, &def, &kind);
         if (!body) {
             print_line("samples: unknown sample");
             return;
@@ -735,8 +755,16 @@ static int tinyc_get_value(tinyc_env_t *env, const char *token) {
         name[len] = '\0';
         int idx = tinyc_find_var(env, name, strlen(name));
         if (idx < 0 || !env->vars[idx].is_array) return 0;
-        int slot = atoi(br + 1);
-        if (slot < 0 || slot >= env->vars[idx].array_len) return 0;
+        char *close = strchr(br + 1, ']');
+        if (!close) return 0;
+        size_t ilen = (size_t)(close - (br + 1));
+        char index_expr[64];
+        if (ilen >= sizeof index_expr) return 0;
+        memcpy(index_expr, br + 1, ilen);
+        index_expr[ilen] = '\0';
+        bool index_ok = false;
+        int slot = tinyc_eval(index_expr, &index_ok);
+        if (!index_ok || slot < 0 || slot >= env->vars[idx].array_len) return 0;
         return env->vars[idx].array[slot];
     }
 
@@ -776,8 +804,16 @@ static void tinyc_set_var(tinyc_env_t *env, const char *name, int value) {
     if (idx < 0) return;
 
     if (br) {
-        int slot = atoi(br + 1);
-        if (slot >= 0 && slot < 16) {
+        char *close = strchr(br + 1, ']');
+        if (!close) return;
+        size_t ilen = (size_t)(close - (br + 1));
+        char index_expr[64];
+        if (ilen >= sizeof index_expr) return;
+        memcpy(index_expr, br + 1, ilen);
+        index_expr[ilen] = '\0';
+        bool index_ok = false;
+        int slot = tinyc_eval(index_expr, &index_ok);
+        if (index_ok && slot >= 0 && slot < 16) {
             env->vars[idx].is_array = true;
             if (slot + 1 > env->vars[idx].array_len) env->vars[idx].array_len = slot + 1;
             env->vars[idx].array[slot] = value;
@@ -785,6 +821,65 @@ static void tinyc_set_var(tinyc_env_t *env, const char *name, int value) {
     } else {
         env->vars[idx].value = value;
     }
+}
+
+/* Evaluate an expression after replacing array references (a[i], a[j+1])
+   with their integer values. expr_eval itself only reads scalars. */
+static int tinyc_eval_depth(const char *expr, bool *ok, int depth) {
+    if (ok) *ok = false;
+    if (!expr || depth > 4) return 0;
+
+    char expanded[APP_TOKEN_MAX];
+    size_t out = 0;
+    for (const char *p = expr; *p;) {
+        if (isalpha((unsigned char)*p) || *p == '_') {
+            const char *name = p;
+            while (isalnum((unsigned char)*p) || *p == '_') p++;
+            size_t nlen = (size_t)(p - name);
+            if (*p == '[') {
+                const char *close = strchr(p + 1, ']');
+                if (close) {
+                    size_t ilen = (size_t)(close - (p + 1));
+                    char index_expr[64];
+                    if (ilen < sizeof index_expr) {
+                        memcpy(index_expr, p + 1, ilen);
+                        index_expr[ilen] = '\0';
+                        bool index_ok = false;
+                        int index = tinyc_eval_depth(index_expr, &index_ok, depth + 1);
+                        int vi = tinyc_find_var(&g_tinyc_env, name, nlen);
+                        int value = 0;
+                        if (index_ok && vi >= 0 && g_tinyc_env.vars[vi].is_array &&
+                            index >= 0 && index < g_tinyc_env.vars[vi].array_len) {
+                            value = g_tinyc_env.vars[vi].array[index];
+                        }
+                        char number[16];
+                        int n = snprintf(number, sizeof number, "%d", value);
+                        if (n < 0 || out + (size_t)n + 1 >= sizeof expanded) return 0;
+                        memcpy(expanded + out, number, (size_t)n);
+                        out += (size_t)n;
+                        p = close + 1;
+                        continue;
+                    }
+                }
+            }
+            if (out + nlen + 1 >= sizeof expanded) return 0;
+            memcpy(expanded + out, name, nlen);
+            out += nlen;
+            continue;
+        }
+        if (out + 2 >= sizeof expanded) return 0;
+        expanded[out++] = *p++;
+    }
+    expanded[out] = '\0';
+
+    bool parsed = false;
+    int value = expr_eval(expanded, expr_lookup_tinyc, &g_tinyc_env, &parsed);
+    if (ok) *ok = parsed;
+    return parsed ? value : 0;
+}
+
+static int tinyc_eval(const char *expr, bool *ok) {
+    return tinyc_eval_depth(expr, ok, 0);
 }
 
 static const char *find_word_ci(const char *hay, const char *needle) {
@@ -1420,7 +1515,7 @@ static void tinyc_print_arg(const char *src) {
         sys_putchar('\n');
     } else {
         bool ok = false;
-        int v = expr_eval(s, expr_lookup_tinyc, &g_tinyc_env, &ok);
+        int v = tinyc_eval(s, &ok);
         if (!ok) tinyc_error("bad expression");
         else {
             char out[48];
@@ -1447,6 +1542,95 @@ static void tinyc_show_vars(void) {
         any = true;
     }
     if (!any) print_line("(no variables)");
+}
+
+/* Match the ')' for `open`, ignoring parentheses in strings. */
+static char *tinyc_match_paren(char *open) {
+    int depth = 0;
+    bool quoted = false;
+    bool escaped = false;
+    for (char *p = open; *p; p++) {
+        if (quoted) {
+            if (escaped) escaped = false;
+            else if (*p == '\\') escaped = true;
+            else if (*p == '"') quoted = false;
+        } else if (*p == '"') {
+            quoted = true;
+        } else if (*p == '(') {
+            depth++;
+        } else if (*p == ')') {
+            depth--;
+            if (depth == 0) return p;
+        }
+    }
+    return NULL;
+}
+
+/* Strip one pair of outer braces, then split the statements inside. */
+static int tinyc_block_statements(char *body, char **out, int max) {
+    char *s = (char *)skip_ws(body);
+    if (*s == '{') {
+        char *close = strrchr(s, '}');
+        if (!close) {
+            tinyc_error("missing '}'");
+            return -1;
+        }
+        *close = '\0';
+        s = (char *)skip_ws(s + 1);
+    }
+    return source_split_statements(s, out, max);
+}
+
+/* Execute an if body from a copy: the body may re-run in a loop, so the
+   statement text itself must stay intact. */
+static void tinyc_exec_block(char *body) {
+    char inner[APP_TOKEN_MAX];
+    char *s = (char *)skip_ws(body);
+    if (*s == '{') {
+        char *close = strrchr(s, '}');
+        if (!close) {
+            tinyc_error("missing '}'");
+            return;
+        }
+        size_t len = (size_t)(close - (s + 1));
+        if (len >= sizeof inner) {
+            tinyc_error("block too large");
+            return;
+        }
+        memcpy(inner, s + 1, len);
+        inner[len] = '\0';
+    } else {
+        size_t len = strlen(s);
+        if (len >= sizeof inner) {
+            tinyc_error("statement too long");
+            return;
+        }
+        memcpy(inner, s, len + 1);
+    }
+    tinyc_exec_line(inner);
+}
+
+/* Parse a variable or array element, including an index expression. */
+static bool tinyc_lvalue(const char *s, char *out, size_t cap, const char **rest) {
+    size_t n = 0;
+    if (!s || (!isalpha((unsigned char)*s) && *s != '_')) return false;
+    while (isalnum((unsigned char)*s) || *s == '_') {
+        if (n + 1 >= cap) return false;
+        out[n++] = *s++;
+    }
+    if (*s == '[') {
+        if (n + 1 >= cap) return false;
+        out[n++] = *s++;
+        while (*s && *s != ']') {
+            if (n + 1 >= cap) return false;
+            out[n++] = *s++;
+        }
+        if (*s != ']' || n + 1 >= cap) return false;
+        out[n++] = *s++;
+    }
+    out[n] = '\0';
+    if (rest) *rest = s;
+    return true;
 }
 
 static void tinyc_exec_stmt(char *stmt) {
@@ -1490,7 +1674,7 @@ static void tinyc_exec_stmt(char *stmt) {
     }
     if (strncmp(s, "if", 2) == 0 && isspace((unsigned char)s[2])) {
         char *open = strchr(s, '(');
-        char *close = strrchr(s, ')');
+        char *close = tinyc_match_paren(open);
         if (!open || !close || close <= open) {
             tinyc_error("usage: if (expr) statement");
             return;
@@ -1501,20 +1685,20 @@ static void tinyc_exec_stmt(char *stmt) {
         memcpy(expr, open + 1, elen);
         expr[elen] = '\0';
         bool ok = false;
-        int cond = expr_eval(expr, expr_lookup_tinyc, &g_tinyc_env, &ok);
+        int cond = tinyc_eval(expr, &ok);
         if (!ok) {
             tinyc_error("bad if condition");
             return;
         }
         if (cond) {
             char *body = (char *)skip_ws(close + 1);
-            if (*body) tinyc_exec_line(body);
+            if (*body) tinyc_exec_block(body);
         }
         return;
     }
     if (strncmp(s, "while", 5) == 0 && isspace((unsigned char)s[5])) {
         char *open = strchr(s, '(');
-        char *close = strrchr(s, ')');
+        char *close = tinyc_match_paren(open);
         if (!open || !close || close <= open) {
             tinyc_error("usage: while (expr) statement");
             return;
@@ -1528,11 +1712,8 @@ static void tinyc_exec_stmt(char *stmt) {
         expr[elen] = '\0';
         strncpy(body, skip_ws(close + 1), sizeof body - 1);
         body[sizeof body - 1] = '\0';
-        int nstmt = source_split_statements(body, stmts, TINYC_LINE_STMTS);
-        if (nstmt < 0) {
-            tinyc_error("too many statements in loop body");
-            return;
-        }
+        int nstmt = tinyc_block_statements(body, stmts, TINYC_LINE_STMTS);
+        if (nstmt < 0) return;
         for (int guard = 0;; guard++) {
             if (guard >= 1024) {
                 tinyc_error("loop limit reached (1024 iterations)");
@@ -1545,7 +1726,7 @@ static void tinyc_exec_stmt(char *stmt) {
                 break;
             }
             bool ok = false;
-            int cond = expr_eval(expr, expr_lookup_tinyc, &g_tinyc_env, &ok);
+            int cond = tinyc_eval(expr, &ok);
             if (!ok || !cond || g_tinyc_env.stop) break;
             for (int k = 0; k < nstmt; k++) {
                 tinyc_exec_stmt(stmts[k]);
@@ -1562,7 +1743,7 @@ static void tinyc_exec_stmt(char *stmt) {
 
     if (strncmp(s, "for", 3) == 0 && isspace((unsigned char)s[3])) {
         char *open = strchr(s, '(');
-        char *close = strrchr(s, ')');
+        char *close = tinyc_match_paren(open);
         if (!open || !close || close <= open) {
             tinyc_error("usage: for (init; cond; step) statement");
             return;
@@ -1588,11 +1769,8 @@ static void tinyc_exec_stmt(char *stmt) {
         char *body = (char *)skip_ws(close + 1);
 
         char *stmts[TINYC_LINE_STMTS];
-        int nstmt = source_split_statements(body, stmts, TINYC_LINE_STMTS);
-        if (nstmt < 0) {
-            tinyc_error("too many statements in loop body");
-            return;
-        }
+        int nstmt = tinyc_block_statements(body, stmts, TINYC_LINE_STMTS);
+        if (nstmt < 0) return;
         if (*init) tinyc_exec_stmt(init);
         for (int guard = 0;; guard++) {
             if (guard >= 1024) {
@@ -1607,7 +1785,7 @@ static void tinyc_exec_stmt(char *stmt) {
             }
             if (*cond) {
                 bool ok = false;
-                int c = expr_eval(cond, expr_lookup_tinyc, &g_tinyc_env, &ok);
+                int c = tinyc_eval(cond, &ok);
                 if (!ok) {
                     tinyc_error("bad for condition");
                     return;
@@ -1638,18 +1816,16 @@ static void tinyc_exec_stmt(char *stmt) {
     }
     if (strncmp(s, "int", 3) == 0 && isspace((unsigned char)s[3])) {
         s = (char *)skip_ws(s + 3);
-        if (!isalpha((unsigned char)*s) && *s != '_') {
+        const char *rest = NULL;
+        if (!tinyc_lvalue(s, name, sizeof name, &rest)) {
             tinyc_error("expected variable name");
             return;
         }
-        size_t i = 0;
-        while ((isalnum((unsigned char)*s) || *s == '_' || *s == '[' || *s == ']') && i + 1 < sizeof name) name[i++] = *s++;
-        name[i] = '\0';
-        s = (char *)skip_ws(s);
+        s = (char *)skip_ws(rest);
         int value = 0;
         if (*s == '=') {
             bool ok = false;
-            value = expr_eval(s + 1, expr_lookup_tinyc, &g_tinyc_env, &ok);
+            value = tinyc_eval(s + 1, &ok);
             if (!ok) {
                 tinyc_error("bad initializer");
                 return;
@@ -1659,15 +1835,12 @@ static void tinyc_exec_stmt(char *stmt) {
         return;
     }
 
-    if (isalpha((unsigned char)*s) || *s == '_') {
-        const char *p = s;
-        size_t i = 0;
-        while ((isalnum((unsigned char)*p) || *p == '_' || *p == '[' || *p == ']') && i + 1 < sizeof name) name[i++] = *p++;
-        name[i] = '\0';
-        p = skip_ws(p);
+    const char *rest = NULL;
+    if (tinyc_lvalue(s, name, sizeof name, &rest)) {
+        const char *p = skip_ws(rest);
         if (*p == '=' && p[1] != '=') {
             bool ok = false;
-            int value = expr_eval(p + 1, expr_lookup_tinyc, &g_tinyc_env, &ok);
+            int value = tinyc_eval(p + 1, &ok);
             if (!ok) {
                 tinyc_error("bad assignment");
                 return;
@@ -1703,19 +1876,49 @@ void app_tinyc(const char *arg) {
         if (n < 0) return;
         char *saveptr = NULL;
         int line_no = 0;
+        int block_depth = 0;
+        size_t block_len = 0;
+        int block_start = 0;
         for (char *line = strtok_r(file_buf, "\n", &saveptr); line;
              line = strtok_r(NULL, "\n", &saveptr)) {
             line_no++;
-            g_tinyc_line = line_no;
             rtrim_in_place(line);
             if (sys_interrupted()) {
                 sys_clear_interrupt();
                 tinyc_error("interrupted");
                 break;
             }
-            tinyc_exec_line(line);
+            int delta = tinyc_brace_delta(line);
+            if (block_depth == 0 && delta == 0) {
+                g_tinyc_line = line_no;
+                tinyc_exec_line(line);
+            } else {
+                if (block_len == 0) block_start = line_no;
+                size_t need = strlen(line);
+                if (block_len + need + 2 > sizeof g_tinyc_block) {
+                    tinyc_error("block too large");
+                    block_depth = 0;
+                    block_len = 0;
+                    continue;
+                }
+                if (block_len) g_tinyc_block[block_len++] = ' ';
+                memcpy(g_tinyc_block + block_len, line, need);
+                block_len += need;
+                g_tinyc_block[block_len] = '\0';
+                block_depth += delta;
+                if (block_depth < 0) {
+                    tinyc_error("unexpected '}'");
+                    block_depth = 0;
+                    block_len = 0;
+                } else if (block_depth == 0) {
+                    g_tinyc_line = block_start;
+                    tinyc_exec_line(g_tinyc_block);
+                    block_len = 0;
+                }
+            }
             if (g_tinyc_env.stop) break;
         }
+        if (block_len || block_depth) tinyc_error("missing '}'");
         g_tinyc_line = 0;
         g_tinyc_env.stop = false;
         return;

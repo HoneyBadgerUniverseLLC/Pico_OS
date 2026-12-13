@@ -41,6 +41,16 @@ void test_source_split(void) {
     CHECK_EQ(source_split_statements(line, statements, 8), 1);
     CHECK_STR_EQ(statements[0], "x = 1");
 
+    strcpy(line, "while (x) { a = 1; b = 2; } c = 3;");
+    CHECK_EQ(source_split_statements(line, statements, 8), 2);
+    CHECK_STR_EQ(statements[0], "while (x) { a = 1; b = 2; }");
+    CHECK_STR_EQ(statements[1], "c = 3");
+
+    strcpy(line, "if (x) { while (y) { a = 1; } } b = 2;");
+    CHECK_EQ(source_split_statements(line, statements, 8), 2);
+    CHECK_STR_EQ(statements[0], "if (x) { while (y) { a = 1; } }");
+    CHECK_STR_EQ(statements[1], "b = 2");
+
     strcpy(line, "print(\"a//b\"); y = 2;");
     CHECK_EQ(source_split_statements(line, statements, 8), 2);
     CHECK_STR_EQ(statements[0], "print(\"a//b\")");

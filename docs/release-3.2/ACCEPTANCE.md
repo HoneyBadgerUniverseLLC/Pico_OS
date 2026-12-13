@@ -11,7 +11,7 @@ current aliases (packages and pkg) before the 3.2 correction.
 | Bounded legacy file reads | PASS: 3285 host checks, zero failures (ASan/UBSan); 16 new checks |
 | Full application parser and mutation regression coverage | PASS (host, organizer scope): parsers plus command-level mutations on the mock card |
 | Sprite studio | PARTIAL: indexed canvas, formats, bounded import and undo host-tested; graphical UI needs hardware |
-| Tiny C refinement | PARTIAL: multi-statement lines, line diagnostics, cancellation and loop limits host-tested; editor integration pending |
+| Tiny C refinement | PASS (host): blocks, arrays, shifts, diagnostics, cancellation and all bundled samples; editor workflow pending |
 | Organizer and dashboard | PARTIAL: daily dashboard, launcher and shared scratch arena host-tested; hardware verification pending |
 | Legacy tool polish | Pending |
 | All-target builds and hardware acceptance | PARTIAL: all three targets build from the 3.2 tree; PicoCalc hardware qualification pending |
@@ -23,7 +23,7 @@ serializers now live in `core/organizer.c` and are exercised directly by
 `test_organizer.c`: strict numeric fields, record and field limits,
 malformed records, and comment retention across rewrites. Habit dates use
 real calendar arithmetic; a rewritable document whose comments exceed the
-preservation pool is refused instead of overwriting the file. All 3644 host
+preservation pool is refused instead of overwriting the file. All 3716 host
 checks pass under ASan/UBSan. `test_apps_organizer.c` drives each organizer
 command through its real entry point against the in-memory FAT card: add,
 complete, undo, delete and purge mutations; comment retention; field limits;
@@ -33,15 +33,18 @@ in the host build. The sprite core is also covered: legacy and indexed
 formats, bounded import, C asset export and an eight-step undo/redo ring.
 The sprite studio's graphical controls have not been exercised on hardware.
 Tiny C now splits top-level statements without touching semicolons inside
-`for (...)` headers or strings, names the source line in file diagnostics,
-and stops interrupted or over-limit loops. The organizer apps share one
+`for (...)` headers, braces or strings; accepts multi-line braced blocks,
+array indexes such as `a[j + 1]`, shifts and unary `~`; names the source
+line in file diagnostics; and stops interrupted or over-limit loops.
+`test_tinyc.c` executes all eight bundled Tiny C samples through the real
+interpreter. The organizer apps share one
 union scratch arena instead of multi-kilobyte stack frames, and a daily
 dashboard summarizes tasks, planner, journal, habits and bookmarks and
 launches each app. Other application modules are not yet covered this way.
 
 On December 13, 2026 the official Arm GNU Toolchain 16.2.Rel1 built all
-three firmware targets from this tree: pico 417760 text / 180048 bss,
-pico2 431800 / 243676 and pico2w 1064096 / 331416. All fit the flash and
+three firmware targets from this tree: pico 419640 text / 181072 bss,
+pico2 433448 / 244700 and pico2w 1065744 / 332440. All fit the flash and
 RAM budgets. `make size-gate` still reports a relative text regression for
 pico2 and pico2w against the committed Mellivora-era baselines
 (`reports/size-baseline-*.txt`); refreshing those baselines is an owner

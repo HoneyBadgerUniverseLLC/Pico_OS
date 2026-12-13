@@ -213,11 +213,12 @@ The Tiny C environment is a compact integer-focused scripting environment rather
 Supported areas include:
 
 - integer declarations
-- small arrays
+- small arrays, with array indexes evaluated as expressions
 - assignment and arithmetic
-- bitwise operations
+- bitwise operations, shifts and unary `~`
 - comparisons and conditions
 - `if` and `while`
+- braced and nested blocks spanning several lines
 - `print`, `puts`, `vars`, and `clear`
 - one line split into up to eight top-level `;`-separated statements
 

@@ -133,6 +133,7 @@ void app_planner(const char *arg);
 void app_planner_remind(void);
 void app_pomodoro(const char *arg);
 void app_samples(const char *arg);
+const char *app_sample_body(const char *name, const char **default_path, const char **kind);
 void app_script(const char *arg);
 void app_seq(const char *arg);
 void app_set(const char *arg);

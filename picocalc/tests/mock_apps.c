@@ -80,6 +80,23 @@ int kbd_get_repeat(void) {
 const char *mock_apps_output(void) {
     return _output;
 }
+
+void mock_apps_putc(char c) {
+    if (_output_len + 1 < sizeof _output) {
+        _output[_output_len++] = c;
+        _output[_output_len] = '\0';
+    }
+    if (c == '\n') {
+        _last_line[0] = '\0';
+        return;
+    }
+    size_t len = strlen(_last_line);
+    if (len + 1 < sizeof _last_line) {
+        _last_line[len] = c;
+        _last_line[len + 1] = '\0';
+    }
+}
+
 const char *mock_apps_last_line(void) {
     return _last_line;
 }

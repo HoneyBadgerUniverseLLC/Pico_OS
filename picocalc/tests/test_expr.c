@@ -62,6 +62,20 @@ void test_expr(void) {
     CHECK_EQ(eval("1 + 6 & 3", &ok), 3);
     CHECK(ok);
 
+    /* Shifts and unary NOT */
+    CHECK_EQ(eval("1 << 3", &ok), 8);
+    CHECK(ok);
+    CHECK_EQ(eval("16 >> 2", &ok), 4);
+    CHECK(ok);
+    CHECK_EQ(eval("1 + 2 << 2", &ok), 9);
+    CHECK(ok);
+    CHECK_EQ(eval("(179 >> 4) & 15", &ok), 11);
+    CHECK(ok);
+    CHECK_EQ(eval("~0", &ok), -1);
+    CHECK(ok);
+    CHECK_EQ(eval("~5 & 0xFF", &ok), 250);
+    CHECK(ok);
+
     /* Comparisons */
     CHECK_EQ(eval("1==1", &ok), 1);
     CHECK(ok);

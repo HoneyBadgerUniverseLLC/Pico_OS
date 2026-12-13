@@ -17,3 +17,6 @@ void mock_apps_set_today(int year, int month, int day);
 
 /* Queue keys consumed by sys_getchar()/kbd_getc(). */
 void mock_apps_push_key(int key);
+
+/* Append raw console output (sys_putchar/sys_print). */
+void mock_apps_putc(char c);

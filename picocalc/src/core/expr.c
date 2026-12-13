@@ -77,6 +77,10 @@ static int expr_parse_unary(expr_state_t *st) {
         st->s++;
         return -expr_parse_unary(st);
     }
+    if (*st->s == '~') {
+        st->s++;
+        return ~expr_parse_unary(st);
+    }
     return expr_parse_primary(st);
 }
 
@@ -119,16 +123,34 @@ static int expr_parse_mul(expr_state_t *st) {
     return v;
 }
 
-static int expr_parse_add(expr_state_t *st) {
+/* Shifts bind tighter than additive operators, as in C. */
+static int expr_parse_shift(expr_state_t *st) {
     int v = expr_parse_mul(st);
+    while (1) {
+        expr_skip_ws(st);
+        if (*st->s == '<' && st->s[1] == '<') {
+            st->s += 2;
+            v <<= expr_parse_mul(st);
+        } else if (*st->s == '>' && st->s[1] == '>') {
+            st->s += 2;
+            v >>= expr_parse_mul(st);
+        } else {
+            break;
+        }
+    }
+    return v;
+}
+
+static int expr_parse_add(expr_state_t *st) {
+    int v = expr_parse_shift(st);
     while (1) {
         expr_skip_ws(st);
         if (*st->s == '+') {
             st->s++;
-            v += expr_parse_mul(st);
+            v += expr_parse_shift(st);
         } else if (*st->s == '-') {
             st->s++;
-            v -= expr_parse_mul(st);
+            v -= expr_parse_shift(st);
         } else {
             break;
         }
