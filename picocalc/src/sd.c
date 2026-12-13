@@ -48,7 +48,7 @@ extern void watchdog_update(void);
 #define DATA_ACCEPT_TOKEN 0x05
 
 /* Timeouts */
-#define SD_INIT_RETRIES 10000
+#define SD_READY_POLLS 10000
 #define SD_READ_TIMEOUT 100000
 #define SD_WRITE_TIMEOUT 100000
 
@@ -147,7 +147,7 @@ static int _select(void) {
     _cs_low();
     busy_wait_us_32(5);
     _spi_xchg(0xFF); /* enable DO */
-    if (_wait_ready(SD_INIT_RETRIES)) return 1;
+    if (_wait_ready(SD_READY_POLLS)) return 1;
     _deselect();
     return 0;
 }
@@ -167,7 +167,7 @@ static uint8_t _crc7(const uint8_t *message, unsigned length) {
 /* Send 6-byte command, return R1 response byte. */
 static uint8_t _cmd(uint8_t cmd, uint32_t arg) {
     /* Wait for card ready before every command */
-    _wait_ready(SD_INIT_RETRIES);
+    if (!_wait_ready(SD_READY_POLLS)) return 0xFF;
 
     uint8_t packet[5] = {cmd, (uint8_t)(arg >> 24), (uint8_t)(arg >> 16), (uint8_t)(arg >> 8),
                          (uint8_t)(arg)};
@@ -201,6 +201,9 @@ static uint16_t _crc16(const uint8_t *data, size_t len) {
     return crc;
 }
 
+static const char *init_stage = "start";
+const char *sd_init_stage(void) { return init_stage; }
+
 sd_result_t sd_init(void) {
     if (_inited) return SD_OK;
 
@@ -226,69 +229,73 @@ sd_result_t sd_init(void) {
     sleep_ms(2);
     _spi_flush(10);
 
+    init_stage = "CMD0";
     /* CMD0: GO_IDLE_STATE */
     if (!_select()) return inserted_hint ? SD_TIMEOUT : SD_NOCARD;
     uint8_t r1 = _cmd(CMD0, 0);
     _deselect();
     if (r1 != R1_IDLE) return inserted_hint ? SD_ERROR : SD_NOCARD;
 
-    /* CMD8: SEND_IF_COND — detect v2 card */
-    int is_v2 = 0;
-    if (_select()) {
-        r1 = _cmd(CMD8, 0x000001AA);
-        if (r1 == R1_IDLE) {
-            uint8_t r7[4];
-            _spi_read(r7, 4);
-            if (r7[2] == 0x01 && r7[3] == 0xAA) is_v2 = 1;
-        }
+    init_stage = "CMD8";
+    if (!_select()) return SD_TIMEOUT;
+    r1 = _cmd(CMD8, 0x000001AA);
+    bool is_v2 = r1 == R1_IDLE;
+    if (is_v2) {
+        uint8_t r7[4];
+        _spi_read(r7, 4);
         _deselect();
+        if (r7[2] != 1 || r7[3] != 0xAA) return SD_ERROR;
+    } else {
+        _deselect();
+        if (r1 != (R1_IDLE | R1_ILLEGAL_CMD)) return SD_ERROR;
     }
 
-    /* ACMD41, with CMD1 fallback for older cards. */
-    int ok = 0;
-    int use_cmd1 = 0;
-    for (int i = 0; i < SD_INIT_RETRIES; i++) {
+    /* A missing response (0xff) is not an illegal-command response.
+       Restart initialization instead of trapping a v2 card in CMD1. */
+    bool legacy = false;
+    uint32_t start = time_us_32();
+    do {
         watchdog_update();
-
-        if (!use_cmd1) {
-            if (!_select()) break;
+        if (!legacy) {
+            init_stage = "CMD55";
+            if (!_select()) return SD_TIMEOUT;
             r1 = _cmd(CMD55, 0);
             _deselect();
-            if (r1 & R1_ILLEGAL_CMD) use_cmd1 = 1;
+            if (!is_v2 && r1 == (R1_IDLE | R1_ILLEGAL_CMD)) legacy = true;
+            else if (r1 != 0 && r1 != R1_IDLE) return SD_ERROR;
         }
-
-        if (!_select()) break;
-        r1 = _cmd(use_cmd1 ? CMD1 : ACMD41, (is_v2 && !use_cmd1) ? 0x40000000 : 0);
+        init_stage = legacy ? "CMD1" : "ACMD41";
+        if (!_select()) return SD_TIMEOUT;
+        r1 = _cmd(legacy ? CMD1 : ACMD41, is_v2 ? 0x40000000u : 0);
         _deselect();
+        if (r1 == 0) break;
+        if (r1 != R1_IDLE) return SD_ERROR;
+        sleep_ms(2);
+    } while ((uint32_t)(time_us_32()-start) < 2000000u);
+    if (r1 != 0) return SD_TIMEOUT;
 
-        if (r1 == 0) {
-            ok = 1;
-            break;
-        }
-        busy_wait_us_32(500);
-    }
-    if (!ok) return SD_TIMEOUT;
-
-    /* Read OCR to check SDHC bit (CCS). */
     _sdhc = 0;
-    if (is_v2 && _select()) {
+    if (is_v2) {
+        init_stage = "CMD58";
+        if (!_select()) return SD_TIMEOUT;
         r1 = _cmd(CMD58, 0);
-        if (r1 == 0) {
-            uint8_t ocr[4];
-            _spi_read(ocr, 4);
-            if (ocr[0] & 0x40) _sdhc = 1;
-        }
+        uint8_t ocr[4];
+        _spi_read(ocr, 4);
         _deselect();
+        if (r1 != 0 || !(ocr[0] & 0x80)) return SD_ERROR;
+        _sdhc = !!(ocr[0] & 0x40);
     }
 
     /* For byte-addressed cards, set block length to 512. */
     if (!_sdhc) {
+        init_stage = "CMD16";
         if (!_select()) return SD_TIMEOUT;
         r1 = _cmd(CMD16, SD_BLOCK_SIZE);
         _deselect();
         if (r1 != 0) return SD_ERROR;
     }
 
+    init_stage = "ready";
     _inited = 1;
     return SD_OK;
 }

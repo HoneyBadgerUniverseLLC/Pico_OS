@@ -1164,8 +1164,7 @@ static void dmesg_log(const char *msg) {
     if (!msg) return;
     int slot = _dmesg_head;
     _dmesg_ts[slot] = sys_time_ms();
-    strncpy(_dmesg[slot], msg, DMESG_LINE_SZ - 1);
-    _dmesg[slot][DMESG_LINE_SZ - 1] = '\0';
+    copy_cstr(_dmesg[slot], DMESG_LINE_SZ, msg);
     _dmesg_head = (_dmesg_head + 1) % DMESG_LINES;
     if (_dmesg_count < DMESG_LINES) _dmesg_count++;
 }
@@ -3365,11 +3364,26 @@ int main(void) {
     sleep_ms(1200);
     lcd_splash_show(PICOOS_VERSION, target_name, 40);
 
-    sd_result_t sd_r = sd_init();
+    sd_result_t sd_r = SD_TIMEOUT;
+    fat_result_t boot_mount = FAT_ERR_IO;
+    for (unsigned attempt = 1; attempt <= 3; ++attempt) {
+        watchdog_update();
+        sd_r = sd_init();
+        if (sd_r == SD_OK) boot_mount = fat_mount();
+        char message[96];
+        snprintf(message, sizeof message, "SD try %u (%s): %s", attempt,
+                 sd_init_stage(), sd_r == SD_OK ? fat_result_str(boot_mount) : sd_result_str(sd_r));
+        dmesg_log(message);
+        if (boot_mount == FAT_OK || boot_mount == FAT_ERR_UNSUPPORTED) break;
+        if (attempt < 3) {
+            lcd_splash_show(PICOOS_VERSION, target_name, 40 + 5*attempt);
+            sleep_ms(300*attempt);
+        }
+    }
     if (sd_r == SD_OK) {
         lcd_splash_show(PICOOS_VERSION, target_name, 60);
         dmesg_log("SD: card initialized");
-        if (fat_mount() == FAT_OK) {
+        if (boot_mount == FAT_OK) {
             _fat_mounted = true;
             dmesg_log("FAT: mounted");
             alias_load();
