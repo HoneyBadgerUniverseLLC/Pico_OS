@@ -48,6 +48,32 @@ absolute flash/RAM budgets and the 5% + 2 KiB regression tolerance enforced by
 3.2 worktree build and were not rewritten; refreshing them is an owner decision
 at release candidate time.
 
+## 3.2 carryover reconciliation
+
+The independently developed 3.2 work is already in this branch's history.
+`git merge-base --is-ancestor development/pico-3.2.0 HEAD` succeeds, and
+`git log f158365..development/pico-3.2.0` is empty, so no post-`f158365` 3.2
+fix is waiting to be merged. The independent builds archived outside the
+repository in `PicoOS-releases/3.2-hardware-test` show the progression:
+
+| Independent build | Host checks | Feature |
+| --- | ---: | --- |
+| candidate | 3961 | pre-dashboard 3.2 baseline |
+| `32e55c8` | 3968 | dashboard tools in two columns |
+| `8704698` | 3973 | Games screen and terminal exit keys |
+| `fb798b2` | 3977 | STM32 Esc, Break and Ctrl events |
+| `1f94075` | 3993 | persistent dashboard reports and wrapped output |
+| `5fc2468` | 3993 | incremental clock digits and Calendar hold |
+| `b8c4e1a` | 3998 | wall clock and adjustable offset |
+| `f158365` | 4003 | built-in HB PILOT |
+
+At `f158365`, the independent `pilot-build.log` reports 4003 host checks,
+Pico 433428/183324, Pico 2 439332/246952 and Pico 2 W 1070284/334692. Those
+figures match this worktree's baseline exactly, confirming the same source and
+toolchain. The archived UF2s and their SHA-256 manifests are 3.2 artifacts;
+they were not used for 4.0 testing. The pre-repair device image replaced on
+December 13 belongs to this `f158365` family.
+
 ## 3.3 keyboard reliability
 
 Reported failure: the physical keypad and battery queries stop together while
