@@ -11,6 +11,10 @@
 
 #include "apps/app_internal.h"
 #include "core/clockface.h"
+#include "core/datetime.h"
+#ifdef PICO_CYW43_SUPPORTED
+#include "netapps.h"
+#endif
 #include "core/launcher.h"
 #include "kbd.h"
 #include "lcd.h"
@@ -88,36 +92,79 @@ void app_cal(const char *arg) {
             row[0] = '\0';
         }
     }
-    print_line("No RTC yet; using the build date unless month and year are provided.");
+    if (!*m_tok) print_line("Using the build month. Supply month and year to change it.");
+}
+
+/* Draw only segments whose state changed since the previous second. */
+static void clock_digit(int x, int old, int digit) {
+    static const uint8_t masks[] = {0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f};
+    static const uint8_t bars[7][4] = {
+        {6, 0, 24, 5}, {31, 6, 5, 28}, {31, 41, 5, 28}, {6, 70, 24, 5},
+        {0, 41, 5, 28}, {0, 6, 5, 28}, {6, 35, 24, 5},
+    };
+    unsigned changed = masks[digit] ^ (old < 0 ? 0 : masks[old]);
+    for (int i = 0; i < 7; i++) {
+        if (!(changed & (1u << i))) continue;
+        const uint8_t *bar = bars[i];
+        uint32_t color = masks[digit] & (1u << i) ? ui_color(UI_TEXT) : ui_bg();
+        lcd_fill_rect(x + bar[0], 96 + bar[1], bar[2], bar[3], color);
+    }
 }
 
 void app_clock(const char *arg) {
     (void)arg;
+    static int offset_minutes;
+    static const char *const weekdays[] = {
+        "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
+    };
+    static const int positions[] = {18, 60, 121, 163, 224, 266};
     ui_set_fullscreen(true);
     for (;;) {
-        char date[32];
-        char previous[9] = {0};
         ui_clear();
-        ui_header("Clock", "");
-        system_row(1, " Uptime", UI_TEXT);
-        snprintf(date, sizeof date, " Build date     %s %d", month_name_local(build_month_local()),
-                 build_year_local());
-        system_row(2, date, UI_TEXT);
-        ui_footer("C Calendar  Q Quit");
-
-        uint32_t last_second = UINT32_MAX;
+        ui_header("Clock", "24-hour");
+        ui_footer("C Calendar  Q Quit  Esc Back");
+#ifdef PICO_CYW43_SUPPORTED
+        system_row(17, "N Sync network time (UTC)", UI_TEXT);
+#endif
+        char line[48];
+        int year = 0, month = 0, day = 0, last_day = 0;
+        int previous[6] = {-1, -1, -1, -1, -1, -1};
+        int64_t last_second = -1;
+        bool ready = sys_rtc_is_set();
+        if (ready) {
+            for (int x = 105; x <= 208; x += 103) {
+                lcd_fill_rect(x, 116, 7, 7, ui_color(UI_TEXT));
+                lcd_fill_rect(x, 145, 7, 7, ui_color(UI_TEXT));
+            }
+            int magnitude = abs(offset_minutes);
+            snprintf(line, sizeof line, "System time %c%02d:%02d", offset_minutes < 0 ? '-' : '+',
+                     magnitude / 60, magnitude % 60);
+            system_row(14, line, UI_TEXT);
+            system_row(16, "Left/Right 1 hour   Up/Down 15 min", UI_TEXT);
+        } else {
+            system_row(6, "Clock is unset", UI_TEXT);
+            system_row(8, "Set from the shell with", UI_TEXT);
+            system_row(9, "date YYYY-MM-DD HH:MM:SS", UI_TEXT);
+        }
         for (;;) {
-            uint32_t now = sys_time_ms();
-            if (now / 1000U != last_second) {
-                char value[9];
-                clockface_hms(now, value, sizeof value);
-                for (int i = 0; i < 8; i++) {
-                    if (value[i] != previous[i]) {
-                        lcd_draw_cell(17 + i, 1, value[i], ui_color(UI_TEXT), ui_bg());
-                        previous[i] = value[i];
-                    }
+            watchdog_update();
+            int64_t now = sys_now_epoch_ms() + (int64_t)offset_minutes * 60000;
+            if (ready && now / 1000 != last_second) {
+                int h, m, s;
+                datetime_epoch_ms_to_ymd(now, &year, &month, &day, &h, &m, &s);
+                if (day != last_day) {
+                    snprintf(line, sizeof line, "%s, %s %d, %d",
+                             weekdays[day_of_week_local(year, month, day)],
+                             month_name_local(month), day, year);
+                    system_row(3, line, UI_TEXT);
+                    last_day = day;
                 }
-                last_second = now / 1000U;
+                int digits[] = {h / 10, h % 10, m / 10, m % 10, s / 10, s % 10};
+                for (int i = 0; i < 6; i++) {
+                    clock_digit(positions[i], previous[i], digits[i]);
+                    previous[i] = digits[i];
+                }
+                last_second = now / 1000;
             }
             int ch = system_poll_key();
             if (ch == 'q' || ch == 'Q' || ch == 3 || ch == 27 || ch == 24) {
@@ -125,17 +172,34 @@ void app_clock(const char *arg) {
                 sys_clear();
                 return;
             }
-            if (ch == 'c' || ch == 'C') break;
-            watchdog_update();
+#ifdef PICO_CYW43_SUPPORTED
+            if (ch == 'n' || ch == 'N') {
+                ui_clear();
+                net_app_ntp("pool.ntp.org");
+                ui_footer("Press any key for Clock");
+                kbd_clear_repeat();
+                (void)sys_getchar();
+                break;
+            }
+#endif
+            if (ready && (ch == 'c' || ch == 'C')) {
+                snprintf(line, sizeof line, "%d %d", month, year);
+                ui_clear();
+                ui_header("Calendar", "");
+                app_cal(line);
+                ui_footer("Press any key for Clock");
+                kbd_clear_repeat();
+                (void)sys_getchar();
+                break;
+            }
+            if (ready && ch >= 0xB4 && ch <= 0xB7) {
+                static const int steps[] = {-15, 15, -60, 60};
+                int next = offset_minutes + steps[ch - 0xB4];
+                if (next >= -720 && next <= 840) offset_minutes = next;
+                break;
+            }
             sleep_ms(50);
         }
-
-        ui_clear();
-        ui_header("Calendar", "");
-        app_cal(NULL);
-        ui_footer("Press any key for Clock");
-        kbd_clear_repeat();
-        (void)sys_getchar();
     }
 }
 

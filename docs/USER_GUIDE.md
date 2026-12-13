@@ -415,7 +415,11 @@ stopwatch
 pomodoro [work] [break]
 ```
 
-`clock` keeps a live uptime readout; C opens the calendar and Q quits.
+`clock` shows system time in 24-hour format with the weekday and date.
+On Pico 2 W, press N to synchronize the system clock to UTC over Wi-Fi.
+A saved time can be stale after power-off. Use Left/Right for hour offsets
+and Up/Down for 15-minute adjustments. This display offset lasts until reboot.
+C opens the displayed month. Q or Esc exits. Use `uptime` for elapsed time.
 `stopwatch` (also `timer`) shows elapsed time; Space starts or stops,
 L records a lap, R resets and Q quits. The last six laps stay on screen.
 `pomodoro` alternates work and break phases (25 and 5 minutes by default),

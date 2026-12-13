@@ -3,6 +3,7 @@
  */
 #include "apps/app_internal.h"
 #include "fat.h"
+#include "core/datetime.h"
 #include "lcd.h"
 #include "mock_apps.h"
 #include "mock_lcd.h"
@@ -101,13 +102,28 @@ void test_app_system(void) {
     CHECK(strstr(mock_lcd_captured_row(4), "lap  1") != NULL);
     CHECK(strstr(mock_lcd_captured_row(LCD_ROWS - 1), "L lap") != NULL);
 
-    /* Clock redraws on entry and shows the uptime readout. */
+    /* The clock follows the software RTC, including the displayed day boundary. */
+    int64_t saved_offset = _sys_epoch_offset_ms;
     reset_app();
+    sys_set_epoch_ms(datetime_ymd_to_epoch_ms(2026, 12, 13, 0, 10, 0));
+    mock_apps_push_key(0xB6);
     mock_apps_push_key('q');
     app_clock(NULL);
-    CHECK(strstr(mock_lcd_captured_row(0), "Clock") != NULL);
-    CHECK(strstr(mock_lcd_captured_row(1), "00:00:00") != NULL);
+    CHECK(strstr(mock_lcd_captured_row(3), "Saturday, December 12, 2026") != NULL);
+    CHECK(strstr(mock_lcd_captured_row(14), "-01:00") != NULL);
+    CHECK(sys_now_epoch_ms() == datetime_ymd_to_epoch_ms(2026, 12, 13, 0, 10, 0));
+    reset_app();
+    mock_apps_push_key(0xB7);
+    mock_apps_push_key('q');
+    app_clock(NULL);
+    CHECK(strstr(mock_lcd_captured_row(3), "Sunday, December 13, 2026") != NULL);
     CHECK(strstr(mock_lcd_captured_row(LCD_ROWS - 1), "C Calendar") != NULL);
+    reset_app();
+    _sys_epoch_offset_ms = 0;
+    mock_apps_push_key(27);
+    app_clock(NULL);
+    CHECK(strstr(mock_lcd_captured_row(6), "Clock is unset") != NULL);
+    _sys_epoch_offset_ms = saved_offset;
 
     /* Pomodoro shows the phase, countdown and quit affordance. */
     reset_app();
