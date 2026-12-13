@@ -14,7 +14,7 @@ current aliases (packages and pkg) before the 3.2 correction.
 | Tiny C refinement | PARTIAL: multi-statement lines, line diagnostics, cancellation and loop limits host-tested; editor integration pending |
 | Organizer and dashboard | PARTIAL: daily dashboard, launcher and shared scratch arena host-tested; hardware verification pending |
 | Legacy tool polish | Pending |
-| All-target builds and hardware acceptance | Pending |
+| All-target builds and hardware acceptance | PARTIAL: all three targets build from the 3.2 tree; PicoCalc hardware qualification pending |
 
 December 13, 2026: `make test`, `make doc-consistency-check`,
 `make command-registry-check`, `make format-check`, and
@@ -38,5 +38,12 @@ and stops interrupted or over-limit loops. The organizer apps share one
 union scratch arena instead of multi-kilobyte stack frames, and a daily
 dashboard summarizes tasks, planner, journal, habits and bookmarks and
 launches each app. Other application modules are not yet covered this way.
-No physical device or user data was modified. Firmware compilation and
-hardware checks remain required.
+
+On December 13, 2026 the official Arm GNU Toolchain 16.2.Rel1 built all
+three firmware targets from this tree: pico 417760 text / 180048 bss,
+pico2 431800 / 243676 and pico2w 1064096 / 331416. All fit the flash and
+RAM budgets. `make size-gate` still reports a relative text regression for
+pico2 and pico2w against the committed Mellivora-era baselines
+(`reports/size-baseline-*.txt`); refreshing those baselines is an owner
+decision at release candidate time. No physical device or user data was
+modified. Hardware acceptance remains required.
