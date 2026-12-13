@@ -100,6 +100,11 @@ December 13, 2026, Pico 2 W:
   not be typed into, and `battery` was unavailable. Its `i2cdetect` scanned
   i2c0 rather than the keyboard's i2c1.
 
+Device verification at 17:23: the attached Pico 2 W runs v3.2.0 built
+16:41:45, reports `Keyboard: OK, 0 failed polls`, battery 100%, heap
+65544 used / 117832 free, and does not recognize `kbdtest`. This is the
+earlier repair image; the boot-fix/`kbdtest` image has not been written.
+
 The original intermittent keypad/battery lockup is **OPEN**. It has not been
 explained or reproduced on the repaired image, and the endurance run is
 mandatory before closing it.

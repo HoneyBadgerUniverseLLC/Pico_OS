@@ -242,6 +242,7 @@ All commands were run in this worktree.
 | `make test` (boot repair) | PASS: 4193 checks, 0 failures |
 | `make test` (kbdtest) | PASS: 4200 checks, 0 failures |
 | `make all-targets` (kbdtest) | PASS: Pico 438204, Pico 2 444052, Pico 2 W 1075356 text; BSS unchanged |
+| Device verification, 17:23 | Pico 2 W runs v3.2.0 built 16:41:45; `Keyboard: OK, 0 failed polls`, battery 100%, heap 65544/117832, `kbdtest` unknown. The boot-fix/kbdtest image is not flashed. |
 | `make size-gate` (boot repair) | PASS: all targets within budget |
 | Physical keyboard smoke (owner report) | PASS: keyboard functions properly; image identity and lockup endurance not recorded |
 | Independent 3.2 session review | Found session `76b3768c`; its v3.1.0 transcript records the keypad+battery lockup; its code is in `f158365` |
