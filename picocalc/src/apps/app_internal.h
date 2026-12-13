@@ -41,6 +41,9 @@ bool app_settings_apply_onboarding(const char *name, const char *theme, int back
 /* True when no settings file exists yet (a fresh card). */
 bool app_settings_is_fresh(void);
 
+/* Shared 16-colour indexed palette (0xRRGGBB), index 0 is the background. */
+extern const uint32_t app_palette16[16];
+
 /* App registry entry used by apps.c. */
 typedef void (*app_handler_t)(const char *arg);
 

@@ -10,7 +10,7 @@ current aliases (packages and pkg) before the 3.2 correction.
 | Registry and command documentation | PASS: 201 names, zero missing docs |
 | Bounded legacy file reads | PASS: 3285 host checks, zero failures (ASan/UBSan); 16 new checks |
 | Full application parser and mutation regression coverage | PASS (host, organizer scope): parsers plus command-level mutations on the mock card |
-| Sprite studio | Pending |
+| Sprite studio | PARTIAL: indexed canvas, formats, bounded import and undo host-tested; graphical UI needs hardware |
 | Tiny C refinement | Pending |
 | Organizer and dashboard | Pending |
 | Legacy tool polish | Pending |
@@ -23,12 +23,15 @@ serializers now live in `core/organizer.c` and are exercised directly by
 `test_organizer.c`: strict numeric fields, record and field limits,
 malformed records, and comment retention across rewrites. Habit dates use
 real calendar arithmetic; a rewritable document whose comments exceed the
-preservation pool is refused instead of overwriting the file. All 3518 host
+preservation pool is refused instead of overwriting the file. All 3598 host
 checks pass under ASan/UBSan. `test_apps_organizer.c` drives each organizer
 command through its real entry point against the in-memory FAT card: add,
 complete, undo, delete and purge mutations; comment retention; field limits;
 malformed input; a root-directory read failure; a refused write; and a
 remount after commit. Mock SDK headers keep the firmware application source
-in the host build. Other application modules are not yet covered this way.
+in the host build. The sprite core is also covered: legacy and indexed
+formats, bounded import, C asset export and an eight-step undo/redo ring.
+The sprite studio's graphical controls have not been exercised on hardware.
+Other application modules are not yet covered this way.
 No physical device or user data was modified. Firmware compilation and
 hardware checks remain required.

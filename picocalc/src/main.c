@@ -996,7 +996,7 @@ static void cmd_help(const char *arg) {
         out_str("  mandelbrot        Mandelbrot viewer\n");
         out_str("  piano             On-screen piano (PWM audio)\n");
         out_str("  paint             Pixel-art canvas\n");
-        out_str("  sprite            16x16 sprite editor\n");
+        out_str("  sprite            indexed 16x16 sprite editor\n");
         out_str("  dice [N] [S]      Roll N dice with S sides\n");
         out_str("  coin [N]          Flip N coins\n");
         out_str("  guess             Guess-the-number game\n");

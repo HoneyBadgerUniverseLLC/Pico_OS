@@ -116,6 +116,11 @@ Organizer files may contain `#` comment lines; the apps preserve them when a
 document is rewritten. Malformed, overlong or excess records are refused and
 the original file is left unchanged.
 
+Sprites use `/SPRITE.TXT` by default. The legacy form is 16 lines of 16
+`#`/`.` characters. The colour form starts with `HBS1` and stores 16 lines
+of 16 hexadecimal palette indices. `sprite` can also export a C header for
+BITE applications; that export never modifies the sprite file.
+
 - `HISCORE.TXT` — snake game high score
 
 Text-based formats make user data accessible from another computer. Saved networks use AES-256-GCM authenticated encryption in onboard flash, with the key stored on the same device. This reduces exposure through the SD card but does not protect against full flash extraction or untrusted native code. Legacy /WIFI.CFG is migrated when possible; old cards, deleted sectors and backups may still contain readable passwords. Back up important files and protect the card.

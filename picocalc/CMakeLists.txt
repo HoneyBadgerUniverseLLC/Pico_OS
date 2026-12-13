@@ -77,6 +77,8 @@ set(PICOOS_SOURCES
     src/core/textutil.c
     src/core/history.c
     src/core/datetime.c
+    src/core/organizer.c
+    src/core/sprite.c
     src/core/lfn.c
     src/core/json.c
     src/core/sha256.c

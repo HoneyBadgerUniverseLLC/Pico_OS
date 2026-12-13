@@ -392,10 +392,23 @@ A 16-color pixel-art editor. On Pico 2 / Pico 2 W the canvas is 304 × 208 pixel
 ### Sprite editor
 
 ```text
-sprite
+sprite [FILE]
 ```
 
-A tiny sprite editing utility for pixel patterns and experiments.
+An indexed-colour 16x16 editor that shares the `paint` palette; index 0 is
+the background. Use the arrow keys or W/A/S/D to move, Space to paint,
+X to erase, and 0-9 or `[` `]` to choose a colour. U and Y undo and redo
+(eight steps); C clears the canvas.
+
+P saves and L loads. Leave the prompt blank to keep the current file
+(default `/SPRITE.TXT`). A monochrome sprite is written as the legacy
+16-line `#`/`.` text format; other canvases are saved with an `HBS1`
+header and 16 hexadecimal rows. Both formats load, and an invalid file is
+refused without changing the canvas.
+
+E exports a C header for BITE SDK applications, by default `/SPRITE.H`,
+containing the palette and 256 pixel indices. Exporting never overwrites
+the sprite file itself.
 
 ### Terminal mode
 

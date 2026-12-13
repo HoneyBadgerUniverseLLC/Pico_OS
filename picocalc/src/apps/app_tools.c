@@ -21,7 +21,7 @@
 #include "ui/ui.h"
 
 /* Indexed canvas: one byte per pixel, zero is the background/eraser. */
-static const uint32_t paint_palette[16] = {
+const uint32_t app_palette16[16] = {
     LCD_BLACK, LCD_WHITE, LCD_RED, LCD_GREEN, LCD_BLUE, LCD_YELLOW,
     LCD_CYAN, LCD_MAGENTA, LCD_ORANGE, LCD_GREY, LCD_RGB(128,64,0),
     LCD_RGB(128,0,128), LCD_RGB(255,128,160), LCD_RGB(128,200,255),
@@ -35,7 +35,7 @@ static void paint_redraw(const uint8_t *canvas) {
     for (int y = 0; y < PAINT_HEIGHT; ++y) {
         watchdog_update();
         for (int x = 0; x < PAINT_WIDTH; ++x) {
-            uint32_t c = paint_palette[canvas[y * PAINT_WIDTH + x] & 15];
+            uint32_t c = app_palette16[canvas[y * PAINT_WIDTH + x] & 15];
             rgb[x*3] = (uint8_t)(c >> 16); rgb[x*3+1] = (uint8_t)(c >> 8); rgb[x*3+2] = (uint8_t)c;
         }
         lcd_blit_row(PAINT_X, PAINT_Y+y, PAINT_WIDTH, rgb);
@@ -47,7 +47,7 @@ static void paint_stamp(uint8_t *canvas, int x, int y, int size, unsigned ink) {
         for (int i = x-size/2; i < x-size/2+size; ++i)
             if (i >= 0 && i < PAINT_WIDTH && j >= 0 && j < PAINT_HEIGHT) {
                 canvas[j*PAINT_WIDTH+i] = (uint8_t)ink;
-                lcd_draw_pixel(PAINT_X+i, PAINT_Y+j, paint_palette[ink]);
+                lcd_draw_pixel(PAINT_X+i, PAINT_Y+j, app_palette16[ink]);
             }
 }
 /* Non-destructive brush outline and crosshair: restore underlying pixels
@@ -63,7 +63,7 @@ static void paint_cursor(const uint8_t *canvas, int x, int y, int size, bool sho
                          ((j==top||j==bottom)&&i>=left&&i<=right);
             bool cross=(i==x&&(j<top||j>bottom))||(j==y&&(i<left||i>right));
             if(!outline&&!cross&&!(i==x&&j==y)) continue;
-            uint32_t c=paint_palette[canvas[j*PAINT_WIDTH+i]&15];
+            uint32_t c=app_palette16[canvas[j*PAINT_WIDTH+i]&15];
             if(show) {
                 unsigned lum=((c>>16)&255)*3+((c>>8)&255)*6+(c&255);
                 c=lum>1275?LCD_BLACK:LCD_WHITE;
@@ -80,7 +80,7 @@ static void paint_ui(unsigned ink, int size, bool drawing, bool eraser, int x, i
     lcd_draw_str(0,16,line,LCD_WHITE,LCD_BLACK);
     for (unsigned i=0;i<16;++i) {
         int px=8+i*19, py=244;
-        lcd_fill_rect(px+2,py+2,15,12,paint_palette[i]);
+        lcd_fill_rect(px+2,py+2,15,12,app_palette16[i]);
         lcd_draw_rect(px,py,19,16,i==ink?LCD_WHITE:LCD_DKGREY);
         if(i==ink) lcd_draw_rect(px+1,py+1,17,14,LCD_WHITE);
     }

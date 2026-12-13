@@ -10,10 +10,14 @@
 #include <string.h>
 
 #include "apps/app_internal.h"
+#include "core/legacy_text.h"
+#include "core/sprite.h"
+#include "kbd.h"
+#include "lcd.h"
 #include "syscall.h"
+#include "ui/ui.h"
 
 #define SPRITE_FILE      "/SPRITE.TXT"
-#define SPRITE_SIDE      16
 #define SNAKE_W          16
 #define SNAKE_H          10
 #define SNAKE_MAX_CELLS  (SNAKE_W * SNAKE_H)
@@ -256,27 +260,145 @@ snake_done:
     sys_clear();
 }
 
-static void sprite_render(const uint8_t *pixels, int cur_x, int cur_y, const char *path) {
-    sys_clear();
-    sys_print("Sprite editor\n");
-    if (path && *path) {
-        sys_print(path);
-        sys_putchar('\n');
-    }
-    sys_print("w/a/s/d move, x toggle, c clear, p save, l load, q quit\n\n");
+#define SPRITE_SCALE    11
+#define SPRITE_ORIGIN_X 8
+#define SPRITE_ORIGIN_Y 40
+#define SPRITE_EXPORT_FILE "/SPRITE.H"
+#define SPRITE_READ_MAX 1024
 
+static sprite_t sprite_canvas;
+static sprite_history_t sprite_history;
+
+static void sprite_draw_pixels(const sprite_t *s, int px, int py, int scale) {
     for (int y = 0; y < SPRITE_SIDE; y++) {
-        char line[64];
-        int pos = 0;
+        watchdog_update();
         for (int x = 0; x < SPRITE_SIDE; x++) {
-            bool on = pixels[y * SPRITE_SIDE + x] != 0;
-            char ch = on ? '#' : '.';
-            if (x == cur_x && y == cur_y) ch = on ? '*' : '@';
-            line[pos++] = ch;
+            uint32_t colour = app_palette16[s->pixels[y * SPRITE_SIDE + x] & 0x0F];
+            lcd_fill_rect((uint16_t)(px + x * scale), (uint16_t)(py + y * scale),
+                          (uint16_t)scale, (uint16_t)scale, colour);
         }
-        line[pos] = '\0';
-        print_line(line);
     }
+}
+
+static void sprite_render(const sprite_t *s, int cx, int cy, int ink, const char *path,
+                          const char *message) {
+    char line[48];
+    lcd_fill_rect(0, 0, LCD_WIDTH, LCD_HEIGHT, LCD_BLACK);
+    lcd_draw_str(0, 0, "SPRITE STUDIO", LCD_WHITE, LCD_BLACK);
+    snprintf(line, sizeof line, "16x16  COLOR %X  X:%d Y:%d", ink, cx, cy);
+    lcd_draw_str(0, 16, line, LCD_GREY, LCD_BLACK);
+
+    sprite_draw_pixels(s, SPRITE_ORIGIN_X, SPRITE_ORIGIN_Y, SPRITE_SCALE);
+    for (int i = 0; i <= SPRITE_SIDE; i++) {
+        int gx = SPRITE_ORIGIN_X + i * SPRITE_SCALE;
+        int gy = SPRITE_ORIGIN_Y + i * SPRITE_SCALE;
+        lcd_fill_rect((uint16_t)(gx - (i ? 1 : 0)), SPRITE_ORIGIN_Y, 1,
+                      SPRITE_SIDE * SPRITE_SCALE + 1, LCD_DKGREY);
+        lcd_fill_rect(SPRITE_ORIGIN_X, (uint16_t)(gy - (i ? 1 : 0)),
+                      SPRITE_SIDE * SPRITE_SCALE + 1, 1, LCD_DKGREY);
+    }
+    lcd_draw_rect((uint16_t)(SPRITE_ORIGIN_X + cx * SPRITE_SCALE - 1),
+                  (uint16_t)(SPRITE_ORIGIN_Y + cy * SPRITE_SCALE - 1),
+                  SPRITE_SCALE + 2, SPRITE_SCALE + 2, LCD_WHITE);
+
+    lcd_draw_str(228, 56, "PREVIEW 4x", LCD_GREY, LCD_BLACK);
+    sprite_draw_pixels(s, 236, 72, 4);
+    lcd_draw_rect(235, 71, 66, 66, LCD_DKGREY);
+    lcd_draw_str(228, 148, "INK", LCD_GREY, LCD_BLACK);
+    lcd_fill_rect(236, 164, 32, 24, app_palette16[ink & 15]);
+    lcd_draw_rect(235, 163, 34, 26, LCD_WHITE);
+    snprintf(line, sizeof line, "%.11s", path ? path : "");
+    lcd_draw_str(228, 196, line, LCD_GREY, LCD_BLACK);
+
+    for (int i = 0; i < SPRITE_COLOURS; i++) {
+        int px = 16 + i * 18;
+        lcd_fill_rect((uint16_t)(px + 1), 237, 16, 12, app_palette16[i]);
+        lcd_draw_rect((uint16_t)px, 236, 18, 14, i == ink ? LCD_WHITE : LCD_DKGREY);
+    }
+    if (message && *message) lcd_draw_str(0, 216, message, LCD_YELLOW, LCD_BLACK);
+    lcd_draw_str(0, 254, "ARROWS/WASD move   SPACE paint", LCD_WHITE, LCD_BLACK);
+    lcd_draw_str(0, 270, "X erase  0-9 color  [ ] cycle", LCD_WHITE, LCD_BLACK);
+    lcd_draw_str(0, 286, "U undo  Y redo  C clear", LCD_WHITE, LCD_BLACK);
+    lcd_draw_str(0, 302, "P save  L load  E export  Q quit", LCD_WHITE, LCD_BLACK);
+}
+
+static int sprite_ask(const char *prompt, char *buf, size_t cap) {
+    lcd_fill_rect(0, 0, LCD_WIDTH, 32, LCD_BLACK);
+    lcd_set_cursor(0, 0);
+    uint32_t old_fg = lcd_get_fg();
+    lcd_set_fg(LCD_WHITE);
+    int len = app_read_line(prompt, buf, cap);
+    lcd_set_fg(old_fg);
+    return len;
+}
+
+static bool sprite_save_file(const char *path, const sprite_t *s, char *message, size_t msg_sz) {
+    char out[SPRITE_COLOUR_MAX + 1];
+    char abs[APP_TOKEN_MAX];
+    app_make_abs(path, abs, sizeof abs);
+    int n = sprite_is_monochrome(s) ? sprite_export_legacy(s, out, sizeof out)
+                                    : sprite_export_colour(s, out, sizeof out);
+    if (n < 0) {
+        snprintf(message, msg_sz, "sprite: encode failed");
+        return false;
+    }
+    if (sys_fwrite(abs, out, (uint32_t)n) < 0) {
+        snprintf(message, msg_sz, "sprite: save failed");
+        return false;
+    }
+    snprintf(message, msg_sz, "sprite: saved %.24s", path);
+    return true;
+}
+
+static bool sprite_load_file(const char *path, sprite_t *s, char *message, size_t msg_sz) {
+    char abs[APP_TOKEN_MAX];
+    char text[SPRITE_READ_MAX];
+    app_make_abs(path, abs, sizeof abs);
+    int n = legacy_text_read(abs, text, sizeof text);
+    if (n < 0) {
+        snprintf(message, msg_sz, "sprite: %s; canvas unchanged",
+                 n == LEGACY_TEXT_TOO_LARGE ? "file exceeds capacity"
+                                            : n == LEGACY_TEXT_BINARY ? "file is binary"
+                                                                      : "read failed");
+        return false;
+    }
+    if (n == 0) {
+        snprintf(message, msg_sz, "sprite: missing or empty file");
+        return false;
+    }
+    sprite_t loaded;
+    if (sprite_import(text, (size_t)n, &loaded) != 0) {
+        snprintf(message, msg_sz, "sprite: invalid file; canvas unchanged");
+        return false;
+    }
+    sprite_history_push(&sprite_history, s);
+    *s = loaded;
+    snprintf(message, msg_sz, "sprite: loaded %.24s", path);
+    return true;
+}
+
+static bool sprite_export_header(const char *sprite_path, const char *target, const sprite_t *s,
+                                 char *message, size_t msg_sz) {
+    char sprite_abs[APP_TOKEN_MAX];
+    char target_abs[APP_TOKEN_MAX];
+    app_make_abs(sprite_path, sprite_abs, sizeof sprite_abs);
+    app_make_abs(target, target_abs, sizeof target_abs);
+    if (strcmp(sprite_abs, target_abs) == 0) {
+        snprintf(message, msg_sz, "sprite: refusing to overwrite the sprite");
+        return false;
+    }
+    int n = sprite_export_asset(s, target_abs, app_palette16, (char *)g_app_io_buf,
+                                APP_READ_MAX + 1);
+    if (n < 0) {
+        snprintf(message, msg_sz, "sprite: asset is too large");
+        return false;
+    }
+    if (sys_fwrite(target_abs, g_app_io_buf, (uint32_t)n) < 0) {
+        snprintf(message, msg_sz, "sprite: export failed");
+        return false;
+    }
+    snprintf(message, msg_sz, "sprite: exported %.20s", target);
+    return true;
 }
 
 void app_sprite(const char *arg) {
@@ -284,58 +406,99 @@ void app_sprite(const char *arg) {
     next_token(arg, path, sizeof path);
     if (!*path) copy_cstr(path, sizeof path, SPRITE_FILE);
 
-    char target[APP_TOKEN_MAX];
-    app_make_abs(path, target, sizeof target);
+    sprite_clear(&sprite_canvas);
+    sprite_history_reset(&sprite_history);
+    int cur_x = 0;
+    int cur_y = 0;
+    int ink = 1;
+    char message[64] = "";
 
-    static uint8_t pixels[SPRITE_SIDE * SPRITE_SIDE];
-    int cur_x = 0, cur_y = 0;
+    bool cursor_was_enabled = lcd_cursor_enabled();
+    bool cursor_block = lcd_cursor_is_block();
+    lcd_cursor_enable(false, false);
 
     while (1) {
-        sprite_render(pixels, cur_x, cur_y, target);
+        sprite_render(&sprite_canvas, cur_x, cur_y, ink, path, message);
         int ch = sys_getchar();
         if (ch == 'q' || ch == 'Q' || ch == 0x03) break;
-        if ((ch == 'w' || ch == 'W') && cur_y > 0) cur_y--;
-        else if ((ch == 's' || ch == 'S') && cur_y < SPRITE_SIDE - 1) cur_y++;
-        else if ((ch == 'a' || ch == 'A') && cur_x > 0) cur_x--;
-        else if ((ch == 'd' || ch == 'D') && cur_x < SPRITE_SIDE - 1) cur_x++;
-        else if (ch == 'x' || ch == 'X' || ch == ' ') {
-            size_t idx = (size_t)cur_y * SPRITE_SIDE + (size_t)cur_x;
-            pixels[idx] ^= 1u;
-        } else if (ch == 'c' || ch == 'C') {
-            memset(pixels, 0, sizeof pixels);
-            print_line("sprite: cleared");
-        } else if (ch == 'p' || ch == 'P') {
-            char buf[(SPRITE_SIDE + 1) * SPRITE_SIDE + 1];
-            size_t pos = 0;
-            for (int y = 0; y < SPRITE_SIDE; y++) {
-                for (int x = 0; x < SPRITE_SIDE; x++) {
-                    buf[pos++] = pixels[y * SPRITE_SIDE + x] ? '#' : '.';
-                }
-                buf[pos++] = '\n';
-            }
-            buf[pos] = '\0';
-            if (sys_fwrite(target, buf, (uint32_t)pos) < 0) print_line("sprite: save failed");
-            else print_line("sprite: saved");
-        } else if (ch == 'l' || ch == 'L') {
-            char buf[(SPRITE_SIDE + 1) * SPRITE_SIDE + 1];
-            int n = sys_fread(target, buf, (uint32_t)(sizeof buf - 1));
-            if (n < 0) {
-                print_line("sprite: load failed");
+        if (ch == 27) {
+            int seq = sys_getchar();
+            if (seq == '[') {
+                int dir = sys_getchar();
+                ch = dir == 'A' ? 0xB5 : dir == 'B' ? 0xB4 : dir == 'D' ? 0xB6
+                     : dir == 'C' ? 0xB7 : 0;
             } else {
-                buf[n] = '\0';
-                int idx = 0;
-                for (int y = 0; y < SPRITE_SIDE; y++) {
-                    for (int x = 0; x < SPRITE_SIDE; x++) {
-                        while (idx < n && (buf[idx] == '\n' || buf[idx] == '\r')) idx++;
-                        pixels[y * SPRITE_SIDE + x] = (idx < n && buf[idx] == '#') ? 1u : 0u;
-                        if (idx < n) idx++;
-                    }
-                }
-                print_line("sprite: loaded");
+                ch = 0;
+            }
+        }
+
+        if ((ch == 'w' || ch == 'W' || ch == 0xB5) && cur_y > 0) cur_y--;
+        else if ((ch == 's' || ch == 'S' || ch == 0xB4) && cur_y < SPRITE_SIDE - 1) cur_y++;
+        else if ((ch == 'a' || ch == 'A' || ch == 0xB6) && cur_x > 0) cur_x--;
+        else if ((ch == 'd' || ch == 'D' || ch == 0xB7) && cur_x < SPRITE_SIDE - 1) cur_x++;
+        else if (ch == ' ' || ch == 'x' || ch == 'X') {
+            uint8_t value = ch == ' ' ? (uint8_t)ink : 0;
+            if (sprite_get(&sprite_canvas, cur_x, cur_y) != value) {
+                sprite_history_push(&sprite_history, &sprite_canvas);
+                sprite_set(&sprite_canvas, cur_x, cur_y, value);
+            }
+        } else if (ch >= '0' && ch <= '9') {
+            ink = ch - '0';
+            snprintf(message, sizeof message, "sprite: colour %X", ink);
+        } else if (ch == '[') {
+            ink = (ink + SPRITE_COLOURS - 1) % SPRITE_COLOURS;
+            snprintf(message, sizeof message, "sprite: colour %X", ink);
+        } else if (ch == ']') {
+            ink = (ink + 1) % SPRITE_COLOURS;
+            snprintf(message, sizeof message, "sprite: colour %X", ink);
+        } else if (ch == 'u' || ch == 'U') {
+            if (sprite_history_undo(&sprite_history, &sprite_canvas))
+                snprintf(message, sizeof message, "sprite: undo");
+            else
+                snprintf(message, sizeof message, "sprite: nothing to undo");
+        } else if (ch == 'y' || ch == 'Y') {
+            if (sprite_history_redo(&sprite_history, &sprite_canvas))
+                snprintf(message, sizeof message, "sprite: redo");
+            else
+                snprintf(message, sizeof message, "sprite: nothing to redo");
+        } else if (ch == 'c' || ch == 'C') {
+            sprite_history_push(&sprite_history, &sprite_canvas);
+            sprite_clear(&sprite_canvas);
+            snprintf(message, sizeof message, "sprite: cleared");
+        } else if (ch == 'p' || ch == 'P') {
+            char filename[64];
+            kbd_clear_repeat();
+            int len = sprite_ask("Save to (blank keeps current): ", filename, sizeof filename);
+            if (len < 0) {
+                snprintf(message, sizeof message, "sprite: save cancelled");
+            } else {
+                if (len > 0) copy_cstr(path, sizeof path, filename);
+                sprite_save_file(path, &sprite_canvas, message, sizeof message);
+            }
+        } else if (ch == 'l' || ch == 'L') {
+            char filename[64];
+            kbd_clear_repeat();
+            int len = sprite_ask("Load from (blank keeps current): ", filename, sizeof filename);
+            if (len < 0) {
+                snprintf(message, sizeof message, "sprite: load cancelled");
+            } else {
+                if (len > 0) copy_cstr(path, sizeof path, filename);
+                sprite_load_file(path, &sprite_canvas, message, sizeof message);
+            }
+        } else if (ch == 'e' || ch == 'E') {
+            char filename[64];
+            kbd_clear_repeat();
+            int len = sprite_ask("Export header to: ", filename, sizeof filename);
+            if (len < 0) {
+                snprintf(message, sizeof message, "sprite: export cancelled");
+            } else {
+                const char *target = len > 0 ? filename : SPRITE_EXPORT_FILE;
+                sprite_export_header(path, target, &sprite_canvas, message, sizeof message);
             }
         }
     }
     sys_clear();
+    lcd_cursor_enable(cursor_was_enabled, cursor_block);
 }
 
 void app_games(const char *arg) {
