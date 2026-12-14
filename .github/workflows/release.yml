@@ -8,6 +8,8 @@ on:
       - '!v3.0.0'
       # Preserve the tested Pico 2 W binary from ee13340.
       - '!v3.1.0'
+      # Preserve the Pico 2 W image verified on the handheld at f8f3033.
+      - '!v3.2.0'
 
 jobs:
   release:

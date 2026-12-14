@@ -8,9 +8,11 @@ Satchel/OS turns the Clockwork PicoCalc into a small, self-contained computer. Y
 
 [Download Satchel/OS](https://github.com/HoneyBadgerUniverseLLC/Satchel_OS/releases/latest) · [Installation](docs/INSTALL.md) · [User guide](docs/USER_GUIDE.md) · [Programming guide](docs/PROGRAMMING_GUIDE.md)
 
+[3.2.0 release notes and known issues](docs/release-3.2/RELEASE-NOTES.md)
+
 ## What's included
 
-- **Programming** — BASIC, Tiny C and Forth, plus support for native applications.
+- **Programming** — BASIC, Tiny C, Forth and HB PILOT, plus support for native applications.
 - **Files and editing** — A full-screen text editor, a file browser that opens documents by type, and a list of the six most recent documents.
 - **Shell** — Command history, tab completion for commands and paths, and built-in help.
 - **Pico 2 W networking** — Wi-Fi, network time and a remote shell.

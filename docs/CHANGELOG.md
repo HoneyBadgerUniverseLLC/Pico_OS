@@ -1,10 +1,13 @@
 # Changelog
 
-All notable changes to **Pico/OS** are documented here.
+All notable changes to **Satchel/OS** are documented here.
 
 The format follows Keep a Changelog and Semantic Versioning.
 
-## [4.0.0] - Unreleased
+## [3.2.0] - 2026-12-13
+
+- Rename Pico/OS to Satchel/OS and include HB PILOT in firmware.
+- Keep Home reports visible until dismissed and share Dashboard launch behavior.
 
 - Move keyboard event decoding, bounded transport retries, controller-recovery
   resync and repeat gating into the host-tested `core/kbd_core.c`. A lost
@@ -23,8 +26,6 @@ The format follows Keep a Changelog and Semantic Versioning.
   accept `ram:NAME` to copy between the card and the in-memory disk. Copies
   stream to the card, refuse existing destinations, and remove partial files
   on failure or cancellation.
-
-## [3.2.0] - Unreleased
 
 - Open the daily organizer dashboard and preserve comments in legacy records.
   Organizer commands reject malformed or oversized files before rewriting them.
