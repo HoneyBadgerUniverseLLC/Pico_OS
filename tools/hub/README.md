@@ -1,4 +1,4 @@
-# Pico/OS Hub
+# Satchel/OS Hub
 
 A package catalogue that runs on GitHub, with no server to operate.
 

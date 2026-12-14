@@ -1,8 +1,12 @@
 # Changelog
 
-All notable changes to **Pico/OS** are documented here.
+All notable changes to **Satchel/OS** (formerly Pico/OS) are documented here.
 
 The format follows Keep a Changelog and Semantic Versioning.
+
+## Unreleased — Satchel/OS identity
+
+- Rename Pico/OS to Satchel/OS, including firmware UI, splash, installer, documentation and future release filenames. Preserve previous release assets, settings, ABI and build target identifiers for compatibility.
 
 ## [3.1.0] - 2026-12-13
 

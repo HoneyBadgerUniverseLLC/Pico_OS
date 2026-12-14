@@ -1,6 +1,6 @@
-# Pico/OS BITE Application ABI
+# Satchel/OS BITE Application ABI
 
-**BITE — Badger Instruction Transfer Executable.** Pico/OS 3.0 prefers the `.bite` suffix. Legacy `.mapp` files remain recognized; the binary magic remains `MAPP`, and the ABI, format versions and package index kind `mapp` are unchanged. A suffix change does not repair incompatible legacy binaries. Physical compatibility remains a release qualification gate.
+**BITE — Badger Instruction Transfer Executable.** Satchel/OS 3.0 prefers the `.bite` suffix. Legacy `.mapp` files remain recognized; the binary magic remains `MAPP`, and the ABI, format versions and package index kind `mapp` are unchanged. A suffix change does not repair incompatible legacy binaries. Physical compatibility remains a release qualification gate.
 
 This document is the normative contract for native `.bite` applications. It
 is written directly from the verified implementation. The executable
@@ -47,7 +47,7 @@ Three version numbers are deliberately distinct. Do not conflate them.
 
 | Name | Where | Meaning | Current |
 | --- | --- | --- | --- |
-| Firmware version | `VERSION` (semver), `MAPP_FW_*` build defines | The Pico/OS release. | `2.9.1` |
+| Firmware version | `VERSION` (semver), `MAPP_FW_*` build defines | The Satchel/OS release. | `2.9.1` |
 | File format version | header `version` | The `.bite` container layout. | `2` |
 | ABI version | header `abi_version`, API `version`, `MAPP_API_VERSION` | The import-table revision. | `3` |
 

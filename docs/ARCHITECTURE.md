@@ -1,4 +1,4 @@
-# Pico/OS Architecture
+# Satchel/OS Architecture
 
 A single-image, bare-metal C11 firmware for the Clockwork PicoCalc. All builds
 use Core 1 for background services; RP2350 builds provide more SRAM for the

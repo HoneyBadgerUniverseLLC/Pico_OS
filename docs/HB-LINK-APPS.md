@@ -1,6 +1,6 @@
 # HB Link applications
 
-Pico/OS participates in the optional local HB Link room hosted by a Mac.
+Satchel/OS participates in the optional local HB Link room hosted by a Mac.
 Use the relay documentation in the HB Link repository:
 https://github.com/James-HoneyBadger/HB_Link
 

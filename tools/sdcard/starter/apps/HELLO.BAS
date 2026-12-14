@@ -1,4 +1,4 @@
-REM @app-name: Hello Pico/OS
+REM @app-name: Hello Satchel/OS
 10 REM The simplest possible BASIC app.
 20 PRINT "HELLO FROM PICOOS"
 30 PRINT ""

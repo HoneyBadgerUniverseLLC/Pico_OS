@@ -1,6 +1,6 @@
 #pragma once
 /*
- * lcd.h — Minimal ILI9488 text + pixel driver for Pico/OS port.
+ * lcd.h — Minimal ILI9488 text + pixel driver for Satchel/OS port.
  *
  * The ILI9488 on PicoCalc uses SPI1 at 25 MHz.
  * 320 × 320 resolution, 24-bit BGR colour over 3-byte pixel writes.

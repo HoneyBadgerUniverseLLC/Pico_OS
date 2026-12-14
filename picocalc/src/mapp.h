@@ -1,7 +1,7 @@
 #pragma once
 
 /*
- * mapp.h — the Pico/OS application binary interface (ABI) and `.mapp`
+ * mapp.h — the Satchel/OS application binary interface (ABI) and `.mapp`
  * container format.
  *
  * This header is the single normative definition shared by the firmware
@@ -40,7 +40,7 @@
 /* Oldest table an app may still accept. A loader at or above this version
    always provides every slot the app can legally call. */
 #define PICOOS_ABI_VERSION_MIN 1u
-/* Source compatibility for SDK clients built before the Pico/OS rebrand. */
+/* Source compatibility for SDK clients built before the Satchel/OS rebrand. */
 #define MELLIVORA_ABI_VERSION PICOOS_ABI_VERSION
 #define MELLIVORA_ABI_VERSION_MIN PICOOS_ABI_VERSION_MIN
 #define MAPP_API_VERSION_MIN PICOOS_ABI_VERSION_MIN /* legacy alias */

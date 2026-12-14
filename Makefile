@@ -1,5 +1,5 @@
 #
-# Pico/OS Build System
+# Satchel/OS Build System
 #
 # Root build entry for the Raspberry Pi Pico and Pico 2 Clockwork PicoCalc targets.
 #

@@ -1,6 +1,6 @@
-# Pico/OS Tutorial
+# Satchel/OS Tutorial
 
-This tutorial walks through a realistic first session on Pico/OS. By the end, you will have mounted storage, created files, used the built-in apps, and tried the programming tools.
+This tutorial walks through a realistic first session on Satchel/OS. By the end, you will have mounted storage, created files, used the built-in apps, and tried the programming tools.
 
 ## 1. Boot the Device
 
@@ -44,7 +44,7 @@ Now create a first text file:
 
 ```text
 touch HELLO.TXT
-write HELLO.TXT Welcome to Pico/OS
+write HELLO.TXT Welcome to Satchel/OS
 cat HELLO.TXT
 ```
 

@@ -1,6 +1,6 @@
-# Pico/OS Technical Reference
+# Satchel/OS Technical Reference
 
-This document describes the firmware architecture, subsystem boundaries, runtime flow, persistence model, and current command surface for Pico/OS.
+This document describes the firmware architecture, subsystem boundaries, runtime flow, persistence model, and current command surface for Satchel/OS.
 
 ## 1. Hardware Target
 
