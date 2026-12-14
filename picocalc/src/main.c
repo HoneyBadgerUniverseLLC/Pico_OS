@@ -106,7 +106,7 @@ static void rm_recurse(const char *path);
 
 #define BANNER \
     "\n" \
-    "  Pico/OS v" PICOOS_VERSION "\n" \
+    "  Satchel/OS v" PICOOS_VERSION "\n" \
     "  ====================================\n" \
     "  RASH - Ratel Shell\n" \
     "  Built: " __DATE__ "\n" \
@@ -882,7 +882,7 @@ static void cmd_help(const char *arg) {
 
     /* ---- Top-level overview ---- */
     if (!*topic) {
-        out_role(UI_ACCENT, "Pico/OS " PICOOS_VERSION);
+        out_role(UI_ACCENT, "Satchel/OS " PICOOS_VERSION);
         out_str("  RASH command overview\n");
         out_role(UI_MUTED, "Use  man TOPIC  for details on any command.\n\n");
         out_role(UI_MUTED, "Search commands with: help -k KEYWORD\n\n");
@@ -1069,11 +1069,11 @@ static void cmd_help(const char *arg) {
 static void cmd_uname(const char *arg) {
     bool all = (arg && (*arg == 'a' || strstr(arg, "-a")));
 #ifdef PICO_CYW43_SUPPORTED
-    out_str("Pico/OS v" PICOOS_VERSION " - PicoCalc target (RP2350 + CYW43 WiFi)\n");
+    out_str("Satchel/OS v" PICOOS_VERSION " - PicoCalc target (RP2350 + CYW43 WiFi)\n");
 #elif defined(PICO_RP2350A) || defined(PICO_RP2350)
-    out_str("Pico/OS v" PICOOS_VERSION " - PicoCalc target (RP2350)\n");
+    out_str("Satchel/OS v" PICOOS_VERSION " - PicoCalc target (RP2350)\n");
 #else
-    out_str("Pico/OS v" PICOOS_VERSION " - PicoCalc target (RP2040)\n");
+    out_str("Satchel/OS v" PICOOS_VERSION " - PicoCalc target (RP2040)\n");
 #endif
     if (!all) return;
     out_fmt("  LCD:  ILI9488 %dx%d via SPI1\n", LCD_WIDTH, LCD_HEIGHT);
@@ -1087,7 +1087,7 @@ static void cmd_uname(const char *arg) {
 }
 
 static void cmd_version(void) {
-    out_str("Pico/OS v" PICOOS_VERSION "\n");
+    out_str("Satchel/OS v" PICOOS_VERSION "\n");
     out_str("Built: " __DATE__ " " __TIME__ "\n");
     out_str("https://github.com/" PICOOS_REPOSITORY "\n");
 }
@@ -1185,7 +1185,7 @@ static void cmd_sysinfo(void) {
     watchdog_update();
     runtime_metrics_t stats;
     metrics_snapshot(&stats);
-    out_str("  Pico/OS v" PICOOS_VERSION " diagnostics\n");
+    out_str("  Satchel/OS v" PICOOS_VERSION " diagnostics\n");
     out_str("  --------------------------------------\n");
 #if defined(PICO_CYW43_SUPPORTED)
     out_str("  Platform: RP2350 + CYW43 (Pico 2W)\n");
@@ -3211,7 +3211,7 @@ static void _run_screensaver(void) {
     lcd_cursor_enable(false, false);
     lcd_cls(LCD_BLACK);
 
-    const char *word = "Pico/OS";
+    const char *word = "Satchel/OS";
     int wx = (int)strlen(word) * LCD_CHAR_W;
     int wy = LCD_CHAR_H;
     int x = 0, y = 0;

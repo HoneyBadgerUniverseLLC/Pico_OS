@@ -1,5 +1,5 @@
 /*
- * net.h — Network abstraction for Pico/OS (Pico 2W)
+ * net.h — Network abstraction for Satchel/OS (Pico 2W)
  *
  * Provides WiFi management, DNS resolution, TCP client, raw ICMP ping,
  * NTP time sync, and HTTP GET — all built on CYW43 + lwIP.

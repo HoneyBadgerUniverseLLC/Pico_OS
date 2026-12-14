@@ -29,9 +29,9 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             gcc-arm-none-eabi libnewlib-arm-none-eabi zlib1g-dev
 
-      - name: Fetch the Pico/OS SDK
+      - name: Fetch the Satchel/OS SDK
         run: |
-          git clone --depth 1 https://github.com/HoneyBadgerUniverseLLC/Pico_OS.git .PicoOS
+          git clone --depth 1 https://github.com/HoneyBadgerUniverseLLC/Satchel_OS.git .PicoOS
 
       - name: Build the app
         run: make PICOOS=.PicoOS release

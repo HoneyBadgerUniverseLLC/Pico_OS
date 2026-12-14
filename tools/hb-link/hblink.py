@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HB Link: local serial companion for Pico/OS."""
+"""HB Link: local serial companion for Satchel/OS."""
 import argparse
 import binascii
 import glob
@@ -88,7 +88,7 @@ def upload(s, path, destination, transport):
             s.write(b'\x04'); status=wait_for(s,{6,24})
         if status!=6:raise RuntimeError('Transfer cancelled')
         wait_for(s,{67})
-        # Current Pico/OS receiver accepts a second EOT to end its session.
+        # Current Satchel/OS receiver accepts a second EOT to end its session.
         s.write(b'\x04'); wait_for(s,{6,24})
         return reply(s)
     except Exception:

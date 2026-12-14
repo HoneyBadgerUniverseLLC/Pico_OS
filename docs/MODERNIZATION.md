@@ -1,6 +1,6 @@
 # Modernization Program
 
-This document defines the operating model for the Pico/OS modernization effort.
+This document defines the operating model for the Satchel/OS modernization effort.
 
 ## Scope
 

@@ -123,7 +123,7 @@ PAGE = """<!doctype html>
 
 def render(index, title=None):
     packages = index.get("packages", [])
-    title = title or index.get("name") or "Pico/OS packages"
+    title = title or index.get("name") or "Satchel/OS packages"
     cards = "\n".join(_card(entry) for entry in packages)
     if not cards:
         cards = ('<p class="empty">No packages yet. Add the '

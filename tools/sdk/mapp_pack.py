@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pack a linked ARM ELF into the relocatable Pico/OS .mapp container."""
+"""Pack a linked ARM ELF into the relocatable Satchel/OS .mapp container."""
 
 import argparse
 import struct

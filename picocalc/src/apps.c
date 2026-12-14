@@ -1,5 +1,5 @@
 /*
- * apps.c — Application registry for Pico/OS
+ * apps.c — Application registry for Satchel/OS
  *
  * Owns the name -> handler table and startup hooks. The commands
  * themselves live in apps/app_*.c.

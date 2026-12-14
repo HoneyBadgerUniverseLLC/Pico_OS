@@ -1,6 +1,6 @@
-# Pico/OS Firmware
+# Satchel/OS Firmware
 
-This directory contains the active firmware implementation for Pico/OS on PicoCalc-class hardware, supporting RP2040 (Pico), RP2350 (Pico 2), and RP2350 + CYW43 (Pico 2W) boards.
+This directory contains the active firmware implementation for Satchel/OS on PicoCalc-class hardware, supporting RP2040 (Pico), RP2350 (Pico 2), and RP2350 + CYW43 (Pico 2W) boards.
 
 ## Firmware capabilities
 

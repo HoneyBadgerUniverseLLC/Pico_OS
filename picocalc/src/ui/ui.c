@@ -479,7 +479,7 @@ int ui_launcher(ui_launcher_t *view) {
         ui_clear();
         char counter[24];
         snprintf(counter, sizeof counter, "%d/%d", sel + 1, view->count);
-        ui_header(view->commands ? "Command palette" : "Pico/OS", counter);
+        ui_header(view->commands ? "Command palette" : "Satchel/OS", counter);
 
         char bar[LCD_COLS + 1];
         snprintf(bar, sizeof bar, " / %s", query);
