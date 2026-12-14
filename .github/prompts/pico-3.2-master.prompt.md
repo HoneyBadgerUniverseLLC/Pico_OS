@@ -1,5 +1,5 @@
 ---
-description: Pico/OS 3.2 Heritage Refinement
+description: Satchel/OS 3.2 Heritage Refinement
 agent: agent
 ---
 Work in development/pico-3.2.0 only. Read AGENTS.md, HBSS.md,

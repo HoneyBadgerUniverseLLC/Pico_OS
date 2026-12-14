@@ -1,4 +1,4 @@
-# Pico/OS 4.0 master plan
+# Satchel/OS 4.0 master plan
 
 This plan follows the definitive 4.0 directive. It supersedes the earlier
 internal milestone labels; the running evidence log remains
@@ -7,7 +7,7 @@ internal milestone labels; the running evidence log remains
 
 ## Authority and scope
 
-- Repository: `HoneyBadgerUniverseLLC/Pico_OS`
+- Repository: `HoneyBadgerUniverseLLC/Satchel_OS`
 - Branch: `development/pico-4.0.0`
 - Target: 4.0.0, the final major feature release
 - License: GPL-3.0-only with the existing historical grants preserved
@@ -19,7 +19,7 @@ subjective percentages are not completion evidence.
 
 ## Mission
 
-Pico/OS is a complete miniature personal computer, not a collection of demos.
+Satchel/OS is a complete miniature personal computer, not a collection of demos.
 A user must be able to power on the PicoCalc and immediately have a useful,
 dependable environment without another computer.
 

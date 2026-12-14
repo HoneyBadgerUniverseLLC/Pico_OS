@@ -1,4 +1,4 @@
-# Pico/OS host simulator
+# Satchel/OS host simulator
 
 Run a `tools/sdk` app on the desktop against the *same* ABI, the same
 `core/gfx.c` surface engine, and the same `core/mixer.c` the firmware

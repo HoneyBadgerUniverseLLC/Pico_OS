@@ -223,7 +223,7 @@ def build_index(repos, token=None, include_prerelease=False, title=None, downloa
 
     return {
         "schema": 1,
-        "name": title or "Pico/OS community repository",
+        "name": title or "Satchel/OS community repository",
         "packages": packages,
     }
 

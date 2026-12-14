@@ -1,5 +1,5 @@
 /*
- * apps/app_mpkg.c — mpkg, the Pico/OS package manager.
+ * apps/app_mpkg.c — mpkg, the Satchel/OS package manager.
  *
  * Fetches a JSON repository index over certificate-verified HTTPS, verifies
  * each artifact against its SHA-256 digest, and installs it onto the SD card:
@@ -245,7 +245,7 @@ static void mpkg_repo_url(char *out, size_t cap) {
 
 static bool mpkg_save_repo(const char *url) {
     char buf[320];
-    int n = snprintf(buf, sizeof buf, "# Pico/OS mpkg configuration\nREPO=%s\n", url);
+    int n = snprintf(buf, sizeof buf, "# Satchel/OS mpkg configuration\nREPO=%s\n", url);
     if (n < 0 || (size_t)n >= sizeof buf) return false;
     return sys_fwrite(MPKG_CONFIG_PATH, buf, (uint32_t)n) >= 0;
 }

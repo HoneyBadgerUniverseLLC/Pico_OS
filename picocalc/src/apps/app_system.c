@@ -240,7 +240,7 @@ static int dashboard_choose(int sel) {
     clockface_hms(sys_time_ms(), uptime, sizeof uptime);
     snprintf(line, sizeof line, "Battery %-4.4s        Uptime %.11s", battery, uptime);
     ui_clear();
-    ui_header("Dashboard", *settings->device_name ? settings->device_name : "Pico/OS");
+    ui_header("Dashboard", *settings->device_name ? settings->device_name : "Satchel/OS");
     system_row(1, line, UI_TEXT);
     system_row(3, "FILES & ORGANIZER   TOOLS & APPS", UI_ACCENT);
     for (int i = 0; i < DASH_COUNT; i++) dashboard_item(i, i == sel);
@@ -517,7 +517,7 @@ void app_sysmon(const char *arg) {
         char value[96];
         ui_clear();
         const app_settings_state_t *settings = app_settings_get();
-        ui_header(*settings->device_name ? settings->device_name : "Pico/OS", "system");
+        ui_header(*settings->device_name ? settings->device_name : "Satchel/OS", "system");
 
         ui_label_value("battery", pct >= 0 ? "present" : "unknown");
         if (pct >= 0) {

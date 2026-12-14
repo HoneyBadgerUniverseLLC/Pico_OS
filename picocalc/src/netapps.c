@@ -1,5 +1,5 @@
 /*
- * netapps.c — Network utilities and programs for Pico/OS
+ * netapps.c — Network utilities and programs for Satchel/OS
  *
  * Only compiled when PICO_CYW43_SUPPORTED is defined (Pico 2W).
  * All commands are prefixed net_app_ and registered in the main dispatch.
@@ -768,7 +768,7 @@ failed:
     sys_print("hbput: transfer not verified; inspect/discard explicit offer before retry\n");
 }
 
-/* Compute a stripe locally on Pico/OS, rather than asking the relay. */
+/* Compute a stripe locally on Satchel/OS, rather than asking the relay. */
 void net_app_hblife(const char *arg) {
     static const char hex[]="0123456789abcdef";
     uint8_t in[10],out[8];
@@ -939,7 +939,7 @@ void net_app_irc(const char *arg) {
 
     char server[64] = "irc.libera.chat";
     uint16_t port = 6667;
-    char nick[16] = "picoos";
+    char nick[16] = "satchel";
     char channel[32] = "";
 
     /* Parse: irc [server [#channel [nick]]] */
@@ -976,7 +976,7 @@ void net_app_irc(const char *arg) {
     char cmd[640];
     snprintf(cmd, sizeof cmd, "NICK %s\r\n", nick);
     net_tcp_send(conn, cmd, strlen(cmd));
-    snprintf(cmd, sizeof cmd, "USER %s 0 * :Pico/OS IRC\r\n", nick);
+    snprintf(cmd, sizeof cmd, "USER %s 0 * :Satchel/OS IRC\r\n", nick);
     net_tcp_send(conn, cmd, strlen(cmd));
 
     /* Join channel if specified */

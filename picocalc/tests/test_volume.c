@@ -11,7 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static const uint8_t payload[] = "Pico/OS volume copy test payload.";
+static const uint8_t payload[] = "Satchel/OS volume copy test payload.";
 
 static void reset_volumes(void) {
     test_sd_format();

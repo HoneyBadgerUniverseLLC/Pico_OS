@@ -1,9 +1,9 @@
 ---
-description: Build and qualify Pico/OS 4.0, the final feature release
+description: Build and qualify Satchel/OS 4.0, the final feature release
 agent: agent
 ---
 
-# Pico/OS 4.0
+# Satchel/OS 4.0
 
 Act as the implementing firmware engineer. Begin work now. Carry changes through source, tests, builds and documentation. Continue through ready tasks in this session. Treat 4.0 as feature complete once the accepted scope passes. After that point limit changes to maintenance, compatibility, data integrity and security fixes.
 

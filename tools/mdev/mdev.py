@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""mdev — build, simulate, and deploy Pico/OS apps.
+"""mdev — build, simulate, and deploy Satchel/OS apps.
 
     mdev build NAME            build tools/sdk/NAME.c into NAME.bite (ARM)
     mdev sim NAME              run the same source under the host simulator

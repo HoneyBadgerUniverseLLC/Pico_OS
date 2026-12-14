@@ -1,4 +1,4 @@
-# Pico/OS 3.2 — Heritage Refinement
+# Satchel/OS 3.2 — Heritage Refinement
 
 Development baseline: 25520d241c1caa0c6f3e92b928d3f6ffb0fd045b
 (3.1.0 plus README refinements). Historical source: 88df321 (May 18, 2026,

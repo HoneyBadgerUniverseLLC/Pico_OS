@@ -1,10 +1,10 @@
-# Pico/OS User Guide
+# Satchel/OS User Guide
 
-This guide explains everyday use of Pico/OS. It is aimed at users who want to work directly from RASH (Ratel Shell) and the built-in apps.
+This guide explains everyday use of Satchel/OS. It is aimed at users who want to work directly from RASH (Ratel Shell) and the built-in apps.
 
-## 1. What Pico/OS Is
+## 1. What Satchel/OS Is
 
-Pico/OS is a compact shell environment for PicoCalc-class hardware using RP2040 (Pico), RP2350 (Pico 2), and RP2350 + CYW43 (Pico 2W) boards. It is designed to make the device feel like a tiny portable workstation with:
+Satchel/OS is a compact shell environment for PicoCalc-class hardware using RP2040 (Pico), RP2350 (Pico 2), and RP2350 + CYW43 (Pico 2W) boards. It is designed to make the device feel like a tiny portable workstation with:
 
 - a text shell
 - mirrored LCD and serial output
@@ -55,7 +55,7 @@ Advanced shell features:
 
 ## 4. Working with Files and Storage
 
-Insert the microSD card before power-on. Pico/OS attempts to mount it
+Insert the microSD card before power-on. Satchel/OS attempts to mount it
 automatically, retrying transient errors up to twice. Use `dmesg` to
 see the attempt number and the last initialization step. If the card was
 inserted after startup or the automatic mount failed, run:
@@ -296,7 +296,7 @@ Use it to inspect or patch files at the byte level. The `find` subcommand search
 
 ## 6. Personal Productivity Apps
 
-Pico/OS includes several persistent apps backed by files on the SD card.
+Satchel/OS includes several persistent apps backed by files on the SD card.
 
 ### Organizer dashboard
 

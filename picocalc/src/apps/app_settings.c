@@ -152,7 +152,7 @@ static bool settings_write(const app_settings_state_t *st, bool verbose) {
         return false;
     }
     int n = snprintf(buf, APP_READ_MAX,
-                     "# Pico/OS settings\n"
+                     "# Satchel/OS settings\n"
                      "NAME=%s\n"
                      "BACKLIGHT=%d\n"
                      "HOME=%s\n"

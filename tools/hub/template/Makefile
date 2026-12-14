@@ -4,7 +4,7 @@
 #   make sim        -> run here, screenshot in shots/
 #   make release    -> build/NAME.bite plus its .sha256 sidecar
 #
-# PICOOS points at a Pico/OS checkout:
+# PICOOS points at a Satchel/OS checkout:
 #   make PICOOS=/path/to/PicoOS
 
 PICOOS ?= ../PicoOS
@@ -47,7 +47,7 @@ release: all
 
 check:
 	@test -f $(SDK)/Makefile || { \
-		echo "PICOOS does not point at a Pico/OS checkout ($(PICOOS))"; \
+		echo "PICOOS does not point at a Satchel/OS checkout ($(PICOOS))"; \
 		echo "clone it, then re-run: make PICOOS=/path/to/PicoOS"; \
 		exit 1; }
 

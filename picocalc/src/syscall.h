@@ -1,8 +1,8 @@
 #pragma once
 /*
- * syscall.h — Pico/OS syscall compatibility shim for PicoCalc (RP2040)
+ * syscall.h — Satchel/OS syscall compatibility shim for PicoCalc (RP2040)
  *
- * This header keeps a stable Pico/OS-style syscall surface for the
+ * This header keeps a stable Satchel/OS-style syscall surface for the
  * PicoCalc firmware by mapping logical syscall numbers to C function calls.
  * The goal is to let the app layer share a familiar interface while running
  * natively on RP2040 hardware.
@@ -36,7 +36,7 @@ extern "C" {
 #endif
 
 /* ------------------------------------------------------------------ */
-/* Syscall numbers used by the Pico/OS app layer                      */
+/* Syscall numbers used by the Satchel/OS app layer                      */
 /* ------------------------------------------------------------------ */
 
 #define SYS_EXIT        0
@@ -185,7 +185,7 @@ static inline int sys_console_write(const char *buf, int len) {
     return len;
 }
 
-/* Common Pico/OS helpers used by simple apps. */
+/* Common Satchel/OS helpers used by simple apps. */
 static inline int sys_print(const char *s) {
     return sys_console_write(s, (int)strlen(s));
 }

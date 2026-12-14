@@ -2,7 +2,7 @@
   "folders": [
     {
       "path": ".",
-      "name": "Pico/OS 4.0"
+      "name": "Satchel/OS 4.0"
     }
   ],
   "settings": {
@@ -11,7 +11,7 @@
       "**/build-pico2": true,
       "**/build-pico2w": true
     },
-    "window.title": "Pico/OS 4.0 — ${activeEditorShort}",
+    "window.title": "Satchel/OS 4.0 — ${activeEditorShort}",
     "terminal.integrated.env.osx": {
       "PATH": "/Applications/ArmGNUToolchain/14.3.rel1/arm-none-eabi/bin:/opt/homebrew/opt/llvm@19/bin:${env:PATH}"
     }

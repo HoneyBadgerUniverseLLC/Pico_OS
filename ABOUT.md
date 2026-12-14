@@ -1,8 +1,8 @@
-# About Pico/OS
+# About Satchel/OS
 
 **Honey Badger Universe LLC**
 
-Pico/OS is an independent, open-source handheld operating environment for Clockwork PicoCalc, designed for programming, personal organization, creative work and hardware experimentation.
+Satchel/OS is an independent, open-source handheld operating environment for Clockwork PicoCalc, designed for programming, personal organization, creative work and hardware experimentation.
 
 ## Features
 

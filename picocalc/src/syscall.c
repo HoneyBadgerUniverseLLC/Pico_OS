@@ -1,7 +1,7 @@
 /*
- * syscall.c — Pico/OS syscall compatibility shim for PicoCalc
+ * syscall.c — Satchel/OS syscall compatibility shim for PicoCalc
  *
- * Maps the Pico/OS-style syscall surface to concrete C function
+ * Maps the Satchel/OS-style syscall surface to concrete C function
  * calls on PicoCalc hardware.  Provides console output with paging,
  * ANSI filtering for the LCD, and file I/O wrappers.
  */

@@ -257,7 +257,7 @@ end:
 }
 static int editor(Console *c) {
     count = 0;
-    c->out("HB PILOT 1.0.1 / Pico/OS\r\n/RUN /LIST /NEW /DROP /QUIT\r\n");
+    c->out("HB PILOT 1.0.1 / Satchel/OS\r\n/RUN /LIST /NEW /DROP /QUIT\r\n");
     for (;;) {
         int n = c->read("PILOT> ", input, WIDTH);
         if (n < 0) return 0;

@@ -1,4 +1,4 @@
-# Contributing to Pico/OS
+# Contributing to Satchel/OS
 
 Thank you for your interest! This document explains how to set up a build
 environment, the project's coding conventions, and what to include in a pull
@@ -6,7 +6,7 @@ request.
 
 ## Build Environment
 
-Pico/OS is a bare-metal C11 firmware built with the official
+Satchel/OS is a bare-metal C11 firmware built with the official
 [Raspberry Pi Pico SDK](https://github.com/raspberrypi/pico-sdk) and the
 `arm-none-eabi-gcc` toolchain.
 
@@ -89,7 +89,7 @@ make size-gate     # flash/RAM budgets + baseline regression check
 make quality-check # docs/command checks plus host tests
 ```
 
-The firmware compiles every Pico/OS source with
+The firmware compiles every Satchel/OS source with
 `-Wall -Wextra -Wshadow -Wundef -Werror`. Pass
 `-DPICOOS_WERROR=OFF` to CMake when experimenting locally.
 

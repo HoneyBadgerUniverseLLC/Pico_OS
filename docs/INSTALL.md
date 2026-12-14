@@ -1,6 +1,6 @@
 # Installation and Development Setup
 
-This guide covers building Pico/OS, flashing a board, preparing
+This guide covers building Satchel/OS, flashing a board, preparing
 storage, and diagnosing common setup problems.
 
 ## Supported hardware

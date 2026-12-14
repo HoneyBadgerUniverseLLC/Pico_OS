@@ -1,8 +1,8 @@
 /*
- * myapp — a Pico/OS app.
+ * myapp — a Satchel/OS app.
  *
  * Build for the device with `make`, run on the desktop with `make sim`.
- * The ABI reference is tools/sdk/README.md in the Pico/OS repository.
+ * The ABI reference is tools/sdk/README.md in the Satchel/OS repository.
  */
 
 #include "mapp.h"

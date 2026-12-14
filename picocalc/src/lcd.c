@@ -964,7 +964,7 @@ void lcd_splash_show(const char *version, const char *target, int progress_pct) 
         _cur_col = 0;
         _cur_row = 0;
         lcd_blit_region(0, 0, 320, 180, _boot_art_row, NULL);
-        _boot_center(188, "P I C O / O S", LCD_AMBER, bg);
+        _boot_center(188, "S A T C H E L / O S", LCD_AMBER, bg);
         _boot_center(210, "Honey Badger Universe LLC", LCD_WHITE, bg);
         char line[LCD_COLS + 1];
         snprintf(line, sizeof line, "v%s  [%s]", version ? version : "", target ? target : "Pico");

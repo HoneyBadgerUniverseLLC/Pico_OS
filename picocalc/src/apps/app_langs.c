@@ -219,7 +219,7 @@ void app_calc(const char *arg) {
         print_line(out);
         return;
     }
-    print_line("Pico/OS calc");
+    print_line("Satchel/OS calc");
     print_line("Enter EXPR or NAME = EXPR. Commands: vars, clear, exit");
     while (1) {
         char line[APP_TOKEN_MAX];
@@ -361,7 +361,7 @@ const char *app_sample_body(const char *name, const char **default_path, const c
         return "# Example startup script. Run with: script STARTUP.SH\n"
                "# For automatic startup use /PROFILE.CFG or:\n"
                "#   settings autorun STARTUP.SH\n"
-               "echo Welcome to Pico/OS\n"
+               "echo Welcome to Satchel/OS\n"
                "date\n"
                "df\n"
                "echo Type  help  for commands\n";
@@ -1506,7 +1506,7 @@ void app_basic(const char *arg) {
         return;
     }
 
-    print_line("Pico/OS BASIC for PicoCalc");
+    print_line("Satchel/OS BASIC for PicoCalc");
     print_line("Commands: RUN, LIST, NEW, PRINT, LET, INPUT, IF/THEN, FOR/NEXT,");
     print_line("          GOTO, GOSUB, RETURN, CLS, RANDOMIZE, END, BYE");
     print_line("Graphics: GR [N], TEXT, PSET, LINE, RECT, FRECT, CIRCLE, FCIRCLE,");
@@ -1992,7 +1992,7 @@ void app_tinyc(const char *arg) {
         return;
     }
 
-    print_line("Pico/OS Tiny C for PicoCalc");
+    print_line("Satchel/OS Tiny C for PicoCalc");
     print_line("Type help for syntax, vars to inspect state, clear to reset, and exit to leave.");
     while (!g_tinyc_env.stop) {
         char line[APP_TOKEN_MAX];

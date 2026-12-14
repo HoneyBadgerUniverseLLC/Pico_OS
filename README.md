@@ -1,10 +1,12 @@
-![Pico/OS](hb-classic-banner.svg)
+![Satchel/OS](hb-classic-banner.svg)
 
-# Pico/OS
+# Satchel/OS
 
-Pico/OS turns the Clockwork PicoCalc into a small, self-contained computer. You can write a BASIC program, edit notes, manage files and play games directly on the handheld. It boots into RASH (Ratel Shell), with output on both the LCD and the USB serial console.
+Formerly Pico/OS. Independent of ClockworkPi and Raspberry Pi.
 
-[Download Pico/OS](https://github.com/HoneyBadgerUniverseLLC/Pico_OS/releases/latest) · [Installation](docs/INSTALL.md) · [User guide](docs/USER_GUIDE.md) · [Programming guide](docs/PROGRAMMING_GUIDE.md)
+Satchel/OS turns the Clockwork PicoCalc into a small, self-contained computer. You can write a BASIC program, edit notes, manage files and play games directly on the handheld. It boots into RASH (Ratel Shell), with output on both the LCD and the USB serial console.
+
+[Download Satchel/OS](https://github.com/HoneyBadgerUniverseLLC/Satchel_OS/releases/latest) · [Installation](docs/INSTALL.md) · [User guide](docs/USER_GUIDE.md) · [Programming guide](docs/PROGRAMMING_GUIDE.md)
 
 ## What's included
 
@@ -17,7 +19,7 @@ Pico/OS turns the Clockwork PicoCalc into a small, self-contained computer. You 
 
 Download the UF2 that matches the Raspberry Pi board inside your PicoCalc. Choose the file ending in `_pico.uf2`, `_pico2.uf2` or `_pico2w.uf2`. Hold **BOOTSEL** while connecting USB, then copy the UF2 to the drive that appears. The board reboots automatically.
 
-Pico/OS boots without a microSD card. Use a FAT16 or FAT32 card to save files and settings. The release includes an optional [SD starter pack](https://github.com/HoneyBadgerUniverseLLC/Pico_OS/releases/latest/download/sd_starter_pack.zip).
+Satchel/OS boots without a microSD card. Use a FAT16 or FAT32 card to save files and settings. The release includes an optional [SD starter pack](https://github.com/HoneyBadgerUniverseLLC/Satchel_OS/releases/latest/download/sd_starter_pack.zip).
 
 ## A first session
 

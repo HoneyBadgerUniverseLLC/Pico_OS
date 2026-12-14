@@ -1,13 +1,13 @@
-# An app for Pico/OS on the PicoCalc
+# An app for Satchel/OS on the PicoCalc
 
-This repository is a ready-to-use Pico/OS app: it builds an installable
+This repository is a ready-to-use Satchel/OS app: it builds an installable
 `.bite`, runs the same source on your desktop, and publishes a release that
 the package manager can find.
 
 ## Build and try it
 
 ```sh
-git clone https://github.com/HoneyBadgerUniverseLLC/Pico_OS.git PicoOS
+git clone https://github.com/HoneyBadgerUniverseLLC/Satchel_OS.git PicoOS
 make PICOOS=PicoOS sim     # see it run here
 make PICOOS=PicoOS         # build/myapp.bite
 ```
@@ -23,8 +23,8 @@ appears in the launcher.
 | `src/myapp.c` | The app itself - start with `mapp_main` |
 
 The ABI reference, including the graphics and audio calls this template
-uses, is [`tools/sdk/README.md`](https://github.com/HoneyBadgerUniverseLLC/Pico_OS/blob/main/tools/sdk/README.md)
-in the Pico/OS repository.
+uses, is [`tools/sdk/README.md`](https://github.com/HoneyBadgerUniverseLLC/Satchel_OS/blob/main/tools/sdk/README.md)
+in the Satchel/OS repository.
 
 ## Publish
 

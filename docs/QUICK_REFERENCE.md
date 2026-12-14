@@ -1,4 +1,4 @@
-# Pico/OS Quick Reference
+# Satchel/OS Quick Reference
 
 Use this page for command syntax at a glance. The
 [User Guide](USER_GUIDE.md) explains workflows; the

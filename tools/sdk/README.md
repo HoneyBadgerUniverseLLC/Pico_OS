@@ -1,4 +1,4 @@
-# Pico/OS application SDK
+# Satchel/OS application SDK
 
 Build the included sample in seconds with an ARM GNU toolchain and Python 3:
 
@@ -112,7 +112,7 @@ stack underflow stops the module and reports it through the launcher.
 ## Script apps
 
 Files in `/apps/` with `.bas`, `.c`, or `.fth` extensions are listed alongside
-`.bite` programs. `.bas` uses Pico/OS BASIC, `.c` uses the built-in Tiny C
+`.bite` programs. `.bas` uses Satchel/OS BASIC, `.c` uses the built-in Tiny C
 subset (not a general C compiler), and `.fth` uses the built-in Forth subset.
 An optional first-line/early comment sets a menu title:
 
