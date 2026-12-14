@@ -93,7 +93,7 @@ static int _last_exit = 0;
  * apps in subdirs can also check it via sys_interrupted(). */
 #define _interrupted _sys_interrupted
 
-/* Status bar flag — declared early so cmd_sysinfo/cmd_status can see it */
+/* Status bar flag — declared early so sys_show_info/cmd_status can see it */
 static volatile bool _statusbar_enabled = false;
 static volatile bool _screensaver_active = false;
 static void _draw_status_bar(void);
@@ -1183,7 +1183,7 @@ static void cmd_dmesg(const char *arg) {
     }
 }
 
-static void cmd_sysinfo(void) {
+void sys_show_info(void) {
     watchdog_update();
     runtime_metrics_t stats;
     metrics_snapshot(&stats);
@@ -2973,7 +2973,7 @@ static void dispatch_single_no_glob(char *line) {
     else if (!strcmp(line, "uptime"))    cmd_uptime();
     else if (!strcmp(line, "date"))      cmd_date(arg);
     else if (!strcmp(line, "dmesg"))     cmd_dmesg(arg);
-    else if (!strcmp(line, "sysinfo"))   cmd_sysinfo();
+    else if (!strcmp(line, "sysinfo"))   sys_show_info();
     else if (!strcmp(line, "ramdisk"))   cmd_ramdisk(arg);
     else if (!strcmp(line, "time"))      cmd_time(arg);
     else if (!strcmp(line, "repeat"))    cmd_repeat(arg);

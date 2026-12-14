@@ -18,6 +18,9 @@
 #define LAUNCHER_COMMAND_MAX 20
 #define LAUNCHER_RECENTS 6
 
+/* Commands that print a report and return immediately when given no args. */
+bool launcher_is_report(const char *command);
+
 typedef enum {
     LAUNCHER_CAT_SYSTEM = 0,
     LAUNCHER_CAT_FILES,

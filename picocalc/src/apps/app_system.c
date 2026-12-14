@@ -286,6 +286,40 @@ static void dashboard_games(void) {
     }
 }
 
+/* Both menus must leave one-shot output visible until dismissed. */
+static void dispatch_menu_item(const char *command) {
+    kbd_suppress_held();
+    if (strcmp(command, "games") == 0) {
+        dashboard_games();
+        return;
+    }
+    bool report = launcher_is_report(command);
+    if (report) {
+        ui_set_fullscreen(true);
+        sys_more_set(true);
+    }
+    bool found = true;
+    if (strcmp(command, "sysinfo") == 0) {
+        sys_show_info();
+    } else {
+        const char *options = strcmp(command, "term") == 0 ? "-e" : "";
+        found = app_run(command, options) || mapp_run(command);
+    }
+    bool dismissed = report && _sys_more_abort;
+    if (report) sys_more_set(false);
+    if (!found) ui_error("launcher", "that app is not available");
+    if ((report && !dismissed) || !found) {
+        ui_footer("Enter / Esc / Ctrl-X / Q  Back");
+        for (;;) {
+            int key = sys_getchar();
+            if (key == '\r' || key == '\n' || key == 27 || key == 24 ||
+                key == 3 || key == 'q' || key == 'Q') break;
+        }
+        kbd_suppress_held();
+    }
+    if (report) ui_set_fullscreen(false);
+}
+
 void app_dashboard(const char *arg) {
     (void)arg;
     int sel = 0;
@@ -296,33 +330,7 @@ void app_dashboard(const char *arg) {
         if (sel >= 0) ui_clear();
         ui_set_fullscreen(false);
         if (sel < 0) break;
-        const char *command = dashboard_items[sel].command;
-        if (strcmp(command, "games") == 0) {
-            dashboard_games();
-            continue;
-        }
-        /* These shell commands print a report and return without reading a key. */
-        if (strchr("DPJUMS", dashboard_items[sel].key)) {
-            ui_set_fullscreen(true);
-            kbd_clear_repeat();
-            sys_more_set(true);
-            app_run(command, "");
-            bool dismissed = _sys_more_abort;
-            sys_more_set(false);
-            if (!dismissed) {
-                ui_footer("Enter / Esc / Ctrl-X / Q  Back");
-                for (;;) {
-                    int key = sys_getchar();
-                    if (key == '\r' || key == '\n' || key == 27 || key == 24 ||
-                        key == 3 || key == 'q' || key == 'Q') break;
-                }
-            }
-            kbd_clear_repeat();
-            ui_set_fullscreen(false);
-            continue;
-        }
-        const char *options = strcmp(command, "term") == 0 ? "-e" : "";
-        if (!app_run(command, options)) mapp_run(command);
+        dispatch_menu_item(dashboard_items[sel].command);
     }
     sys_clear();
 }
@@ -371,13 +379,6 @@ static void _recents_save(void) {
     char text[256];
     size_t len = launcher_recents_serialize(&_recents, text, sizeof text);
     if (len > 0) (void)write_text_file(RECENTS_PATH, text, "recents");
-}
-
-/* Dispatch a launcher command: an app-table name first, then a file in
-   /apps, so both built-ins and external modules launch from one list. */
-static bool _dispatch_app(const char *command) {
-    if (app_run(command, "")) return true;
-    return mapp_run(command);
 }
 
 void app_home(const char *arg) {
@@ -499,7 +500,7 @@ void app_home(const char *arg) {
         if (launcher_recents_push(&_recents, command)) _recents_save();
 
         sys_clear();
-        if (!_dispatch_app(command)) ui_error("home", "that app is not available");
+        dispatch_menu_item(command);
         sys_clear();
         /* Back in the launcher: forget the query but keep the selection. */
         query[0] = '\0';

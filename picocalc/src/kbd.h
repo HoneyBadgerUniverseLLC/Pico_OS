@@ -40,6 +40,9 @@ int  kbd_get_repeat(void);
 /* Clear key repeat state (call when user releases or a new context starts). */
 void kbd_clear_repeat(void);
 
+/* Ignore the menu selection key until release or a different key. */
+void kbd_suppress_held(void);
+
 /* Returns true if the device is currently charging (bit 7 of battery register). */
 bool kbd_is_charging(void);
 

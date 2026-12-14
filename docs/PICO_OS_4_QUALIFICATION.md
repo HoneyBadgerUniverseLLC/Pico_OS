@@ -130,7 +130,7 @@ mandatory before closing it.
 
 | Area | Class | Status | Evidence |
 | --- | --- | --- | --- |
-| Clean host build and tests | A | PASS | 4193 checks, 0 failures |
+| Clean host build and tests | A | PASS | 4243 checks, 0 failures |
 | All three firmware targets | A | PASS | ELF and UF2 built |
 | Size and heap budgets | A | PASS | `make size-gate` |
 | Formatting and docs | A | PASS | format/doc/registry checks |
@@ -143,7 +143,7 @@ mandatory before closing it.
 | Cold startup | P | N | power control not available |
 | Boot without SD card | P | N | not run on 4.0 |
 | Boot without Wi-Fi | P | PASS | no connection at boot; local commands responsive |
-| Built-in app launch/exit matrix | A/P | N | no repeatable matrix yet |
+| Built-in app launch/exit matrix | A/P | PARTIAL | Virtual LCD covers six Dashboard and five Home reports. Full physical matrix pending. |
 | BASIC / Tiny C / Forth / PILOT | A | PASS | inherited host suites |
 | Program editing and save | A/P | PARTIAL | host tests; physical editor smoke only |
 | FAT16 / LFN / in-memory card | A | PASS | host suites |
@@ -157,7 +157,7 @@ mandatory before closing it.
 | Corrupt settings recovery | P | N | not run |
 | Resource exhaustion | A/P | N | not run |
 | Endurance (idle/wake, repeated jobs) | P | N | not run |
-| Regression against 3.2 | A | PARTIAL | 4003 → 4193 host checks; physical 3.2 matrix not rerun |
+| Regression against 3.2 | A | PARTIAL | 4003 → 4243 host checks; physical 3.2 matrix not rerun |
 | Release artifacts, checksums, rollback | A | N | no release candidate yet |
 
 ## Open defects and risks
@@ -169,7 +169,7 @@ mandatory before closing it.
 4. `i2cdetect --bus 1` reaches the free GP2/GP3 mapping, not the keyboard GP6/GP7. `kbdtest` provides a safe keyboard-bus read and has been verified on hardware.
 5. NETDIAG/DHCP trace output is release-noisy.
 6. Storage recovery, trash/snapshots and metadata recovery are incomplete.
-7. No application launch/exit matrix, stack high-water or heap-fragmentation
+7. No full physical application launch/exit matrix, stack high-water or heap-fragmentation
    evidence for 4.0.
 8. Pico and Pico 2 physical qualification is absent.
 9. Committed size baselines still reflect the 3.2 worktree; refreshing them is
@@ -190,3 +190,26 @@ make quality-check
 The SDK is fetched and patched by the root Makefile. Raw physical traces are
 not committed; the facts and measurements are recorded here and in
 `release-4.0/STATUS.md`.
+
+## December 13, 2026 — menu and keyboard regression checks
+
+The installed Pico 2 W image (version 3.2.0, build 17:15:54) completed
+120 consecutive USB kbdtest commands in about 189 seconds. Each response
+returned to the prompt with controller OK and zero reported failed polls
+and recoveries. The old counters miss some recovery paths. This short
+baseline does not qualify sustained physical typing or the revised image.
+
+Home and Dashboard now share report dismissal, Games and Terminal handling.
+Virtual LCD tests search for System Info, Settings, Hardware, Packages
+and Todo, open each, dismiss it and exit Home. Fault injection covers Enter
+held through two controller resets. Battery, backlight and self-test bus
+recoveries now contribute to the recovery count.
+
+Host tests passed 4243 checks. All three targets built and passed size-gate.
+Quality checks passed. Pico 2 W UF2 SHA-256 before hardware testing is
+`4d68b6b4c4864514bc0ff58de0a290dcac93eab8eb6758a107f78540d137cac3`.
+
+On the revised image, hold Enter while opening each report, confirm it
+stays visible, then release and press Enter again to return. Check Games,
+Terminal and Clock from both menus and repeat while monitoring keyboard
+and battery health. The intermittent lockup remains open.

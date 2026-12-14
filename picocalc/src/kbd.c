@@ -99,7 +99,9 @@ static bool _kbd_bus_recover(void) {
 static bool _kbd_recover_throttled(void) {
     if (!kbd_core_should_recover(&_kbd, _kbd_now_ms())) return false;
     kbd_core_prepare_recovery(&_kbd);
-    return _kbd_bus_recover();
+    if (!_kbd_bus_recover()) return false;
+    if (_kbd.recoveries != UINT32_MAX) _kbd.recoveries++;
+    return true;
 }
 
 static bool _kbd_write_reg(uint8_t reg, uint8_t value) {
@@ -192,6 +194,9 @@ int kbd_get_repeat(void) { return kbd_core_repeat(&_kbd, _kbd_now_ms()); }
 
 void kbd_clear_repeat(void) { kbd_core_clear_repeat(&_kbd); }
 
+/* Ignore the menu selection key until release or a different key. */
+void kbd_suppress_held(void) { kbd_core_prepare_recovery(&_kbd); }
+
 bool kbd_controller_ok(void) { return kbd_core_controller_ok(&_kbd); }
 
 uint32_t kbd_controller_errors(void) { return kbd_core_transport_errors(&_kbd); }
@@ -270,20 +275,15 @@ bool kbd_selftest(kbd_diagnostic_t *out) {
         out->battery_percent = _kbd_battery_decode(raw, &out->charging);
     }
 
-    if (!key_ok || !bat_ok) {
-        if (kbd_core_should_recover(&_kbd, _kbd_now_ms())) {
-            kbd_core_prepare_recovery(&_kbd);
-            if (_kbd_bus_recover()) {
-                if (!key_ok && _kbd_read_reg16(KBD_REG_KEY, &raw) == 0) {
-                    out->key_raw = (int)raw;
-                    key_ok = true;
-                }
-                if (!bat_ok && _kbd_read_reg16(KBD_REG_BAT, &raw) == 0) {
-                    out->battery_raw = (int)raw;
-                    out->battery_percent = _kbd_battery_decode(raw, &out->charging);
-                    bat_ok = true;
-                }
-            }
+    if ((!key_ok || !bat_ok) && _kbd_recover_throttled()) {
+        if (!key_ok && _kbd_read_reg16(KBD_REG_KEY, &raw) == 0) {
+            out->key_raw = (int)raw;
+            key_ok = true;
+        }
+        if (!bat_ok && _kbd_read_reg16(KBD_REG_BAT, &raw) == 0) {
+            out->battery_raw = (int)raw;
+            out->battery_percent = _kbd_battery_decode(raw, &out->charging);
+            bat_ok = true;
         }
     }
 

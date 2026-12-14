@@ -16,6 +16,7 @@ void mock_apps_set_today(int year, int month, int day);
 
 /* Queue keys consumed by sys_getchar()/kbd_getc(). */
 void mock_apps_push_key(int key);
+int mock_apps_pending_keys(void);
 
 /* Queue lines returned by app_read_line(); an empty queue returns -1 so a
    missing script cannot hang a test. */

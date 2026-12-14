@@ -238,6 +238,15 @@ static void test_persistence(void) {
 }
 
 int test_launcher(void) {
+    const char *reports[] = {"todo", "planner", "journal", "habits", "bookmarks",
+                             "samples", "sysinfo", "settings", "hw", "mpkg"};
+    for (size_t i = 0; i < sizeof reports / sizeof reports[0]; ++i)
+        CHECK(launcher_is_report(reports[i]));
+    CHECK(!launcher_is_report(NULL));
+    CHECK(!launcher_is_report("clock"));
+    CHECK(!launcher_is_report("term"));
+    CHECK(!launcher_is_report("games"));
+    CHECK(!launcher_is_report("todo.mapp"));
     test_categories();
     test_match();
     test_filter();

@@ -336,7 +336,29 @@ static void test_transport_note(void) {
     CHECK_EQ(kbd_core_recoveries(&s), 0);
 }
 
+static void test_repeated_bus_reset(void) {
+    fake_io_t f = {.recover_result = true};
+    kbd_io_t io = {.read = fake_read, .recover = fake_recover, .ctx = &f};
+    kbd_state_t s;
+    kbd_core_reset(&s);
+    fake_reply(&f, 0, RAW_PRESS(13));
+    CHECK_EQ(kbd_core_poll(&s, &io, 0, false), 13);
+    fake_reply(&f, -1, 0);
+    s.failed_polls = UINT32_MAX;
+    CHECK_EQ(kbd_core_poll(&s, &io, 1, false), -1);
+    CHECK_EQ(s.failed_polls, UINT32_MAX);
+    CHECK_EQ(kbd_core_poll(&s, &io, 501, false), -1);
+    CHECK_EQ(f.recover_calls, 2);
+    fake_reply(&f, 0, RAW_PRESS(13));
+    CHECK_EQ(kbd_core_poll(&s, &io, 502, false), -1);
+    fake_reply(&f, 0, 0);
+    CHECK_EQ(kbd_core_poll(&s, &io, 503, false), -1);
+    fake_reply(&f, 0, RAW_PRESS(13));
+    CHECK_EQ(kbd_core_poll(&s, &io, 504, false), 13);
+}
+
 void test_kbd_core(void) {
+    test_repeated_bus_reset();
     test_press_edge_and_repeat();
     test_missing_release_stops_repeat();
     test_transport_retry();

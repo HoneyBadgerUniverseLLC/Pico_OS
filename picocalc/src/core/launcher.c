@@ -7,6 +7,18 @@
 
 #include <string.h>
 
+bool launcher_is_report(const char *command) {
+    static const char *const reports[] = {
+        "todo", "planner", "journal", "habits", "bookmarks", "samples",
+        "sysinfo", "settings", "hw", "mpkg",
+    };
+    if (!command) return false;
+    for (size_t i = 0; i < sizeof reports / sizeof reports[0]; ++i) {
+        if (strcmp(command, reports[i]) == 0) return true;
+    }
+    return false;
+}
+
 static const char *const _names[LAUNCHER_CAT_COUNT] = {
     "SYSTEM", "FILES", "NOTES", "TOOLS", "LANGUAGE", "GAMES", "HARDWARE", "APPS",
 };

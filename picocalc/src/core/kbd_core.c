@@ -28,7 +28,8 @@ void kbd_core_reset_input(kbd_state_t *s) {
 
 void kbd_core_prepare_recovery(kbd_state_t *s) {
     if (!s) return;
-    s->resync_key = s->last_key;
+    /* A second reset before a clean read must preserve the held key. */
+    if (s->last_key >= 0) s->resync_key = s->last_key;
     kbd_core_reset_input(s);
 }
 
@@ -155,12 +156,11 @@ int kbd_core_poll(kbd_state_t *s, const kbd_io_t *io, uint32_t now_ms, bool term
     }
 
     if (rc != 0) {
-        s->failed_polls++;
-        s->controller_ok = false;
+        kbd_core_note_transport(s, false);
         if (kbd_core_should_recover(s, now_ms) && io->recover) {
             kbd_core_prepare_recovery(s);
             if (io->recover(io->ctx)) {
-                s->recoveries++;
+                if (s->recoveries != UINT32_MAX) s->recoveries++;
                 s->controller_ok = true;
             }
         }

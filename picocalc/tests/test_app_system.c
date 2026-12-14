@@ -92,6 +92,21 @@ void test_app_system(void) {
         CHECK(!_sys_more_enabled);
     }
 
+    /* Search Home, open a report, dismiss it, then leave the launcher. */
+    const char *queries[] = {"system info", "settings", "hardware", "packages", "todo"};
+    const char *commands[] = {"sysinfo", "settings", "hw", "mpkg", "todo"};
+    for (int i = 0; i < 5; i++) {
+        reset_app();
+        for (const char *q = queries[i]; *q; ++q) mock_apps_push_key(*q);
+        mock_apps_push_key('\r');
+        mock_apps_push_key('q');
+        mock_apps_push_key(27);
+        app_home(NULL);
+        CHECK_EQ(mock_apps_pending_keys(), 0);
+        CHECK_STR_EQ(mock_apps_last_command(), commands[i]);
+        CHECK(!_sys_more_enabled);
+    }
+
     /* Stopwatch keeps its header, live time and lap list on screen. */
     reset_app();
     mock_apps_push_key('l');
