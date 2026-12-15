@@ -1,0 +1,253 @@
+{
+  "folders": [
+    {
+      "name": "Satchel/OS 4.0 Ultimate",
+      "path": "."
+    }
+  ],
+  "settings": {
+    "window.title": "Satchel/OS 4.0 Ultimate \u2014 ${activeEditorShort}",
+    "cmake.configureOnOpen": false,
+    "cmake.sourceDirectory": "${workspaceFolder}/picocalc",
+    "C_Cpp.default.compileCommands": "${workspaceFolder}/picocalc/build-pico2w/compile_commands.json",
+    "terminal.integrated.env.osx": {
+      "PATH": "/opt/homebrew/opt/llvm@19/bin:/opt/homebrew/bin:${env:PATH}"
+    },
+    "files.exclude": {
+      "picocalc/build": true,
+      "picocalc/build-pico2": true,
+      "picocalc/build-pico2w": true
+    },
+    "search.exclude": {
+      "picocalc/build*/**": true
+    }
+  },
+  "extensions": {
+    "recommendations": [
+      "ms-vscode.cpptools"
+    ]
+  },
+  "tasks": {
+    "version": "2.0.0",
+    "tasks": [
+      {
+        "label": "Build Pico 2 W",
+        "type": "process",
+        "command": "make",
+        "args": [
+          "pico2w"
+        ],
+        "options": {
+          "cwd": "${workspaceFolder}"
+        },
+        "osx": {
+          "options": {
+            "cwd": "${workspaceFolder}",
+            "env": {
+              "PATH": "/opt/homebrew/opt/llvm@19/bin:/opt/homebrew/bin:${env:PATH}"
+            }
+          }
+        },
+        "problemMatcher": [
+          "$gcc"
+        ],
+        "group": {
+          "kind": "build",
+          "isDefault": true
+        }
+      },
+      {
+        "label": "Host tests",
+        "type": "process",
+        "command": "make",
+        "args": [
+          "test"
+        ],
+        "options": {
+          "cwd": "${workspaceFolder}"
+        },
+        "osx": {
+          "options": {
+            "cwd": "${workspaceFolder}",
+            "env": {
+              "PATH": "/opt/homebrew/opt/llvm@19/bin:/opt/homebrew/bin:${env:PATH}"
+            }
+          }
+        },
+        "problemMatcher": [
+          "$gcc"
+        ],
+        "group": {
+          "kind": "test",
+          "isDefault": true
+        }
+      },
+      {
+        "label": "Build all boards",
+        "type": "process",
+        "command": "make",
+        "args": [
+          "all-targets"
+        ],
+        "options": {
+          "cwd": "${workspaceFolder}"
+        },
+        "osx": {
+          "options": {
+            "cwd": "${workspaceFolder}",
+            "env": {
+              "PATH": "/opt/homebrew/opt/llvm@19/bin:/opt/homebrew/bin:${env:PATH}"
+            }
+          }
+        },
+        "problemMatcher": [
+          "$gcc"
+        ]
+      },
+      {
+        "label": "Check firmware sizes",
+        "type": "process",
+        "command": "make",
+        "args": [
+          "size-gate"
+        ],
+        "options": {
+          "cwd": "${workspaceFolder}"
+        },
+        "osx": {
+          "options": {
+            "cwd": "${workspaceFolder}",
+            "env": {
+              "PATH": "/opt/homebrew/opt/llvm@19/bin:/opt/homebrew/bin:${env:PATH}"
+            }
+          }
+        },
+        "problemMatcher": [
+          "$gcc"
+        ]
+      },
+      {
+        "label": "Check formatting",
+        "type": "process",
+        "command": "make",
+        "args": [
+          "format-check"
+        ],
+        "options": {
+          "cwd": "${workspaceFolder}"
+        },
+        "osx": {
+          "options": {
+            "cwd": "${workspaceFolder}",
+            "env": {
+              "PATH": "/opt/homebrew/opt/llvm@19/bin:/opt/homebrew/bin:${env:PATH}"
+            }
+          }
+        },
+        "problemMatcher": [
+          "$gcc"
+        ]
+      },
+      {
+        "label": "Check documentation",
+        "type": "process",
+        "command": "make",
+        "args": [
+          "doc-consistency-check"
+        ],
+        "options": {
+          "cwd": "${workspaceFolder}"
+        },
+        "osx": {
+          "options": {
+            "cwd": "${workspaceFolder}",
+            "env": {
+              "PATH": "/opt/homebrew/opt/llvm@19/bin:/opt/homebrew/bin:${env:PATH}"
+            }
+          }
+        },
+        "problemMatcher": [
+          "$gcc"
+        ]
+      },
+      {
+        "label": "Static analysis",
+        "type": "process",
+        "command": "make",
+        "args": [
+          "lint"
+        ],
+        "options": {
+          "cwd": "${workspaceFolder}"
+        },
+        "osx": {
+          "options": {
+            "cwd": "${workspaceFolder}",
+            "env": {
+              "PATH": "/opt/homebrew/opt/llvm@19/bin:/opt/homebrew/bin:${env:PATH}"
+            }
+          }
+        },
+        "problemMatcher": [
+          "$gcc"
+        ]
+      },
+      {
+        "label": "Full quality checks",
+        "type": "process",
+        "command": "make",
+        "args": [
+          "quality-check"
+        ],
+        "options": {
+          "cwd": "${workspaceFolder}"
+        },
+        "osx": {
+          "options": {
+            "cwd": "${workspaceFolder}",
+            "env": {
+              "PATH": "/opt/homebrew/opt/llvm@19/bin:/opt/homebrew/bin:${env:PATH}"
+            }
+          }
+        },
+        "problemMatcher": [
+          "$gcc"
+        ]
+      },
+      {
+        "label": "Check web installer",
+        "type": "process",
+        "command": "make",
+        "args": [
+          "flasher-check"
+        ],
+        "options": {
+          "cwd": "${workspaceFolder}"
+        },
+        "osx": {
+          "options": {
+            "cwd": "${workspaceFolder}",
+            "env": {
+              "PATH": "/opt/homebrew/opt/llvm@19/bin:/opt/homebrew/bin:${env:PATH}"
+            }
+          }
+        },
+        "problemMatcher": [
+          "$gcc"
+        ]
+      },
+      {
+        "label": "Verify Satchel 4.0",
+        "dependsOrder": "sequence",
+        "dependsOn": [
+          "Host tests",
+          "Build all boards",
+          "Check firmware sizes",
+          "Check formatting",
+          "Check documentation"
+        ],
+        "problemMatcher": []
+      }
+    ]
+  }
+}
