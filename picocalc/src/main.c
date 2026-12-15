@@ -941,6 +941,8 @@ static void cmd_help(const char *arg) {
         out_str("  write <f> <text>    Replace file with text\n");
         out_str("  mkdir <path>        Create directory\n");
         out_str("  rm [-rf] <path>     Remove file or directory\n");
+        out_str("  trash <path>        Move a file to /TRASH safely\n");
+        out_str("  restore <name> DST  Restore a /TRASH file to DST\n");
         out_str("  cp [-r] SRC DST     Copy file or directory recursively\n");
         out_str("  mv SRC DST          Move or rename\n");
         out_str("  stat <path>         File info\n");
@@ -1380,6 +1382,57 @@ static void cmd_backlight(const char *arg) {
 
 /* ---- FAT filesystem commands ---- */
 
+static bool _shell_cancelled(void *ctx) {
+    (void)ctx;
+    return _interrupted;
+}
+
+static void cmd_trash(const char *arg) {
+    if (!_fat_mounted) { out_str("Not mounted. Run 'mount' first.\n"); _last_exit = 1; return; }
+    const char *path = skip_ws(arg ? arg : "");
+    if (!*path) { out_str("usage: trash <path>\n"); return; }
+    char abs_path[CWD_MAX];
+    resolve_abs(path, abs_path);
+    volume_copy_opts_t opts = {.cancelled = _shell_cancelled, .cancelled_ctx = NULL};
+    char name[256];
+    volume_result_t vr = volume_trash(VOLUME_SD, abs_path, &opts, name, sizeof name);
+    if (vr != VOLUME_OK) {
+        out_fmt("trash: %s\n", volume_result_str(vr));
+        _last_exit = 1;
+        return;
+    }
+    out_fmt("trash: %s -> /TRASH/%s\n", abs_path, name);
+    out_fmt("restore with: restore %s <destination>\n", name);
+}
+
+static void cmd_restore(const char *arg) {
+    if (!_fat_mounted) { out_str("Not mounted. Run 'mount' first.\n"); _last_exit = 1; return; }
+    const char *p = skip_ws(arg ? arg : "");
+    if (!*p) { out_str("usage: restore <trash-name> <destination>\n"); return; }
+    const char *sep = p;
+    while (*sep && *sep != ' ') sep++;
+    if ((size_t)(sep - p) >= 256) {
+        out_str("restore: trash name too long\n");
+        _last_exit = 1;
+        return;
+    }
+    char name[256];
+    memcpy(name, p, (size_t)(sep - p));
+    name[sep - p] = '\0';
+    const char *dest_arg = skip_ws(sep);
+    if (!*dest_arg) { out_str("usage: restore <trash-name> <destination>\n"); return; }
+    char destination[CWD_MAX];
+    resolve_abs(dest_arg, destination);
+    volume_copy_opts_t opts = {.cancelled = _shell_cancelled, .cancelled_ctx = NULL};
+    volume_result_t vr = volume_restore(VOLUME_SD, name, destination, &opts);
+    if (vr != VOLUME_OK) {
+        out_fmt("restore: %s\n", volume_result_str(vr));
+        _last_exit = 1;
+        return;
+    }
+    out_fmt("restore: /TRASH/%s -> %s\n", name, destination);
+}
+
 static void cmd_mount(void) {
     fat_result_t r = fat_mount();
     _fat_mounted = (r == FAT_OK);
@@ -1689,11 +1742,6 @@ static void cmd_sdinfo(void) {
     }
 }
 
-static bool _sdcheck_cancelled(void *ctx) {
-    (void)ctx;
-    return _interrupted;
-}
-
 static void cmd_sdcheck(void) {
     uint8_t sector[512];
     sd_result_t sr = sd_init();
@@ -1725,7 +1773,7 @@ static void cmd_sdcheck(void) {
         }
         out_str("sdcheck: mounted FAT geometry available\n");
         volume_check_stats_t stats = {0};
-        volume_copy_opts_t opts = {.cancelled = _sdcheck_cancelled, .cancelled_ctx = NULL};
+        volume_copy_opts_t opts = {.cancelled = _shell_cancelled, .cancelled_ctx = NULL};
         volume_result_t vr = volume_integrity_check(VOLUME_SD, &opts, &stats);
         if (vr != VOLUME_OK) {
             out_fmt("sdcheck: filesystem integrity failed: %s\n", volume_result_str(vr));
@@ -1915,6 +1963,7 @@ bool sys_output_captured(void) {
     X("mount", "fs") X("ls", "fs") \
     X("dir", "fs") X("cd", "fs") X("pwd", "fs") X("cat", "fs") X("echo", "system") \
     X("touch", "fs") X("write", "fs") X("mkdir", "fs") X("rm", "fs") X("rename", "fs") \
+    X("trash", "fs") X("restore", "fs") \
     X("sdinfo", "fs") X("sdread", "fs") X("sdcheck", "fs") X("backup", "fs") \
     X("reboot", "system") X("date", "time") \
     X("dmesg", "system") X("hello", "apps") X("basename", "apps") X("dirname", "apps") \
@@ -3018,6 +3067,8 @@ static void dispatch_single_no_glob(char *line) {
     else if (!strcmp(line, "write"))     cmd_write(arg);
     else if (!strcmp(line, "mkdir"))     cmd_mkdir(arg);
     else if (!strcmp(line, "rm"))        cmd_rm(arg);
+    else if (!strcmp(line, "trash"))     cmd_trash(arg);
+    else if (!strcmp(line, "restore"))   cmd_restore(arg);
     else if (!strcmp(line, "rename"))   cmd_rename(arg);
     else if (!strcmp(line, "sdinfo"))    cmd_sdinfo();
     else if (!strcmp(line, "sdread"))    cmd_sdread(arg);

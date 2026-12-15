@@ -96,6 +96,11 @@ Common file commands:
 - `cp [-r] SRC DST` to copy files or recursively copy directories. Long names
   are preserved, existing destinations are refused, and cancelling or failing
   a copy removes the partial destination.
+- `trash FILE` moves one SD file into `/TRASH` with a free name (adding `~N`
+  when needed), verifies the copy byte-for-byte, and only then removes the
+  source. `restore NAME DEST` copies the trash entry to a new destination and
+  removes the trash entry only after verification. Directories and the RAM
+  volume are not supported; `ls /TRASH` shows stored entries.
 - `mv SRC DST` to move or rename files
 - Add a `ram:` prefix to either side to use the in-memory disk: `cp /NOTES.TXT ram:NOTES.TXT`
   and `cp ram:NOTES.TXT /NOTES2.TXT` work in both directions. Existing destinations are

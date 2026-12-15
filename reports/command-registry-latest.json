@@ -548,6 +548,10 @@
     "source": "shell completion"
   },
   {
+    "name": "restore",
+    "source": "shell completion"
+  },
+  {
     "name": "resume",
     "source": "shell completion"
   },
@@ -717,6 +721,10 @@
   },
   {
     "name": "tr",
+    "source": "shell completion"
+  },
+  {
+    "name": "trash",
     "source": "shell completion"
   },
   {

@@ -305,6 +305,60 @@ static void test_integrity_check(void) {
     test_sd_fail_reads(false);
 }
 
+static void test_trash_restore(void) {
+    reset_volumes();
+    CHECK_EQ(fat_mkdir("/DIR1"), FAT_OK);
+    CHECK_EQ(fat_mkdir("/DIR2"), FAT_OK);
+    CHECK_EQ(fat_create("/DIR1/A.TXT", payload, sizeof payload), FAT_OK);
+    CHECK_EQ(fat_create("/DIR2/A.TXT", payload, sizeof payload), FAT_OK);
+
+    char name[64] = "";
+    CHECK_EQ(volume_trash(VOLUME_SD, "/DIR1/A.TXT", NULL, name, sizeof name), VOLUME_OK);
+    CHECK_STR_EQ(name, "A.TXT");
+    fat_file_t probe;
+    CHECK(fat_open("/DIR1/A.TXT", &probe) != FAT_OK);
+    uint8_t buf[64];
+    size_t got = 0;
+    read_sd_file("/TRASH/A.TXT", buf, sizeof buf, &got);
+    CHECK_EQ(got, sizeof payload);
+    CHECK(memcmp(buf, payload, sizeof payload) == 0);
+
+    char name2[64] = "";
+    CHECK_EQ(volume_trash(VOLUME_SD, "/DIR2/A.TXT", NULL, name2, sizeof name2), VOLUME_OK);
+    CHECK_STR_EQ(name2, "A.TXT~1");
+
+    CHECK_EQ(fat_create("/EXIST.TXT", payload, sizeof payload), FAT_OK);
+    CHECK_EQ(volume_restore(VOLUME_SD, "A.TXT", "/EXIST.TXT", NULL), VOLUME_ERR_EXISTS);
+    CHECK_EQ(fat_open("/TRASH/A.TXT", &probe), FAT_OK);
+
+    CHECK_EQ(volume_restore(VOLUME_SD, "A.TXT", "/OUT.TXT", NULL), VOLUME_OK);
+    read_sd_file("/OUT.TXT", buf, sizeof buf, &got);
+    CHECK_EQ(got, sizeof payload);
+    CHECK(memcmp(buf, payload, sizeof payload) == 0);
+    CHECK(fat_open("/TRASH/A.TXT", &probe) != FAT_OK);
+
+    CHECK_EQ(volume_restore(VOLUME_SD, "MISSING", "/X.TXT", NULL), VOLUME_ERR_NOT_FOUND);
+    CHECK_EQ(volume_restore(VOLUME_SD, "../x", "/X.TXT", NULL), VOLUME_ERR_INVALID);
+    CHECK_EQ(volume_restore(VOLUME_RAM, "A.TXT", "/X.TXT", NULL), VOLUME_ERR_UNSUPPORTED);
+    CHECK_EQ(volume_trash(VOLUME_RAM, "X", NULL, NULL, 0), VOLUME_ERR_UNSUPPORTED);
+    CHECK_EQ(volume_trash(VOLUME_SD, "/TRASH/A.TXT~1", NULL, NULL, 0), VOLUME_ERR_INVALID);
+    CHECK_EQ(volume_trash(VOLUME_SD, "/DIR1", NULL, NULL, 0), VOLUME_ERR_UNSUPPORTED);
+
+    CHECK_EQ(fat_mkdir("/CANCEL"), FAT_OK);
+    CHECK_EQ(fat_create("/CANCEL/A.TXT", payload, sizeof payload), FAT_OK);
+    int allowed = 0;
+    volume_copy_opts_t opts = {.cancelled = cancel_now, .cancelled_ctx = &allowed};
+    char name3[64] = "";
+    CHECK_EQ(volume_trash(VOLUME_SD, "/CANCEL/A.TXT", &opts, name3, sizeof name3),
+             VOLUME_ERR_CANCELLED);
+    CHECK_EQ(fat_open("/CANCEL/A.TXT", &probe), FAT_OK);
+
+    allowed = 0;
+    CHECK_EQ(volume_restore(VOLUME_SD, "A.TXT~1", "/RESTC.TXT", &opts), VOLUME_ERR_CANCELLED);
+    CHECK_EQ(fat_open("/TRASH/A.TXT~1", &probe), FAT_OK);
+    CHECK(fat_open("/RESTC.TXT", &probe) != FAT_OK);
+}
+
 void test_volume(void) {
     test_volume_query();
     test_volume_parse_path();
@@ -315,4 +369,5 @@ void test_volume(void) {
     test_copy_empty();
     test_copy_tree();
     test_integrity_check();
+    test_trash_restore();
 }

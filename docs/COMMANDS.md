@@ -60,6 +60,8 @@ For the user-friendly tour, see [USER_GUIDE.md](USER_GUIDE.md).
 | `touch <file>`               | Create empty file                                    |
 | `mkdir <path>`               | Create directory                                     |
 | `rm [-rRf] <path>`           | Remove file (or recursively for directories)         |
+| `trash <path>`               | Move an SD file safely into `/TRASH` with byte verification |
+| `restore <name> <dest>`      | Restore `/TRASH/<name>` to a new destination         |
 | `cp [-r] <src> <dst>`        | Copy a file or directory recursively; refuses existing destinations; `ram:NAME` for RAM |
 | `mv <src> <dst>`             | Move a file; works across SD and `ram:NAME` disks     |
 | `rename <old> <new>`         | Rename within the same directory                     |

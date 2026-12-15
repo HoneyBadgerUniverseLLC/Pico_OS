@@ -12,6 +12,7 @@
  */
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #define VOLUME_PATH_MAX 128
@@ -99,3 +100,21 @@ typedef struct {
  */
 volume_result_t volume_integrity_check(volume_id_t volume, const volume_copy_opts_t *opts,
                                        volume_check_stats_t *out);
+
+/*
+ * Move one SD file into /TRASH without overwriting an existing trash entry.
+ * The copied trash entry is compared byte-for-byte before the source is
+ * removed; any failure leaves the original in place. The chosen trash name
+ * is written to trash_name when supplied. Directories and RAM volumes are
+ * not supported in this increment.
+ */
+volume_result_t volume_trash(volume_id_t volume, const char *path, const volume_copy_opts_t *opts,
+                             char *trash_name, size_t trash_name_cap);
+
+/*
+ * Restore a named /TRASH file to a new SD destination. Existing destinations
+ * are refused; cancellation or failure removes the partial destination and
+ * keeps the trash entry intact.
+ */
+volume_result_t volume_restore(volume_id_t volume, const char *trash_name, const char *destination,
+                               const volume_copy_opts_t *opts);

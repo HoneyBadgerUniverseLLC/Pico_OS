@@ -542,3 +542,127 @@ volume_result_t volume_integrity_check(volume_id_t volume, const volume_copy_opt
     if (out) *out = stats;
     return result;
 }
+
+static bool _sd_path_exists(const char *path) {
+    fat_file_t file;
+    if (fat_open(path, &file) == FAT_OK) return true;
+    return fat_is_dir(path) == FAT_OK;
+}
+
+static volume_result_t _sd_compare_files(const char *a_path, const char *b_path,
+                                         const volume_copy_opts_t *opts) {
+    fat_file_t a;
+    fat_file_t b;
+    fat_result_t ra = fat_open(a_path, &a);
+    if (ra != FAT_OK) return _from_fat(ra);
+    fat_result_t rb = fat_open(b_path, &b);
+    if (rb != FAT_OK) return _from_fat(rb);
+    if (a.size != b.size) return VOLUME_ERR_IO;
+
+    uint8_t chunk_a[256];
+    uint8_t chunk_b[256];
+    uint32_t remaining = a.size;
+    while (remaining > 0) {
+        if (_cancelled(opts)) return VOLUME_ERR_CANCELLED;
+        uint32_t want = remaining < sizeof chunk_a ? remaining : (uint32_t)sizeof chunk_a;
+        int32_t na = fat_read(&a, chunk_a, want);
+        int32_t nb = fat_read(&b, chunk_b, want);
+        if (na != (int32_t)want || nb != (int32_t)want) return VOLUME_ERR_IO;
+        if (memcmp(chunk_a, chunk_b, want) != 0) return VOLUME_ERR_IO;
+        remaining -= want;
+    }
+    return VOLUME_OK;
+}
+
+volume_result_t volume_trash(volume_id_t volume, const char *path, const volume_copy_opts_t *opts,
+                             char *trash_name, size_t trash_name_cap) {
+    if (!path || !*path) return VOLUME_ERR_INVALID;
+    if (volume >= VOLUME_COUNT) return VOLUME_ERR_INVALID;
+    if (volume != VOLUME_SD) return VOLUME_ERR_UNSUPPORTED;
+    if (path[0] != '/' || _is_inside(path, "/TRASH")) return VOLUME_ERR_INVALID;
+    if (_cancelled(opts)) return VOLUME_ERR_CANCELLED;
+
+    if (fat_is_dir(path) == FAT_OK) return VOLUME_ERR_UNSUPPORTED;
+    fat_file_t source;
+    fat_result_t sr = fat_open(path, &source);
+    if (sr != FAT_OK) return _from_fat(sr);
+
+    fat_result_t dr = fat_mkdir("/TRASH");
+    if (dr != FAT_OK && dr != FAT_ERR_EXISTS) return _from_fat(dr);
+    if (fat_is_dir("/TRASH") != FAT_OK) return VOLUME_ERR_IO;
+
+    const char *base = strrchr(path, '/');
+    base = base ? base + 1 : path;
+    if (!*base || strcmp(base, ".") == 0 || strcmp(base, "..") == 0) return VOLUME_ERR_INVALID;
+
+    char chosen[LFN_MAX_CHARS + 8];
+    char trash_path[VOLUME_TREE_PATH_MAX];
+    bool found = false;
+    for (unsigned suffix = 0; suffix < 100; suffix++) {
+        int n = suffix == 0 ? snprintf(chosen, sizeof chosen, "%s", base)
+                            : snprintf(chosen, sizeof chosen, "%s~%u", base, suffix);
+        if (n < 0 || (size_t)n >= sizeof chosen) return VOLUME_ERR_TOO_LARGE;
+        if (trash_name && trash_name_cap && strlen(chosen) >= trash_name_cap)
+            return VOLUME_ERR_TOO_LARGE;
+        int pn = snprintf(trash_path, sizeof trash_path, "/TRASH/%s", chosen);
+        if (pn < 0 || (size_t)pn >= sizeof trash_path) return VOLUME_ERR_TOO_LARGE;
+        if (!_sd_path_exists(trash_path)) {
+            found = true;
+            break;
+        }
+    }
+    if (!found) return VOLUME_ERR_EXISTS;
+
+    volume_result_t vr = volume_copy_file(VOLUME_SD, path, VOLUME_SD, trash_path, opts);
+    if (vr != VOLUME_OK) return vr;
+
+    vr = _sd_compare_files(path, trash_path, opts);
+    if (vr != VOLUME_OK) {
+        (void)fat_unlink(trash_path);
+        return vr;
+    }
+
+    fat_result_t ur = fat_unlink(path);
+    if (ur != FAT_OK) {
+        (void)fat_unlink(trash_path);
+        return _from_fat(ur);
+    }
+    if (trash_name && trash_name_cap) snprintf(trash_name, trash_name_cap, "%s", chosen);
+    return VOLUME_OK;
+}
+
+volume_result_t volume_restore(volume_id_t volume, const char *trash_name, const char *destination,
+                               const volume_copy_opts_t *opts) {
+    if (volume >= VOLUME_COUNT) return VOLUME_ERR_INVALID;
+    if (volume != VOLUME_SD) return VOLUME_ERR_UNSUPPORTED;
+    if (!trash_name || !*trash_name || !destination || !*destination) return VOLUME_ERR_INVALID;
+    if (strchr(trash_name, '/') || strchr(trash_name, '\\') || strcmp(trash_name, ".") == 0 ||
+        strcmp(trash_name, "..") == 0)
+        return VOLUME_ERR_INVALID;
+    if (destination[0] != '/' || _is_inside(destination, "/TRASH")) return VOLUME_ERR_INVALID;
+
+    char trash_path[VOLUME_TREE_PATH_MAX];
+    int pn = snprintf(trash_path, sizeof trash_path, "/TRASH/%s", trash_name);
+    if (pn < 0 || (size_t)pn >= sizeof trash_path) return VOLUME_ERR_TOO_LARGE;
+    if (_cancelled(opts)) return VOLUME_ERR_CANCELLED;
+
+    fat_file_t source;
+    fat_result_t sr = fat_open(trash_path, &source);
+    if (sr != FAT_OK) return _from_fat(sr);
+
+    volume_result_t vr = volume_copy_file(VOLUME_SD, trash_path, VOLUME_SD, destination, opts);
+    if (vr != VOLUME_OK) return vr;
+
+    vr = _sd_compare_files(trash_path, destination, opts);
+    if (vr != VOLUME_OK) {
+        (void)fat_unlink(destination);
+        return vr;
+    }
+
+    fat_result_t ur = fat_unlink(trash_path);
+    if (ur != FAT_OK) {
+        (void)fat_unlink(destination);
+        return _from_fat(ur);
+    }
+    return VOLUME_OK;
+}
