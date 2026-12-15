@@ -8,6 +8,7 @@
  */
 
 #include "sd.h"
+#include "core/sd_core.h"
 #include "metrics.h"
 #include "picocalc_hw.h"
 
@@ -15,56 +16,22 @@
 #include "hardware/spi.h"
 #include "hardware/gpio.h"
 
-#include <string.h>
-
-/* Fed during the card-init retry loop so a slow-to-settle card cannot trip
-   the firmware watchdog (provided by hardware/watchdog.h). */
+/* Fed during long card operations so a slow-to-settle card cannot trip the
+   firmware watchdog (provided by hardware/watchdog.h). */
 extern void watchdog_update(void);
-
-/* ------------------------------------------------------------------ */
-/* Internal constants                                                   */
-/* ------------------------------------------------------------------ */
-
-#define SD_BLOCK_SIZE 512
-
-/* Command tokens */
-#define CMD0 (0x40 | 0)    /* GO_IDLE_STATE   */
-#define CMD1 (0x40 | 1)    /* SEND_OP_COND (MMC) */
-#define CMD8 (0x40 | 8)    /* SEND_IF_COND    */
-#define CMD9 (0x40 | 9)    /* SEND_CSD        */
-#define CMD16 (0x40 | 16)  /* SET_BLOCKLEN    */
-#define CMD17 (0x40 | 17)  /* READ_SINGLE     */
-#define CMD24 (0x40 | 24)  /* WRITE_SINGLE    */
-#define CMD55 (0x40 | 55)  /* APP_CMD         */
-#define CMD58 (0x40 | 58)  /* READ_OCR        */
-#define ACMD41 (0x40 | 41) /* APP_SEND_OP_COND */
-
-/* R1 response bits */
-#define R1_IDLE 0x01
-#define R1_ILLEGAL_CMD 0x04
-
-/* Data token */
-#define DATA_START_TOKEN 0xFE
-#define DATA_ACCEPT_TOKEN 0x05
-
-/* Timeouts */
-#define SD_READY_POLLS 10000
-#define SD_READ_TIMEOUT 100000
-#define SD_WRITE_TIMEOUT 100000
-
-static int _sdhc = 0; /* 1 = SDHC/SDXC (block addressing), 0 = byte addressing */
-static int _inited = 0;
-static int _use_bitbang = 1;
 
 /* ------------------------------------------------------------------ */
 /* SPI helpers                                                          */
 /* ------------------------------------------------------------------ */
 
-static inline void _cs_low(void) {
-    gpio_put(SD_PIN_CS, 0);
-}
-static inline void _cs_high(void) {
-    gpio_put(SD_PIN_CS, 1);
+#define SD_BLOCK_SIZE 512
+
+static int _use_bitbang = 1;
+static sd_state_t _sd;
+static bool _det_ready = false;
+
+static inline void _cs_set(bool high) {
+    gpio_put(SD_PIN_CS, high ? 1 : 0);
 }
 
 static void _bitbang_init(void) {
@@ -113,252 +80,86 @@ static uint8_t _spi_xchg(uint8_t out) {
     return in;
 }
 
-static void _spi_read(uint8_t *buf, size_t len) {
-    for (size_t i = 0; i < len; i++)
-        buf[i] = _spi_xchg(0xFF);
-}
-
-/* Flush clock cycles with CS high (as per SD init spec) */
-static void _spi_flush(int n) {
-    for (int i = 0; i < n; i++)
-        _spi_xchg(0xFF);
-}
-
 /* ------------------------------------------------------------------ */
-/* SD command layer                                                     */
+/* Transport adapter                                                    */
 /* ------------------------------------------------------------------ */
 
-/* Wait until the card is no longer busy (MISO = 0xFF). */
-static int _wait_ready(int max_retries) {
-    for (int i = 0; i < max_retries; i++) {
-        if (_spi_xchg(0xFF) == 0xFF) return 1;
-        busy_wait_us_32(5);
-    }
-    return 0;
+static uint8_t _io_xchg(void *ctx, uint8_t out) {
+    (void)ctx;
+    return _spi_xchg(out);
 }
 
-static void _deselect(void) {
-    _cs_high();
-    busy_wait_us_32(5);
-    _spi_xchg(0xFF); /* release bus */
+static void _io_set_cs(void *ctx, bool high) {
+    (void)ctx;
+    _cs_set(high);
 }
 
-static int _select(void) {
-    _cs_low();
-    busy_wait_us_32(5);
-    _spi_xchg(0xFF); /* enable DO */
-    if (_wait_ready(SD_READY_POLLS)) return 1;
-    _deselect();
-    return 0;
+static void _io_delay_us(void *ctx, uint32_t us) {
+    (void)ctx;
+    busy_wait_us_32(us);
 }
 
-static uint8_t _crc7(const uint8_t *message, unsigned length) {
-    const uint8_t poly = 0x89;
-    uint8_t crc = 0;
-    for (unsigned i = 0; i < length; i++) {
-        crc ^= message[i];
-        for (int j = 0; j < 8; j++) {
-            crc = (crc & 0x80u) ? (uint8_t)((crc << 1) ^ (poly << 1)) : (uint8_t)(crc << 1);
-        }
-    }
-    return (uint8_t)(crc >> 1);
+static void _io_sleep_ms(void *ctx, uint32_t ms) {
+    (void)ctx;
+    sleep_ms(ms);
 }
 
-/* Send 6-byte command, return R1 response byte. */
-static uint8_t _cmd(uint8_t cmd, uint32_t arg) {
-    /* Wait for card ready before every command */
-    if (!_wait_ready(SD_READY_POLLS)) return 0xFF;
-
-    uint8_t packet[5] = {cmd, (uint8_t)(arg >> 24), (uint8_t)(arg >> 16), (uint8_t)(arg >> 8),
-                         (uint8_t)(arg)};
-
-    for (int i = 0; i < 5; i++)
-        _spi_xchg(packet[i]);
-    _spi_xchg((uint8_t)((_crc7(packet, 5) << 1) | 1));
-
-    /* Skip up to 8 bytes looking for a non-0xFF R1 response */
-    uint8_t r1 = 0xFF;
-    for (int i = 0; i < 8; i++) {
-        r1 = _spi_xchg(0xFF);
-        if (!(r1 & 0x80)) break;
-    }
-    return r1;
+static void _io_watchdog(void *ctx) {
+    (void)ctx;
+    watchdog_update();
 }
+
+static uint32_t _io_time_us(void *ctx) {
+    (void)ctx;
+    return time_us_32();
+}
+
+static bool _io_card_present(void *ctx) {
+    (void)ctx;
+    return !gpio_get(SD_PIN_DET);
+}
+
+static void _io_begin(void *ctx) {
+    (void)ctx;
+    /* Use the more tolerant PicoCalc-style bit-banged transport. */
+    _bitbang_init();
+}
+
+static const sd_io_t _sd_io = {
+    .xchg = _io_xchg,
+    .set_cs = _io_set_cs,
+    .delay_us = _io_delay_us,
+    .sleep_ms = _io_sleep_ms,
+    .watchdog = _io_watchdog,
+    .time_us = _io_time_us,
+    .card_present = _io_card_present,
+    .begin = _io_begin,
+};
 
 /* ------------------------------------------------------------------ */
 /* Public API                                                           */
 /* ------------------------------------------------------------------ */
 
-/* CRC16-CCITT for SD block validation */
-static uint16_t _crc16(const uint8_t *data, size_t len) {
-    uint16_t crc = 0;
-    for (size_t i = 0; i < len; i++) {
-        crc ^= (uint16_t)data[i] << 8;
-        for (int j = 0; j < 8; j++) {
-            crc = (crc & 0x8000) ? (uint16_t)((crc << 1) ^ 0x1021) : (uint16_t)(crc << 1);
-        }
-    }
-    return crc;
-}
+const char *sd_init_stage(void) { return sd_core_stage(&_sd); }
 
-static const char *init_stage = "start";
-const char *sd_init_stage(void) { return init_stage; }
-
-sd_result_t sd_init(void) {
-    if (_inited) return SD_OK;
-
-    /* Card-detect with debounce: 3 reads, 10ms apart */
-    bool inserted_hint = true;
+static void _detect_pin_init(void) {
+    if (_det_ready) return;
     gpio_init(SD_PIN_DET);
     gpio_set_dir(SD_PIN_DET, GPIO_IN);
     gpio_pull_up(SD_PIN_DET);
-    {
-        int detected_count = 0;
-        for (int d = 0; d < 3; d++) {
-            if (!gpio_get(SD_PIN_DET)) detected_count++;
-            sleep_ms(10);
-        }
-        inserted_hint = (detected_count >= 2);
-    }
+    _det_ready = true;
+}
 
-    /* Use the more tolerant PicoCalc-style bit-banged transport. */
-    _bitbang_init();
-    _deselect();
-
-    /* ≥74 clock cycles with CS high to enter SPI mode. */
-    sleep_ms(2);
-    _spi_flush(10);
-
-    init_stage = "CMD0";
-    /* CMD0: GO_IDLE_STATE */
-    if (!_select()) return inserted_hint ? SD_TIMEOUT : SD_NOCARD;
-    uint8_t r1 = _cmd(CMD0, 0);
-    _deselect();
-    if (r1 != R1_IDLE) return inserted_hint ? SD_ERROR : SD_NOCARD;
-
-    init_stage = "CMD8";
-    if (!_select()) return SD_TIMEOUT;
-    r1 = _cmd(CMD8, 0x000001AA);
-    bool is_v2 = r1 == R1_IDLE;
-    if (is_v2) {
-        uint8_t r7[4];
-        _spi_read(r7, 4);
-        _deselect();
-        if (r7[2] != 1 || r7[3] != 0xAA) return SD_ERROR;
-    } else {
-        _deselect();
-        if (r1 != (R1_IDLE | R1_ILLEGAL_CMD)) return SD_ERROR;
-    }
-
-    /* A missing response (0xff) is not an illegal-command response.
-       Restart initialization instead of trapping a v2 card in CMD1. */
-    bool legacy = false;
-    uint32_t start = time_us_32();
-    do {
-        watchdog_update();
-        if (!legacy) {
-            init_stage = "CMD55";
-            if (!_select()) return SD_TIMEOUT;
-            r1 = _cmd(CMD55, 0);
-            _deselect();
-            if (!is_v2 && r1 == (R1_IDLE | R1_ILLEGAL_CMD)) legacy = true;
-            else if (r1 != 0 && r1 != R1_IDLE) {
-                /* A cold card may miss APP_CMD. Do not restart it with
-                   CMD0 on each transient failure or issue an unprefixed
-                   ACMD41. The existing two-second deadline still applies. */
-                init_stage = r1 == 0xff ? "CMD55 no reply" : "CMD55 rejected";
-                sleep_ms(20);
-                continue;
-            }
-        }
-        init_stage = legacy ? "CMD1" : "ACMD41";
-        if (!_select()) return SD_TIMEOUT;
-        r1 = _cmd(legacy ? CMD1 : ACMD41, is_v2 ? 0x40000000u : 0);
-        _deselect();
-        if (r1 == 0) break;
-        if (r1 != R1_IDLE) return SD_ERROR;
-        sleep_ms(2);
-    } while ((uint32_t)(time_us_32()-start) < 2000000u);
-    if (r1 != 0) return SD_TIMEOUT;
-
-    _sdhc = 0;
-    if (is_v2) {
-        init_stage = "CMD58";
-        if (!_select()) return SD_TIMEOUT;
-        r1 = _cmd(CMD58, 0);
-        uint8_t ocr[4];
-        _spi_read(ocr, 4);
-        _deselect();
-        if (r1 != 0 || !(ocr[0] & 0x80)) return SD_ERROR;
-        _sdhc = !!(ocr[0] & 0x40);
-    }
-
-    /* For byte-addressed cards, set block length to 512. */
-    if (!_sdhc) {
-        init_stage = "CMD16";
-        if (!_select()) return SD_TIMEOUT;
-        r1 = _cmd(CMD16, SD_BLOCK_SIZE);
-        _deselect();
-        if (r1 != 0) return SD_ERROR;
-    }
-
-    init_stage = "ready";
-    _inited = 1;
-    return SD_OK;
+sd_result_t sd_init(void) {
+    if (_sd.inited) return SD_OK;
+    _detect_pin_init();
+    return sd_core_init(&_sd, &_sd_io);
 }
 
 sd_result_t sd_read_block(uint32_t lba, uint8_t *buf) {
-    for (int attempt = 0; attempt < 3; attempt++) {
-        if (!_inited) {
-            sd_result_t init_r = sd_init();
-            if (init_r != SD_OK) return init_r;
-        }
-
-        uint32_t addr = _sdhc ? lba : lba * SD_BLOCK_SIZE;
-
-        if (!_select()) {
-            _inited = 0;
-            continue;
-        }
-        uint8_t r1 = _cmd(CMD17, addr);
-        if (r1 != 0) {
-            _deselect();
-            _inited = 0;
-            continue;
-        }
-
-        /* Wait for data start token. */
-        int tok_ok = 0;
-        for (int i = 0; i < SD_READ_TIMEOUT; i++) {
-            uint8_t tok = _spi_xchg(0xFF);
-            if (tok == DATA_START_TOKEN) {
-                tok_ok = 1;
-                break;
-            }
-            busy_wait_us_32(2);
-        }
-        if (!tok_ok) {
-            _deselect();
-            _inited = 0;
-            continue;
-        }
-
-        _spi_read(buf, SD_BLOCK_SIZE);
-        uint8_t crc_hi = _spi_xchg(0xFF);
-        uint8_t crc_lo = _spi_xchg(0xFF);
-        _deselect();
-
-        /* Validate CRC16 */
-        uint16_t received_crc = (uint16_t)((crc_hi << 8) | crc_lo);
-        uint16_t computed_crc = _crc16(buf, SD_BLOCK_SIZE);
-        if (received_crc != computed_crc) {
-            _inited = 0;
-            continue; /* retry on CRC mismatch */
-        }
-        metrics_sd_record(false, SD_BLOCK_SIZE);
-        return SD_OK;
-    }
-    return SD_TIMEOUT;
+    sd_result_t r = sd_core_read_block(&_sd, lba, buf);
+    if (r == SD_OK) metrics_sd_record(false, SD_BLOCK_SIZE);
+    return r;
 }
 
 sd_result_t sd_write_block(uint32_t lba, const uint8_t *buf) {
@@ -367,41 +168,9 @@ sd_result_t sd_write_block(uint32_t lba, const uint8_t *buf) {
     (void)buf;
     return SD_ERROR;
 #endif
-    if (!_inited) {
-        sd_result_t init_r = sd_init();
-        if (init_r != SD_OK) return init_r;
-    }
-
-    uint32_t addr = _sdhc ? lba : lba * SD_BLOCK_SIZE;
-
-    if (!_select()) return SD_TIMEOUT;
-    uint8_t r1 = _cmd(CMD24, addr);
-    if (r1 != 0) {
-        _deselect();
-        return SD_ERROR;
-    }
-
-    _spi_xchg(0xFF); /* preamble */
-    _spi_xchg(DATA_START_TOKEN);
-    for (int i = 0; i < SD_BLOCK_SIZE; i++)
-        _spi_xchg(buf[i]);
-    uint16_t crc = _crc16(buf, SD_BLOCK_SIZE);
-    _spi_xchg((uint8_t)(crc >> 8));
-    _spi_xchg((uint8_t)crc);
-
-    uint8_t resp = _spi_xchg(0xFF) & 0x1F;
-    if (resp != DATA_ACCEPT_TOKEN) {
-        _deselect();
-        return SD_ERROR;
-    }
-
-    /* Wait for write to complete. */
-    int done = _wait_ready(SD_WRITE_TIMEOUT);
-    _deselect();
-    if (done) {
-        metrics_sd_record(true, SD_BLOCK_SIZE);
-    }
-    return done ? SD_OK : SD_TIMEOUT;
+    sd_result_t r = sd_core_write_block(&_sd, lba, buf);
+    if (r == SD_OK) metrics_sd_record(true, SD_BLOCK_SIZE);
+    return r;
 }
 
 const char *sd_result_str(sd_result_t r) {

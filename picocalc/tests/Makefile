@@ -55,6 +55,7 @@ SOURCES := \
 	$(SRC_DIR)/core/xmodem.c \
 	$(SRC_DIR)/core/i2cdetect.c \
 	$(SRC_DIR)/core/kbd_core.c \
+	$(SRC_DIR)/core/sd_core.c \
 	$(SRC_DIR)/core/volume.c \
 	$(SRC_DIR)/core/workbench.c \
 	$(SRC_DIR)/ui/ui.c \

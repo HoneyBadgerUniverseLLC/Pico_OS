@@ -100,6 +100,7 @@ set(PICOOS_SOURCES
     src/core/xmodem.c
     src/core/i2cdetect.c
     src/core/kbd_core.c
+    src/core/sd_core.c
     src/core/volume.c
     src/core/workbench.c
     src/net.c

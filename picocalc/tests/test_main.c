@@ -50,6 +50,7 @@ int test_onboarding(void);
 void test_pinmap(void);
 void test_i2cdetect(void);
 void test_kbd_core(void);
+void test_sd_core(void);
 void test_volume(void);
 void test_vt100(void);
 void test_xmodem(void);
@@ -100,6 +101,7 @@ int main(void) {
     RUN(test_pinmap);
     RUN(test_i2cdetect);
     RUN(test_kbd_core);
+    RUN(test_sd_core);
     RUN(test_volume);
     RUN(test_vt100);
     RUN(test_xmodem);
