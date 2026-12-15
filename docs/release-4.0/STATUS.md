@@ -34,6 +34,8 @@ there; all new figures and commits here belong to this worktree.
 | `71e01ea` | Test SD driver protocol engine against scripted card |
 | `bd7692b` | Bound SD CMD55 recovery and watchdog servicing |
 | `8b1614d` | Share keyboard battery and backlight recovery with host tests |
+| `3f03d4a` | Make network diagnostics opt-in and reconcile Core 1 docs |
+| `a77e82c` | Add repeated app launch/exit lifecycle host coverage |
 
 The evidence-ledger update is committed with this 3.3 increment.
 
@@ -51,7 +53,9 @@ The evidence-ledger update is committed with this 3.3 increment.
 | 3.3 startup scripts never rerun on recovery | PASS (code path) | Boot scripts run once after the boot loop; manual `mount` only mounts |
 | 3.3 physical boot matrix (10 cold, 10 warm, absent card) | UNTESTED | No flashing or physical access in this session |
 | 3.3 keyboard lockup root cause and endurance | OPEN | Cause unexplained; physical sleep/wake and 8-hour run not performed |
-| 3.3 application launch/exit matrix | UNTESTED | Not started in this session |
+| 3.3 application launch/exit matrix | PARTIAL | Host: 25 launch/exit cycles for 13 app paths; heap/stack high-water and physical sprite controls pending |
+| 3.3 network diagnostic noise | PASS (build/inspection) | `NETDIAG` and raw UART markers are opt-in through `wifi diag on`; off by default; no SSID/password logged |
+| 3.3 Core 1 documentation reconciliation | PASS | Architecture/ABI now match disabled Core 1; `core1_call()` runs inline on Core 0 |
 | 3.4 storage surface | PARTIAL | Baseline volume view/copy exists; no new 3.4 work this session |
 | 3.5 execution and services | UNTESTED | Not started |
 | 3.6 connectivity | UNTESTED | Not started |
@@ -77,9 +81,12 @@ The evidence-ledger update is committed with this 3.3 increment.
 | After keyboard work `8b1614d` | Pico | 441228 | 183372 | 74332 | ok |
 | After keyboard work `8b1614d` | Pico 2 | 447396 | 247000 | 272256 | ok |
 | After keyboard work `8b1614d` | Pico 2 W | 1078964 | 334740 | 183348 | ok |
+| After network/app work `a77e82c` | Pico | 441124 | 183372 | 74332 | ok |
+| After network/app work `a77e82c` | Pico 2 | 447324 | 247000 | 272256 | ok |
+| After network/app work `a77e82c` | Pico 2 W | 1079116 | 334740 | 183348 | ok |
 
-Final change against baseline: Pico `+3016` text / `+24` bss, Pico 2 `+2920`
-text / `+24` bss, Pico 2 W `+2928` text / `+28` bss. All targets remain well
+Final change against baseline: Pico `+2912` text / `+24` bss, Pico 2 `+2848`
+text / `+24` bss, Pico 2 W `+3080` text / `+28` bss. All targets remain well
 inside flash/RAM budgets and the `5% + 2 KiB` size-gate tolerance. Committed
 size baselines were not rewritten.
 
@@ -175,6 +182,39 @@ failure remains open until physical evidence shows recovery without a power
 cycle or that the condition no longer reproduces. USB is untouched by these
 changes, but USB availability during a physical fault was not re-observed.
 
+## 3.3 application lifecycle and exit paths
+
+`test_app_lifecycle.c` runs 25 launch/exit cycles per app path for Dashboard
+(including Games submenu and a persistent report), Home launcher, Clock, System
+monitor, Stopwatch, Pomodoro, Calendar, Paint, Sprite studio, Games menu,
+Terminal, line editor, and the built-in HB PILOT demo. After every cycle it
+checks that scripted input was fully consumed, fullscreen and more-mode
+ownership returned, and no report remained active. Paint and Sprite also verify
+that the LCD cursor state is restored and that a standalone Esc exits without
+blocking for or consuming the next keypad key.
+
+`app_games.c` is now compiled into the host suite so Sprite studio and the
+Games menu are exercised directly. The Escape fix uses a serial-only
+continuation check (`sys_escape_key`) so physical keypad arrows still arrive as
+single codes and a standalone Esc never waits for another key. The lifecycle
+test covers allocation/free of the Paint canvas through repeated cycles under
+ASan/UBSan; runtime heap minima, stack high-water marks and open-handle counts
+are not yet instrumented, and physical sprite controls remain part of the
+hardware matrix.
+
+## 3.3 routine diagnostics and documentation reconciliation
+
+Network connection tracing is silent by default. `wifi diag on` enables the
+existing `NETDIAG` timing/state trace and raw UART markers on demand;
+`wifi diag off` silences them again. The trace never prints the password and
+now logs the SSID length rather than the network name. The user guide, command
+reference and quick reference document the control.
+
+The Core 1 documentation now matches the implementation: Core 1 is compiled
+but not launched, `sysinfo` reports `Core 1: disabled`, and `core1_call()`
+executes inline on Core 0. `docs/ARCHITECTURE.md` and `docs/ABI.md` were
+updated; enabling Core 1 remains deferred until measured work justifies it.
+
 ## Validation log
 
 All commands were run in this worktree with Arm GNU 14.3.Rel1 and LLVM 19 first
@@ -195,8 +235,11 @@ in `PATH`.
 | `make test` (after keyboard work `8b1614d`) | PASS: 4498 checks, 0 failures |
 | `make all-targets` (after keyboard work) | PASS: sizes above |
 | `make size-gate` (after keyboard work) | PASS: all targets ok |
+| `make test` (after network/docs `3f03d4a` and lifecycle `a77e82c`) | PASS: 6633 checks, 0 failures |
+| `make all-targets` (after `a77e82c`) | PASS: sizes above |
+| `make size-gate` (after `a77e82c`) | PASS: all targets ok |
 | `make format-check` | PASS |
-| `make lint` | PASS (exit 0): core pass includes `kbd_core.c` and `sd_core.c`; firmware pass completed with SDK-include warning counts |
+| `make lint` | PASS (exit 0): core and firmware passes completed with generated warning counts; no analyzer failure reported |
 | `make doc-consistency-check` | PASS |
 | `make command-registry-check` | PASS |
 | `make flasher-check` | PASS |
@@ -214,6 +257,6 @@ No physical, flashed or endurance result is claimed.
    cycles, backlight changes, modifier and held-key checks, idle and network
    activity, then the eight-hour run while watching `kbdtest`, `sysinfo` and
    `battery`; keep the original lockup open until explained.
-3. Add the 3.3 application launch/exit matrix (25 cycles where automatable)
-   with heap, stack, handles and input ownership recorded; then continue 3.4
+3. Extend the 3.3 lifecycle work with firmware heap minima, stack high-water
+   marks, open-handle counts and physical sprite controls; then continue 3.4
    storage work from the existing `core/volume.c` base.
