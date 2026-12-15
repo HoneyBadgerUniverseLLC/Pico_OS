@@ -202,13 +202,13 @@ static bool editor_save(editor_state_t *ed, const char *destination) {
 /* Serialise the buffer and run it as Tiny C. The joined source uses the
    shared APP_READ_MAX+1 scratch arena; the line editor can hold more text
    than one run, so refuse before that arena would overflow. */
-static void editor_run(editor_state_t *ed) {
+static void editor_run(editor_state_t *ed, const char *language) {
     size_t off = 0;
     for (int i = 0; i < ed->line_count; i++) {
         size_t len = strlen(ed->lines[i]);
         bool more = i + 1 < ed->line_count;
         if (len + (more ? 1U : 0U) >= sizeof g_app_io_buf - off) {
-            ui_error("run", "program exceeds the Tiny C size limit");
+            ui_error("run", "program exceeds the editor size limit");
             return;
         }
         memcpy(g_app_io_buf + off, ed->lines[i], len);
@@ -221,7 +221,12 @@ static void editor_run(editor_state_t *ed) {
         return;
     }
     if (ed->path[0]) ui_title(ed->path);
-    app_tinyc_source((char *)g_app_io_buf);
+    char *source=(char *)g_app_io_buf;
+    if (ci_eq(language,"basic")) app_basic_source(source);
+    else if (ci_eq(language,"forth")) app_forth_source(source);
+    else if (ci_eq(language,"pilot")) app_pilot_source(source);
+    else if (!*language || ci_eq(language,"tcc") || ci_eq(language,"c")) app_tinyc_source(source);
+    else print_line("run [basic|forth|pilot|tcc]");
 }
 
 static void editor_append_mode(editor_state_t *ed) {
@@ -273,7 +278,7 @@ void app_edit(const char *arg) {
             print_line("set N TEXT          replace line N");
             print_line("del N               delete line N");
             print_line("find TEXT           search for text in the buffer");
-            print_line("run                 execute the buffer as Tiny C");
+            print_line("run [basic|forth|pilot|tcc]  default Tiny C");
             print_line("save                write file to disk");
             print_line("saveas PATH         write to a different file");
             print_line("quit                leave; prompts if unsaved");
@@ -327,7 +332,7 @@ void app_edit(const char *arg) {
         } else if (ci_eq(cmd, "find") || ci_eq(cmd, "grep")) {
             editor_find(&g_editor, s);
         } else if (ci_eq(cmd, "run") || ci_eq(cmd, "tcc")) {
-            editor_run(&g_editor);
+            editor_run(&g_editor, ci_eq(cmd,"tcc") ? "tcc" : s);
         } else if (ci_eq(cmd, "saveas")) {
             char newpath[APP_TOKEN_MAX];
             next_token(s, newpath, sizeof newpath);

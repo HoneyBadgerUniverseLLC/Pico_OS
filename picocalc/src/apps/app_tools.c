@@ -850,12 +850,7 @@ static void _forth_exec_body(const char *body,
     *psp = sp;
 }
 
-static void _forth_run_file(const char *path) {
-    uint8_t source[APP_READ_MAX + 1];
-    uint32_t length = 0;
-    if (load_file_bytes(path, source, sizeof source, &length, "forth") < 0) return;
-    source[length] = '\0';
-
+void app_forth_source(char *source) {
     int32_t stack[FORTH_STACK_SZ];
     int sp = 0;
     forth_word_t dict[FORTH_DICT_SZ];
@@ -933,6 +928,15 @@ static void _forth_run_file(const char *path) {
     _forth_gfx_flush();
     _forth_gfx_exit();
     audio_stop();
+}
+
+static void _forth_run_file(const char *path) {
+    uint8_t source[APP_READ_MAX + 1];
+    uint32_t length = 0;
+    if (load_file_bytes(path, source, sizeof source, &length, "forth") < 0) return;
+    source[length] = '\0';
+
+    app_forth_source((char *)source);
 }
 
 void app_forth(const char *arg) {

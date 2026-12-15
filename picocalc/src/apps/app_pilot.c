@@ -295,6 +295,25 @@ static int pilot_read(const char *prompt, char *line, unsigned capacity) {
     return app_read_line(prompt, line, capacity);
 }
 
+void app_pilot_source(char *source) {
+    Console console = {pilot_print, pilot_read};
+    count = 0;
+    while (*source) {
+        size_t length = strcspn(source, "\r\n");
+        if (length) {
+            if (length >= WIDTH || count == LINES) {
+                print_line("pilot: limit 24 lines, 63 chars each");
+                return;
+            }
+            memcpy(program[count], source, length);
+            program[count++][length] = 0;
+        }
+        source += length;
+        source += strspn(source, "\r\n");
+    }
+    execute(&console);
+}
+
 void app_pilot(const char *arg) {
     Console console = {pilot_print, pilot_read};
     const char *path = skip_ws(arg ? arg : "");
@@ -322,19 +341,5 @@ void app_pilot(const char *arg) {
         print_line("pilot: missing, empty or unreadable source");
         return;
     }
-    count = 0;
-    while (*source) {
-        size_t length = strcspn(source, "\r\n");
-        if (length) {
-            if (length >= WIDTH || count == LINES) {
-                print_line("pilot: limit 24 lines, 63 chars each");
-                return;
-            }
-            memcpy(program[count], source, length);
-            program[count++][length] = 0;
-        }
-        source += length;
-        source += strspn(source, "\r\n");
-    }
-    execute(&console);
+    app_pilot_source(source);
 }

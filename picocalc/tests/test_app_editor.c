@@ -40,6 +40,20 @@ static bool printed(const char *needle) {
 
 void test_app_editor(void) {
     char text[256];
+    const char *const runs[] = {"run basic", "run forth", "run pilot"};
+    const char *const programs[] = {"append 10 PRINT 4321", "append 4321 .", "append T:4321"};
+    for (int i = 0; i < 3; i++) {
+        reset_card();
+        CHECK(put_file("/RUN.TXT", ""));
+        mock_apps_push_line(programs[i]);
+        mock_apps_push_line(runs[i]);
+        mock_apps_push_line("save");
+        mock_apps_push_line("quit!");
+        app_edit("/RUN.TXT");
+        CHECK(printed("4321"));
+        CHECK(get_file("/RUN.TXT", text, sizeof text));
+        CHECK(strstr(text, programs[i] + 7) != NULL);
+    }
 
     /* `run` executes the buffer, including a line appended but not saved. */
     reset_card();

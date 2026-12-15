@@ -1460,13 +1460,7 @@ static void basic_run_program(void) {
     audio_stop();
     sys_clear();
 }
-void app_basic(const char *arg) {
-    const char *path = skip_ws(arg);
-    if (*path) {
-        char file_buf[APP_READ_MAX + 1];
-        int n = read_text_file(path, file_buf, sizeof file_buf, "basic");
-        if (n < 0) return;
-
+void app_basic_source(char *file_buf) {
         bool numbered = false;
         for (char *p = file_buf; *p; p++) {
             if (!isspace((unsigned char)*p)) {
@@ -1502,6 +1496,17 @@ void app_basic(const char *arg) {
             audio_stop();
             sys_clear();
         }
+
+}
+
+void app_basic(const char *arg) {
+    const char *path = skip_ws(arg);
+    if (*path) {
+        char file_buf[APP_READ_MAX + 1];
+        int n = read_text_file(path, file_buf, sizeof file_buf, "basic");
+        if (n < 0) return;
+
+        app_basic_source(file_buf);
         return;
     }
 

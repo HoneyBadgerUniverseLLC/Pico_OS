@@ -154,6 +154,9 @@ void app_theme(const char *arg);
 void app_tinyc(const char *arg);
 /* Execute NUL-terminated Tiny C source in place; used by `tcc FILE` and the
    editor run command. */
+void app_basic_source(char *source);
+void app_pilot_source(char *source);
+void app_forth_source(char *source);
 void app_tinyc_source(char *source);
 void app_todo(const char *arg);
 void app_units(const char *arg);
