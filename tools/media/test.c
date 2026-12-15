@@ -36,11 +36,19 @@ static void lcd_blit_row(unsigned x, unsigned y, unsigned n, const uint8_t *rgb)
     (void)last;
 }
 int32_t fat_read(fat_file_t *f, void *buf, uint32_t n) {
-    if (fail && ++calls > 1) return -1;
+    if (fail && ++calls >= 1) return -1;
     if (n > f->size - f->cur_offset) return -1;
     int32_t count = (int32_t)fread(buf, 1, n, fp);
     f->cur_offset += count;
     return count;
+}
+static void lcd_blit_region(unsigned x, unsigned y, unsigned w, unsigned h,
+                            void (*row)(uint16_t, uint8_t *, void *), void *ctx) {
+    uint8_t buffer[480];
+    for (unsigned i = 0; i < h; i++) {
+        row(y + i, buffer, ctx);
+        lcd_blit_row(x, y + i, w, buffer);
+    }
 }
 #define MEDIA_TEST
 #include "player.c"
