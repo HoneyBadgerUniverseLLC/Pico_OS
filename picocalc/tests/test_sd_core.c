@@ -26,7 +26,10 @@ typedef struct {
     int cmd55_miss_budget;
     bool cmd55_reject_always;
     bool remove_after_cmd8;
+    bool busy_after_cmd8;
+    uint32_t busy_after_cmd8_polls;
     int read_bad_crc;
+    bool read_no_token;
     int write_busy_polls;
     uint32_t busy_polls;
 
@@ -57,6 +60,8 @@ typedef struct {
     int resp_pos;
     int resp_delay;
     bool remove_on_resp_end;
+    bool busy_on_resp_end;
+    uint32_t busy_on_resp_end_polls;
     int write_stage;
     uint32_t write_lba;
     uint8_t write_buf[514];
@@ -122,6 +127,10 @@ static void fake_handle_cmd(fake_card_t *c) {
             fake_respond(c, r7, 5);
         }
         if (c->remove_after_cmd8) c->remove_on_resp_end = true;
+        if (c->busy_after_cmd8) {
+            c->busy_on_resp_end = true;
+            c->busy_on_resp_end_polls = c->busy_after_cmd8_polls;
+        }
         break;
     }
     case 55:
@@ -176,6 +185,10 @@ static void fake_handle_cmd(fake_card_t *c) {
         break;
     case 17: {
         c->cmd17_calls++;
+        if (c->read_no_token) {
+            fake_respond1(c, 0x00);
+            break;
+        }
         uint32_t lba = c->sdhc ? arg : arg / 512u;
         if (lba >= FAKE_SECTORS) {
             fake_respond1(c, 0x00);
@@ -249,6 +262,10 @@ static uint8_t fake_xchg(void *ctx, uint8_t out) {
                 c->present = false;
                 c->detect_present = false;
                 c->remove_on_resp_end = false;
+            }
+            if (c->busy_on_resp_end) {
+                c->busy_polls = c->busy_on_resp_end_polls;
+                c->busy_on_resp_end = false;
             }
         }
         return b;
@@ -459,8 +476,9 @@ static void test_crc_retry(void) {
 
 /*
  * First 3.2.1 boot evidence: every CMD55 attempt went unanswered and each
- * boot attempt spun until the two-second deadline. Capture the response code,
- * stage and timing before changing the retry policy.
+ * boot attempt spun until the two-second deadline. The bounded repair retries
+ * twice, then performs at most two full CMD0/CMD8 reinitializations per
+ * attempt while keeping the same response classification.
  */
 static void test_cmd55_no_reply_boot_attempts(void) {
     fake_card_t card;
@@ -468,27 +486,57 @@ static void test_cmd55_no_reply_boot_attempts(void) {
     card.cmd55_no_reply_always = true;
     sd_state_t state;
     sd_core_reset(&state);
+    sd_io_t io = fake_io_for(&card);
 
     for (int attempt = 1; attempt <= 3; attempt++) {
         uint32_t start_us = card.now_us;
         int cmd55_before = card.cmd55_calls;
         int cmd0_before = card.cmd0_calls;
         int write_before = card.write_blocks;
+        int watchdog_before = card.watchdog_calls;
 
-        sd_io_t io = fake_io_for(&card);
         sd_result_t r = sd_core_init(&state, &io);
         uint32_t elapsed_us = card.now_us - start_us;
 
         CHECK_EQ(r, SD_TIMEOUT);
         CHECK_STR_EQ(sd_core_stage(&state), "CMD55 no reply");
         CHECK_EQ(card.last_cmd55_r1, 0xFF);
-        CHECK_EQ(card.cmd0_calls, cmd0_before + 1);
-        CHECK(card.cmd55_calls - cmd55_before > 50);
-        CHECK(elapsed_us >= 1900000u);
-        CHECK(elapsed_us < 2200000u);
+        CHECK_EQ(card.cmd0_calls, cmd0_before + 3);
+        CHECK_EQ(card.cmd55_calls - cmd55_before, 9);
+        CHECK_EQ(state.reinit_count, 2);
+        CHECK(card.watchdog_calls > watchdog_before);
+        CHECK(elapsed_us >= 50000u);
+        CHECK(elapsed_us < 300000u);
         CHECK_EQ(card.write_blocks, write_before);
     }
+}
+
+static void test_cmd55_transient_recovery(void) {
+    fake_card_t card;
+    fake_reset(&card);
+    card.cmd55_miss_budget = 1;
+    sd_state_t state;
+    sd_core_reset(&state);
+    sd_io_t io = fake_io_for(&card);
+
+    CHECK_EQ(sd_core_init(&state, &io), SD_OK);
+    CHECK_STR_EQ(sd_core_stage(&state), "ready");
+    CHECK_EQ(card.cmd0_calls, 1);
+    CHECK_EQ(card.cmd55_calls, 3);
     CHECK_EQ(state.reinit_count, 0);
+
+    /* Three consecutive misses trigger one full card reset and recover. */
+    fake_reset(&card);
+    card.cmd55_miss_budget = 3;
+    sd_core_reset(&state);
+    io = fake_io_for(&card);
+    uint32_t start_us = card.now_us;
+    CHECK_EQ(sd_core_init(&state, &io), SD_OK);
+    CHECK_STR_EQ(sd_core_stage(&state), "ready");
+    CHECK_EQ(card.cmd0_calls, 2);
+    CHECK_EQ(card.cmd55_calls, 5);
+    CHECK_EQ(state.reinit_count, 1);
+    CHECK(card.now_us - start_us < 300000u);
 }
 
 static void test_cmd55_rejected_boot(void) {
@@ -503,15 +551,17 @@ static void test_cmd55_rejected_boot(void) {
     CHECK_EQ(sd_core_init(&state, &io), SD_TIMEOUT);
     CHECK_STR_EQ(sd_core_stage(&state), "CMD55 rejected");
     CHECK_EQ(card.last_cmd55_r1, 0x05);
-    CHECK(card.now_us - start_us >= 1900000u);
-    CHECK(card.cmd55_calls > 50);
+    CHECK(card.now_us - start_us < 300000u);
+    CHECK_EQ(card.cmd0_calls, 3);
+    CHECK_EQ(card.cmd55_calls, 9);
+    CHECK_EQ(state.reinit_count, 2);
 
-    /* Rejections do not restart the card within one attempt. */
     fake_reset(&card);
     card.cmd55_reject_always = true;
     sd_core_reset(&state);
+    io = fake_io_for(&card);
     CHECK_EQ(sd_core_init(&state, &io), SD_TIMEOUT);
-    CHECK_EQ(card.cmd0_calls, 1);
+    CHECK_EQ(card.cmd0_calls, 3);
 }
 
 static void test_delayed_readiness(void) {
@@ -526,24 +576,29 @@ static void test_delayed_readiness(void) {
     CHECK(card.xchg_calls > 120);
     CHECK_STR_EQ(sd_core_stage(&state), "ready");
 
-    /* Busy before APP_CMD is waited out rather than misread as a response. */
+    /* Busy after CMD8 is waited out before APP_CMD rather than misread. */
     fake_reset(&card);
-    card.busy_polls = 0;
+    card.busy_after_cmd8 = true;
+    card.busy_after_cmd8_polls = 200;
     sd_core_reset(&state);
-    card.acmd41_idle = 0;
-    /* Queue busy delay right after CMD8 through a high poll count. */
-    card.busy_polls = 0;
+    io = fake_io_for(&card);
     CHECK_EQ(sd_core_init(&state, &io), SD_OK);
     CHECK_STR_EQ(sd_core_stage(&state), "ready");
+    CHECK_EQ(card.cmd0_calls, 1);
+    CHECK_EQ(card.cmd55_calls, 2);
+    CHECK_EQ(state.reinit_count, 0);
 
-    /* Persistent busy at selection is bounded and times out. */
+    /* Persistent busy at selection is bounded and feeds the watchdog. */
     fake_reset(&card);
     card.busy_polls = 0xFFFFFFFFu;
     sd_core_reset(&state);
+    io = fake_io_for(&card);
     int xchg_before = card.xchg_calls;
+    int watchdog_before = card.watchdog_calls;
     CHECK_EQ(sd_core_init(&state, &io), SD_TIMEOUT);
-    CHECK_STR_EQ(sd_core_stage(&state), "CMD0");
+    CHECK_STR_EQ(sd_core_stage(&state), "CMD0 busy");
     CHECK(card.xchg_calls - xchg_before <= 11000);
+    CHECK(card.watchdog_calls > watchdog_before);
 }
 
 static void test_removal_mid_init(void) {
@@ -552,12 +607,15 @@ static void test_removal_mid_init(void) {
     card.remove_after_cmd8 = true;
     sd_state_t state;
     sd_core_reset(&state);
-
     sd_io_t io = fake_io_for(&card);
+
+    uint32_t start_us = card.now_us;
     sd_result_t r = sd_core_init(&state, &io);
-    CHECK_EQ(r, SD_TIMEOUT);
-    CHECK_STR_EQ(sd_core_stage(&state), "CMD55 no reply");
+    CHECK_EQ(r, SD_NOCARD);
+    CHECK_STR_EQ(sd_core_stage(&state), "card removed");
     CHECK(!card.present);
+    CHECK_EQ(card.cmd55_calls, 0);
+    CHECK(card.now_us - start_us < 200000u);
 }
 
 static void test_removal_after_init(void) {
@@ -573,13 +631,32 @@ static void test_removal_after_init(void) {
 
     uint8_t block[512];
     memset(block, 0x33, sizeof block);
-    sd_result_t wr = sd_core_write_block(&state, 0, block);
-    CHECK(wr != SD_OK);
+    CHECK_EQ(sd_core_write_block(&state, 0, block), SD_NOCARD);
+    CHECK_STR_EQ(sd_core_stage(&state), "card removed");
     CHECK_EQ(card.cmd24_calls, 0);
     CHECK_EQ(card.write_blocks, 0);
 
-    sd_result_t rd = sd_core_read_block(&state, 0, block);
-    CHECK(rd != SD_OK);
+    CHECK_EQ(sd_core_read_block(&state, 0, block), SD_NOCARD);
+    CHECK_EQ(card.cmd17_calls, 0);
+    CHECK(!state.inited);
+}
+
+static void test_read_timeout_bounded_watchdog(void) {
+    fake_card_t card;
+    fake_reset(&card);
+    card.read_no_token = true;
+    sd_state_t state;
+    sd_core_reset(&state);
+    sd_io_t io = fake_io_for(&card);
+
+    CHECK_EQ(sd_core_init(&state, &io), SD_OK);
+    int watchdog_before = card.watchdog_calls;
+    uint8_t block[512];
+    CHECK_EQ(sd_core_read_block(&state, 0, block), SD_TIMEOUT);
+    CHECK_EQ(card.cmd17_calls, 3);
+    CHECK(card.watchdog_calls > watchdog_before);
+    CHECK(!state.inited);
+    CHECK_STR_EQ(sd_core_stage(&state), "read timeout");
 }
 
 void test_sd_core(void) {
@@ -588,8 +665,10 @@ void test_sd_core(void) {
     test_legacy_init_read();
     test_crc_retry();
     test_cmd55_no_reply_boot_attempts();
+    test_cmd55_transient_recovery();
     test_cmd55_rejected_boot();
     test_delayed_readiness();
     test_removal_mid_init();
     test_removal_after_init();
+    test_read_timeout_bounded_watchdog();
 }
