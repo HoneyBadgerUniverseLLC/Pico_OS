@@ -7,6 +7,7 @@
 #include "core/organizer.h"
 #include "fat.h"
 #include "mock_apps.h"
+#include "mock_lcd.h"
 #include "test_sd.h"
 #include "test_util.h"
 
@@ -188,6 +189,39 @@ void test_apps_organizer(void) {
     CHECK(mentions("invalid or overlong field"));
     CHECK(get_file("/BOOKMARKS.CFG", text, sizeof text));
     CHECK_STR_EQ(text, "# links\nwork|/work|/\n");
+
+    /* File bookmarks follow the same associations as the browser. */
+    reset_card();
+    mock_lcd_reset();
+    mock_lcd_capture_on_clear(true);
+    CHECK(put_file("/DEMO.BIN", "AB"));
+    CHECK(put_file("/NOTE.TXT", "Hello"));
+    app_bookmarks("add demo /DEMO.BIN");
+    app_bookmarks("add note /NOTE.TXT");
+    mock_apps_edit_text(true);
+    mock_apps_push_key('q');
+    app_bookmarks("open demo");
+    CHECK_EQ(mock_apps_pending_keys(), 0);
+    CHECK_STR_EQ(mock_apps_edited_path(), "");
+    CHECK(strstr(mock_lcd_captured_row(0), "Hex") != NULL);
+    CHECK(strstr(mock_lcd_captured_row(1), "41 42") != NULL);
+    mock_apps_push_key('q');
+    documents_open("/NOTE.TXT", "note.txt", true);
+    CHECK_STR_EQ(mock_apps_edited_path(), "");
+    CHECK(strstr(mock_lcd_captured_row(1), "Hello") != NULL);
+    static uint8_t big[APP_READ_MAX + 1];
+    memset(big, 'X', sizeof big);
+    CHECK_EQ(fat_create("/BIG.TXT", big, sizeof big), FAT_OK);
+    mock_apps_push_key('q');
+    app_open("/BIG.TXT");
+    CHECK_EQ(mock_apps_pending_keys(), 0);
+    CHECK_STR_EQ(mock_apps_edited_path(), "");
+    CHECK(strstr(mock_lcd_captured_row(1), "XXXX") != NULL);
+    app_bookmarks("open note");
+    CHECK_STR_EQ(mock_apps_edited_path(), "/NOTE.TXT");
+    CHECK(get_file("/DEMO.BIN", text, sizeof text));
+    CHECK_STR_EQ(text, "AB");
+    mock_lcd_reset();
 
     /* Journal append preserves comments and existing entries. */
     reset_card();

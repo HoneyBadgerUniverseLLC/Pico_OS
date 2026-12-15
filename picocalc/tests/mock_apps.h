@@ -10,6 +10,8 @@
 #include <stddef.h>
 
 void mock_apps_reset(void);
+void mock_apps_edit_text(bool enabled);
+const char *mock_apps_edited_path(void);
 const char *mock_apps_output(void);
 const char *mock_apps_last_line(void);
 void mock_apps_set_today(int year, int month, int day);

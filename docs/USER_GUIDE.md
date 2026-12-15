@@ -191,13 +191,15 @@ while unplugged. The idle timers apply at the shell prompt.
 ### Opening documents
 
 Use `open /NOTES.TXT` or select a file in the browser and press Enter.
-These actions never run programs. Press V in the browser for read-only
+File bookmarks such as `bookmarks add notes /NOTES.TXT` use the same rules.
+Use an absolute path to distinguish a file from an app command.
+Opening a file never runs its contents. Press V in the browser for read-only
 access regardless of the editor preference.
 
 | Extensions | Default action |
 | --- | --- |
-| TXT, BAS, C, H, MD, CFG, INI, FTH, PIL, CSV | Text reader. Use `settings set text edit` for the full-screen editor |
-| BIN, MAPP, BITE, UF2, ELF, BMP, PNG, WAV, ZIP | Read-only hex viewer |
+| TXT, BAS, C, H, MD, CFG, INI, FTH, PIL, CSV, SH, LOG, JSON, ASM | Text reader. Use `settings set text edit` for the full-screen editor |
+| BIN, MAPP, BITE, UF2, ELF, BMP, PNG, WAV, ZIP, JPG, JPEG, GIF, PDF, GZ, MP3 | Read-only hex viewer |
 | Other names, including files without an extension | Text reader |
 
 Use `settings set text read` to restore the reader. Files larger than the

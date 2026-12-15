@@ -39,10 +39,11 @@ static inline void recent_touch(recent_list_t *list, const char *path) {
 static inline document_action_t document_action(const char *path, bool edit_text) {
     const char *dot = strrchr(path, '.');
     if (!dot) return DOC_VIEW;
-    static const char *const binary[] = {".bin", ".mapp", ".bite", ".uf2", ".elf",
-                                         ".bmp", ".png",  ".wav",  ".zip"};
-    static const char *const text[] = {".txt", ".bas", ".c",   ".h",   ".md",
-                                       ".cfg", ".ini", ".fth", ".pil", ".csv"};
+    static const char *const binary[] = {".bin",  ".mapp", ".bite", ".uf2", ".elf",
+                                         ".bmp",  ".png",  ".wav",  ".zip", ".jpg",
+                                         ".jpeg", ".gif",  ".pdf",  ".gz",  ".mp3"};
+    static const char *const text[] = {".txt", ".bas", ".c",   ".h",  ".md",  ".cfg",  ".ini",
+                                       ".fth", ".pil", ".csv", ".sh", ".log", ".json", ".asm"};
     for (size_t i = 0; i < sizeof binary / sizeof binary[0]; ++i)
         if (doc_equal(dot, binary[i])) return DOC_HEX;
     if (edit_text)

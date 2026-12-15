@@ -27,6 +27,16 @@ void test_documents(void) {
     huge[256] = 0;
     recent_touch(&list, huge);
     CHECK_STR_EQ(list.path[0], "/c.txt");
+    const char *const binary[] = {"x.JPG", "x.jpeg", "x.gif", "x.Pdf", "x.tar.gz", "x.mp3"};
+    for (size_t i = 0; i < sizeof binary / sizeof binary[0]; ++i) {
+        CHECK_EQ(document_action(binary[i], true), DOC_HEX);
+        CHECK_EQ(document_action(binary[i], false), DOC_HEX);
+    }
+    const char *const sources[] = {"x.sh", "x.LOG", "x.Json", "x.asm"};
+    for (size_t i = 0; i < sizeof sources / sizeof sources[0]; ++i) {
+        CHECK_EQ(document_action(sources[i], true), DOC_EDIT);
+        CHECK_EQ(document_action(sources[i], false), DOC_VIEW);
+    }
     CHECK_EQ(document_action("/app.MaPp", true), DOC_HEX);
     CHECK_EQ(document_action("/a.bas", false), DOC_VIEW);
     CHECK_EQ(document_action("/a.bas", true), DOC_EDIT);

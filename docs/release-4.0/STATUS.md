@@ -58,7 +58,7 @@ The evidence-ledger update is committed with the current increment.
 | 3.3 application launch/exit matrix | PARTIAL | Host: 25 launch/exit cycles for 13 app paths; heap/stack high-water and physical sprite controls pending |
 | 3.3 network diagnostic noise | PASS (build/inspection) | `NETDIAG` and raw UART markers are opt-in through `wifi diag on`; off by default; no SSID/password logged |
 | 3.3 Core 1 documentation reconciliation | PASS | Architecture/ABI now match disabled Core 1; `core1_call()` runs inline on Core 0 |
-| 3.4 storage surface | PARTIAL | Added cancellable recursive SD copy, integrity walk, and verified SD trash/restore; associations, new snapshots and recovery log remain open |
+| 3.4 storage surface | PARTIAL | Added cancellable recursive SD copy, integrity walk, and verified SD trash/restore; file bookmarks now follow document associations. New snapshots and recovery log remain open |
 | 3.5 execution and services | UNTESTED | Not started |
 | 3.6 connectivity | UNTESTED | Not started |
 | 3.7 development and retro computing | UNTESTED | Not started |
@@ -277,7 +277,20 @@ rejection, `/TRASH` source rejection, directory rejection, and cancellation
 during both trash and restore with source/trash preservation. The full host
 suite is 6709 checks, 0 failures.
 
-Still open for 3.4: file associations, additional user document snapshots,
+### Document associations
+
+File bookmarks now use the document handler shared by the browser and
+`open`. Existing app command shortcuts still dispatch as commands. The
+built-in table recognizes 14 text and 15 binary extensions. Binary files
+use the hex viewer. No external handlers or automatic execution were added.
+
+Host tests link the firmware document reader and exercise the in-memory
+FAT card and virtual LCD. They cover hex output, unchanged file bytes,
+editor selection, forced reading and oversized text fallback. The suite
+passed 6,745 checks. All targets built and passed size limits. Physical
+bookmark and viewer checks remain pending.
+
+Still open for 3.4: additional user document snapshots,
 interrupted-metadata recovery log, FAT32 image variants, full-disk and
 power-cut boundary tests, and broader shell/guide limitations.
 
@@ -331,5 +344,5 @@ No physical, flashed or endurance result is claimed.
    `battery`; keep the original lockup open until explained.
 3. Extend the 3.3 lifecycle work with firmware heap minima, stack high-water
    marks, open-handle counts and physical sprite controls.
-4. Continue 3.4 with file associations, interrupted-metadata recovery log
+4. Continue 3.4 with interrupted-metadata recovery log
    tests on disposable FAT16/32 images, and document remaining limitations.

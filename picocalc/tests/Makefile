@@ -19,6 +19,7 @@ endif
 
 SRC_DIR := ../src
 SOURCES := \
+	$(SRC_DIR)/apps/app_documents.c \
 	$(SRC_DIR)/apps/app_shared.c \
 	$(SRC_DIR)/apps/app_productivity.c \
 	$(SRC_DIR)/apps/app_editor.c \
