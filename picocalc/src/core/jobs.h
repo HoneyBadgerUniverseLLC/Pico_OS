@@ -18,3 +18,16 @@ typedef struct {
 uint32_t job_remind(job_queue_t *q, uint32_t now, uint32_t seconds, const char *message);
 bool job_cancel(job_queue_t *q, uint32_t id);
 bool job_take_due(job_queue_t *q, uint32_t now, reminder_t *out);
+
+#include "../fat.h"
+#define COPY_LIMIT 16384u
+typedef struct {
+    fat_file_t file;
+    uint8_t *data;
+    uint32_t generation, offset;
+    char dest[256];
+    bool paused;
+} copy_job_t;
+fat_result_t copy_begin(copy_job_t *job, const char *src, const char *dest);
+fat_result_t copy_tick(copy_job_t *job);
+void copy_cancel(copy_job_t *job);

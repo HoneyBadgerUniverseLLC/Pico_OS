@@ -76,7 +76,12 @@ sd_result_t sd_init(void) {
     return fake_init_result;
 }
 
+static bool card_offline;
+void test_sd_offline(bool offline) {
+    card_offline = offline;
+}
 sd_result_t sd_read_block(uint32_t lba, uint8_t *buf) {
+    if (card_offline) return SD_ERROR;
     if (lba >= disk_sectors || (int32_t)lba == fake_read_error_lba) return SD_ERROR;
     memcpy(buf, fake_disk[lba], 512);
     return SD_OK;

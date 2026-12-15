@@ -40,6 +40,10 @@
     "source": "shell completion"
   },
   {
+    "name": "bg",
+    "source": "shell completion"
+  },
+  {
     "name": "bookmark",
     "source": "shell completion"
   },
@@ -185,6 +189,10 @@
   },
   {
     "name": "fetch",
+    "source": "shell completion"
+  },
+  {
+    "name": "fg",
     "source": "shell completion"
   },
   {
@@ -653,6 +661,10 @@
   },
   {
     "name": "sprite",
+    "source": "shell completion"
+  },
+  {
+    "name": "startx",
     "source": "shell completion"
   },
   {

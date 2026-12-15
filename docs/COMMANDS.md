@@ -25,6 +25,10 @@ For the user-friendly tour, see [USER_GUIDE.md](USER_GUIDE.md).
 
 | Command                    | Description                                            |
 |----------------------------|--------------------------------------------------------|
+| `startx` | Open Burrows Micro. Tab reopens recent apps. Esc returns to RASH. |
+| `bg cp SOURCE NEWFILE` | Queue one new SD file up to 16 KiB. Any write or remount invalidates the pending copy. |
+| `fg copy` | Follow the copy. Esc pauses, Ctrl-C cancels. |
+| `bg copy` | Resume a paused copy. Use `kill copy` to cancel. |
 | `remind SECONDS TEXT` | Schedule a shell reminder (1–86400 seconds, 47 bytes maximum) |
 | `jobs` | List pending reminders and seconds remaining |
 | `ps` | Alias for jobs |

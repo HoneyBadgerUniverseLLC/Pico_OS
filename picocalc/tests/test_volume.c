@@ -516,7 +516,62 @@ static void test_document_snapshots(void) {
     CHECK_EQ(id, VOLUME_SNAPSHOT_LIMIT + 1u);
 }
 
+#include "core/jobs.h"
+static void test_copy_job(void) {
+    reset_volumes();
+    static uint8_t data[1025], check[1025];
+    for (unsigned i = 0; i < sizeof data; i++)
+        data[i] = (uint8_t)(i * 7);
+    CHECK_EQ(fat_create("/A", data, sizeof data), FAT_OK);
+    copy_job_t job = {0};
+    fat_file_t f;
+    for (int mode = 0; mode < 6; mode++) {
+        CHECK_EQ(copy_begin(&job, "/A", "/B"), FAT_OK);
+        CHECK_EQ(copy_begin(&job, "/A", "/C"), FAT_ERR_EXISTS);
+        CHECK_EQ(copy_tick(&job), FAT_OK);
+        CHECK_EQ(job.offset, 512);
+        job.paused = true;
+        CHECK_EQ(copy_tick(&job), FAT_OK);
+        CHECK_EQ(job.offset, 512);
+        job.paused = false;
+        if (mode == 0) {
+            copy_cancel(&job);
+            copy_cancel(&job);
+        }
+        if (mode == 1) {
+            CHECK_EQ(fat_mount(), FAT_OK);
+            CHECK_EQ(copy_tick(&job), FAT_ERR_IO);
+        }
+        if (mode == 2) {
+            test_sd_offline(true);
+            CHECK_EQ(copy_tick(&job), FAT_ERR_IO);
+            test_sd_offline(false);
+        }
+        if (mode == 3) {
+            CHECK_EQ(fat_create("/C", data, 1), FAT_OK);
+            CHECK_EQ(copy_tick(&job), FAT_ERR_IO);
+        }
+        if (mode >= 4) {
+            CHECK_EQ(copy_tick(&job), FAT_OK);
+            CHECK_EQ(copy_tick(&job), FAT_OK);
+            test_sd_fail_writes(mode == 4);
+            fat_result_t result = copy_tick(&job);
+            test_sd_fail_writes(false);
+            if (mode == 4) CHECK(result != FAT_OK);
+            else
+                CHECK_EQ(result, FAT_OK);
+        }
+        CHECK(!job.data);
+        if (mode < 5) CHECK_EQ(fat_open("/B", &f), FAT_ERR_NOTFOUND);
+    }
+    CHECK_EQ(copy_begin(&job, "/A", "/B"), FAT_ERR_EXISTS);
+    size_t len;
+    read_sd_file("/B", check, sizeof check, &len);
+    CHECK_EQ(len, sizeof data);
+    CHECK(!memcmp(data, check, sizeof data));
+}
 void test_volume(void) {
+    test_copy_job();
     test_volume_query();
     test_volume_parse_path();
     test_copy_between_volumes();

@@ -1098,10 +1098,29 @@ static void cmd_uname(const char *arg) {
 
 static job_queue_t reminders;
 
+static copy_job_t transfer;
+static int read_input(void);
+
+static void service_copy(void) {
+    if (!transfer.data || transfer.paused) return;
+    fat_result_t r = copy_tick(&transfer);
+    if (!transfer.data) {
+        const char *msg = r == FAT_OK ? "Copy complete" : "Copy failed: check SD";
+        ui_notify(msg);
+        printf("\r\n%s\r\n",msg);
+        if (r != FAT_OK) _last_exit = 1;
+    }
+}
+
 static void cmd_jobs(const char *name, const char *arg) {
     const char *p = skip_ws(arg ? arg : "");
     if (!strcmp(name, "jobs") || !strcmp(name, "ps")) {
         unsigned count = 0;
+        if (transfer.data) {
+            out_fmt("copy %s %lu/%lu %s\n",transfer.paused?"paused":"active",
+                    (unsigned long)transfer.offset,(unsigned long)transfer.file.size,transfer.dest);
+            ++count;
+        }
         uint32_t now = sys_time_ms();
         for (unsigned i = 0; i < JOB_CAPACITY; ++i) {
             const reminder_t *r = &reminders.slots[i];
@@ -1114,6 +1133,39 @@ static void cmd_jobs(const char *name, const char *arg) {
         }
         if (!count) out_str("No pending reminders.\n");
         return;
+    }
+    if (!strcmp(name,"bg") && !strncmp(p,"cp ",3)) {
+        char src[CWD_MAX],dest[CWD_MAX],a[CWD_MAX],b[CWD_MAX];
+        const char *rest = next_token(p+3,a,sizeof a);
+        rest = next_token(rest,b,sizeof b);
+        if (!*a || !*b || *skip_ws(rest) || strlen(p+3)+strlen(_cwd)+2>=CWD_MAX) {
+            out_str("usage: bg cp SOURCE NEWFILE (short paths)\n"); _last_exit=1; return;
+        }
+        resolve_abs(a,src); resolve_abs(b,dest);
+        fat_result_t r = copy_begin(&transfer,src,dest);
+        if (r!=FAT_OK) { out_fmt("bg: %s (one copy, 16 KiB max)\n",fat_result_str(r)); _last_exit=1; }
+        else out_str("Copy queued. jobs | fg copy | kill copy\n");
+        return;
+    }
+    if (!strcmp(p,"copy") && (!strcmp(name,"bg") || !strcmp(name,"fg") || !strcmp(name,"kill"))) {
+        if (!transfer.data) {out_str("No copy job.\n"); _last_exit=1; return;}
+        if (!strcmp(name,"kill")) {copy_cancel(&transfer); out_str("Copy cancelled.\n"); return;}
+        transfer.paused=false;
+        if (!strcmp(name,"fg")) {
+            out_str("Ctrl-C cancels, Esc pauses.\n");
+            while (transfer.data) {
+                watchdog_update();
+                int key=read_input();
+                if (key==3 || _interrupted) {copy_cancel(&transfer);out_str("Copy cancelled.\n");return;}
+                if (key==27) {transfer.paused=true;out_str("Paused. bg copy resumes.\n");return;}
+                service_copy();
+                audio_service_poll();
+            }
+        }
+        return;
+    }
+    if (!strcmp(name,"fg") || !strcmp(name,"bg")) {
+        out_str("bg cp SOURCE NEWFILE | fg copy | bg copy\n");_last_exit=1;return;
     }
     uint32_t n = 0;
     while (*p >= '0' && *p <= '9') {
@@ -2211,7 +2263,7 @@ bool sys_output_captured(void) {
     X("plan", "apps") X("samples", "apps") X("demos", "apps") X("clock", "time") X("cal", "time") \
     X("calendar", "time") X("basic", "apps") X("tcc", "apps") X("tinyc", "apps") X("script", "shell") \
     X("paint", "apps") X("sleep", "system") X("id", "system") X("true", "system") X("false", "system") \
-    X("remind", "system") X("jobs", "system") X("ps", "system") X("kill", "system") \
+    X("fg", "system") X("bg", "system") X("startx", "apps") X("remind", "system") X("jobs", "system") X("ps", "system") X("kill", "system") \
     X("shutdown", "system") X("halt", "system") X("poweroff", "system") X("version", "system") \
     X("stopwatch", "apps") X("timer", "apps") X("pomodoro", "apps") X("screenshot", "system") \
     X("unset", "shell") X("watch", "apps") X("diff", "apps") X("env", "shell") X("lock", "apps") \
@@ -3262,7 +3314,8 @@ static void dispatch_single_no_glob(char *line) {
     else if (!strcmp(line, "set") && arg && strchr(arg, '=')) cmd_setvar(arg);
     else if (!strcmp(line, "unset"))     cmd_unsetvar(arg);
     else if (!strcmp(line, "uname"))     cmd_uname(arg);
-    else if (!strcmp(line, "remind") || !strcmp(line, "jobs") ||
+    else if (!strcmp(line, "startx")) app_run("dashboard", "burrows");
+    else if (!strcmp(line,"fg") || !strcmp(line,"bg") || !strcmp(line, "remind") || !strcmp(line, "jobs") ||
              !strcmp(line, "ps") || !strcmp(line, "kill")) cmd_jobs(line, arg);
     else if (!strcmp(line, "version"))   cmd_version();
     else if (!strcmp(line, "uptime"))    cmd_uptime();
@@ -3857,6 +3910,7 @@ int main(void) {
     for (;;) {
         watchdog_update();
         metrics_heap_poll();
+        if (!_screensaver_active) service_copy();
         reminder_t due;
         if (!ui_notice() && job_take_due(&reminders, sys_time_ms(), &due)) {
             ui_notify(due.message);

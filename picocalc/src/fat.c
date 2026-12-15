@@ -168,7 +168,11 @@ static fat_result_t read_sector(uint32_t lba) {
     return FAT_ERR_IO;
 }
 
+// Invalidate suspended readers on remount or any attempted mutation.
+static uint32_t generation;
+uint32_t fat_generation(void) { return generation; }
 static fat_result_t write_sector(uint32_t lba) {
+    generation++;
     watchdog_update();
     if (sd_write_block(lba, _sector_buf) != SD_OK) return FAT_ERR_IO;
     return FAT_OK;
@@ -468,6 +472,7 @@ static fat_result_t resolve_path(const char *path, dirent_t *out) {
  * ------------------------------------------------------------------ */
 
 fat_result_t fat_mount(void) {
+    generation++;
     _mounted = false;
     fat_cache_invalidate();
 

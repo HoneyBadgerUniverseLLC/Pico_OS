@@ -6,6 +6,7 @@
 void test_sd_format(void);
 
 /* Make root-directory reads fail, as if the card was removed mid-command. */
+void test_sd_offline(bool offline);
 void test_sd_fail_reads(bool enabled);
 
 /* Refuse card writes while enabled. */
