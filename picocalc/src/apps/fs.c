@@ -174,36 +174,9 @@ void app_find(const char *arg) {
  * cp / mv
  * -------------------------------------------------------------------------- */
 
-typedef struct {
-    char src[APP_TOKEN_MAX];
-    char dst[APP_TOKEN_MAX];
-    int count;
-    bool err;
-} _cp_dir_ctx_t;
-
-/* Buffer entries during a single fat_ls so we can recurse safely
- * (fat_ls re-enters _sector_buf, so we cannot recurse from the cb). */
-#define CP_BATCH_MAX 32
-typedef struct {
-    char name[CP_BATCH_MAX][13];
-    bool is_dir[CP_BATCH_MAX];
-    int n;
-    bool overflow;
-} _cp_batch_t;
-
-static void _cp_collect_cb(const char *name, uint32_t size, bool is_dir, void *ctx) {
-    (void)size;
-    _cp_batch_t *b = (_cp_batch_t *)ctx;
-    if (sys_interrupted()) return;
-    if (!name || !*name || !strcmp(name, ".") || !strcmp(name, "..")) return;
-    if (b->n >= CP_BATCH_MAX) {
-        b->overflow = true;
-        return;
-    }
-    strncpy(b->name[b->n], name, 12);
-    b->name[b->n][12] = '\0';
-    b->is_dir[b->n] = is_dir;
-    b->n++;
+static bool _cp_cancelled(void *ctx) {
+    (void)ctx;
+    return sys_interrupted();
 }
 
 /* Stream a file in 512-byte chunks so copies are not limited by RAM. */
@@ -225,45 +198,11 @@ static bool copy_file_stream(const char *src, const char *dst) {
     return true;
 }
 
-static void cp_recurse(const char *src_dir, const char *dst_dir, _cp_dir_ctx_t *cpctx) {
-    if (sys_interrupted()) {
-        cpctx->err = true;
-        return;
-    }
-    _cp_batch_t batch = {.n = 0, .overflow = false};
-    if (fat_ls(src_dir, _cp_collect_cb, &batch) != FAT_OK) {
-        cpctx->err = true;
-        return;
-    }
-    if (batch.overflow) cpctx->err = true;
-
-    for (int i = 0; i < batch.n; i++) {
-        if (sys_interrupted()) {
-            cpctx->err = true;
-            return;
-        }
-        char fsrc[APP_TOKEN_MAX], fdst[APP_TOKEN_MAX];
-        snprintf(fsrc, sizeof fsrc, "%s/%s", src_dir, batch.name[i]);
-        snprintf(fdst, sizeof fdst, "%s/%s", dst_dir, batch.name[i]);
-
-        if (batch.is_dir[i]) {
-            if (fat_mkdir(fdst) == FAT_OK || fat_is_dir(fdst) == FAT_OK) {
-                cpctx->count++;
-                cp_recurse(fsrc, fdst, cpctx);
-            } else {
-                cpctx->err = true;
-            }
-        } else if (copy_file_stream(fsrc, fdst)) {
-            cpctx->count++;
-        } else {
-            cpctx->err = true;
-        }
-    }
-}
-
 void app_cp(const char *arg) {
+    const char *p = skip_ws(arg);
+    if (!strncmp(p, "-r", 2) && (p[2] == ' ' || p[2] == '\0')) p = skip_ws(p + 2);
     char src[APP_TOKEN_MAX], dst[APP_TOKEN_MAX];
-    const char *s = next_token(arg, src, sizeof src);
+    const char *s = next_token(p, src, sizeof src);
     next_token(s, dst, sizeof dst);
 
     if (!*src || !*dst) {
@@ -307,20 +246,14 @@ void app_cp(const char *arg) {
     }
 
     if (fat_is_dir(abs_src) == FAT_OK) {
-        if (fat_mkdir(abs_dst) != FAT_OK && fat_is_dir(abs_dst) != FAT_OK) {
-            print_line("cp: cannot create destination directory");
+        volume_copy_opts_t copts = {.cancelled = _cp_cancelled, .cancelled_ctx = NULL};
+        volume_result_t vr = volume_copy_tree(VOLUME_SD, abs_src, VOLUME_SD, abs_dst, &copts);
+        if (vr != VOLUME_OK) {
+            sys_print("cp: ");
+            print_line(volume_result_str(vr));
             return;
         }
-        static _cp_dir_ctx_t cpctx;
-        copy_cstr(cpctx.src, sizeof cpctx.src, abs_src);
-        copy_cstr(cpctx.dst, sizeof cpctx.dst, abs_dst);
-        cpctx.count = 0;
-        cpctx.err = false;
-        cp_recurse(abs_src, abs_dst, &cpctx);
-        char out[64];
-        snprintf(out, sizeof out, "copied %d entries%s", cpctx.count,
-                 cpctx.err ? " (with errors)" : "");
-        print_line(out);
+        ui_ok("copied");
         return;
     }
 

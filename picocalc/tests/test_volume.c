@@ -232,6 +232,79 @@ static void test_copy_empty(void) {
     CHECK_EQ(file.size, 0);
 }
 
+static void test_copy_tree(void) {
+    reset_volumes();
+    CHECK_EQ(fat_mkdir("/SRC"), FAT_OK);
+    CHECK_EQ(fat_mkdir("/SRC/Sub"), FAT_OK);
+    CHECK_EQ(fat_create("/SRC/A.TXT", payload, sizeof payload), FAT_OK);
+    CHECK_EQ(fat_create("/SRC/Sub/B.TXT", payload, sizeof payload), FAT_OK);
+    CHECK_EQ(fat_mkdir("/SRC/Long Folder Name"), FAT_OK);
+    CHECK_EQ(fat_create("/SRC/Long Folder Name/long file name.txt", payload, sizeof payload),
+             FAT_OK);
+
+    CHECK_EQ(volume_copy_tree(VOLUME_SD, "/SRC", VOLUME_SD, "/DST", NULL), VOLUME_OK);
+    uint8_t buf[64];
+    size_t got = 0;
+    read_sd_file("/DST/A.TXT", buf, sizeof buf, &got);
+    CHECK_EQ(got, sizeof payload);
+    CHECK(memcmp(buf, payload, sizeof payload) == 0);
+    read_sd_file("/DST/Sub/B.TXT", buf, sizeof buf, &got);
+    CHECK_EQ(got, sizeof payload);
+    CHECK(memcmp(buf, payload, sizeof payload) == 0);
+    read_sd_file("/DST/Long Folder Name/long file name.txt", buf, sizeof buf, &got);
+    CHECK_EQ(got, sizeof payload);
+    CHECK(memcmp(buf, payload, sizeof payload) == 0);
+
+    CHECK_EQ(volume_copy_tree(VOLUME_SD, "/SRC", VOLUME_SD, "/DST", NULL), VOLUME_ERR_EXISTS);
+    CHECK_EQ(volume_copy_tree(VOLUME_SD, "/SRC", VOLUME_SD, "/SRC", NULL), VOLUME_ERR_INVALID);
+    CHECK_EQ(volume_copy_tree(VOLUME_SD, "/SRC", VOLUME_SD, "/SRC/COPY", NULL), VOLUME_ERR_INVALID);
+    CHECK_EQ(volume_copy_tree(VOLUME_SD, "/MISSING", VOLUME_SD, "/NOPE", NULL),
+             VOLUME_ERR_NOT_FOUND);
+    CHECK_EQ(volume_copy_tree(VOLUME_SD, "/SRC", VOLUME_SD, "", NULL), VOLUME_ERR_INVALID);
+    CHECK_EQ(volume_copy_tree(VOLUME_RAM, "VOLA", VOLUME_SD, "/NOPE", NULL),
+             VOLUME_ERR_UNSUPPORTED);
+
+    /* Cancellation removes the partial destination and leaves the source. */
+    int allowed = 1;
+    volume_copy_opts_t opts = {.cancelled = cancel_now, .cancelled_ctx = &allowed};
+    CHECK_EQ(volume_copy_tree(VOLUME_SD, "/SRC", VOLUME_SD, "/DSTC", &opts), VOLUME_ERR_CANCELLED);
+    fat_file_t probe;
+    CHECK(fat_open("/DSTC", &probe) != FAT_OK);
+    CHECK(fat_is_dir("/DSTC") != FAT_OK);
+    read_sd_file("/SRC/A.TXT", buf, sizeof buf, &got);
+    CHECK_EQ(got, sizeof payload);
+}
+
+static void test_integrity_check(void) {
+    reset_volumes();
+    (void)ramdisk_remove("RCHECK");
+    volume_check_stats_t stats = {0};
+    CHECK_EQ(volume_integrity_check(VOLUME_SD, NULL, &stats), VOLUME_OK);
+    CHECK_EQ(stats.files, 0);
+    CHECK_EQ(stats.bytes, 0);
+
+    CHECK_EQ(fat_mkdir("/DIR"), FAT_OK);
+    CHECK_EQ(fat_create("/DIR/ONE.TXT", payload, sizeof payload), FAT_OK);
+    CHECK_EQ(fat_create("/TWO.TXT", payload, sizeof payload), FAT_OK);
+    CHECK_EQ(volume_integrity_check(VOLUME_SD, NULL, &stats), VOLUME_OK);
+    CHECK_EQ(stats.files, 2);
+    CHECK_EQ(stats.bytes, 2u * sizeof payload);
+
+    int allowed = 1;
+    volume_copy_opts_t opts = {.cancelled = cancel_now, .cancelled_ctx = &allowed};
+    CHECK_EQ(volume_integrity_check(VOLUME_SD, &opts, &stats), VOLUME_ERR_CANCELLED);
+
+    CHECK(ramdisk_write("RCHECK", payload, sizeof payload));
+    CHECK_EQ(volume_integrity_check(VOLUME_RAM, NULL, &stats), VOLUME_OK);
+    CHECK(stats.files >= 1);
+    CHECK(stats.bytes >= sizeof payload);
+    CHECK_EQ(volume_integrity_check(VOLUME_COUNT, NULL, &stats), VOLUME_ERR_INVALID);
+
+    test_sd_fail_reads(true);
+    CHECK(volume_integrity_check(VOLUME_SD, NULL, &stats) != VOLUME_OK);
+    test_sd_fail_reads(false);
+}
+
 void test_volume(void) {
     test_volume_query();
     test_volume_parse_path();
@@ -240,4 +313,6 @@ void test_volume(void) {
     test_copy_cancel();
     test_copy_no_space();
     test_copy_empty();
+    test_copy_tree();
+    test_integrity_check();
 }

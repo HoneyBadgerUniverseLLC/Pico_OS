@@ -5,13 +5,31 @@
 #include "core/volume.h"
 
 #include <ctype.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include "core/lfn.h"
 #include "fat.h"
 #include "ramdisk.h"
 
 #define VOLUME_CHUNK 512u
+#define VOLUME_TREE_PATH_MAX 256u
+
+typedef struct {
+    char name[LFN_MAX_CHARS + 1];
+    size_t target;
+    size_t seen;
+    bool is_dir;
+    bool found;
+} _tree_entry_t;
+
+typedef struct {
+    const volume_copy_opts_t *opts;
+    volume_check_stats_t *stats;
+    bool cancelled;
+    bool failed;
+} _ram_check_state_t;
 
 static bool _valid_ram_name(const char *name) {
     if (!name || !*name || strlen(name) >= RAMDISK_NAME_MAX) return false;
@@ -319,5 +337,208 @@ volume_result_t volume_copy_file(volume_id_t src_volume, const char *src_path,
 
     result = _writer_finish(&writer);
     if (result != VOLUME_OK) _writer_abort(&writer);
+    return result;
+}
+
+static void _tree_collect_cb(const char *short_name, const char *long_name, uint32_t size,
+                             bool is_dir, void *ctx) {
+    (void)size;
+    _tree_entry_t *entry = (_tree_entry_t *)ctx;
+    if (!short_name || !*short_name) return;
+    if (strcmp(short_name, ".") == 0 || strcmp(short_name, "..") == 0) return;
+    if (entry->seen == entry->target) {
+        const char *name = (long_name && *long_name) ? long_name : short_name;
+        size_t len = strlen(name);
+        if (len > LFN_MAX_CHARS) len = LFN_MAX_CHARS;
+        memcpy(entry->name, name, len);
+        entry->name[len] = '\0';
+        entry->is_dir = is_dir;
+        entry->found = true;
+    }
+    entry->seen++;
+}
+
+static volume_result_t _sd_entry_at(const char *dir_path, size_t index, _tree_entry_t *entry) {
+    entry->target = index;
+    entry->seen = 0;
+    entry->is_dir = false;
+    entry->found = false;
+    entry->name[0] = '\0';
+    fat_result_t r = fat_ls_ex(dir_path, _tree_collect_cb, entry);
+    if (r != FAT_OK) return _from_fat(r);
+    return VOLUME_OK;
+}
+
+static bool _sd_join(char *out, size_t cap, const char *dir, const char *name) {
+    int n;
+    if (strcmp(dir, "/") == 0) n = snprintf(out, cap, "/%s", name);
+    else
+        n = snprintf(out, cap, "%s/%s", dir, name);
+    return n >= 0 && (size_t)n < cap;
+}
+
+static bool _is_inside(const char *path, const char *root) {
+    size_t len = strlen(root);
+    while (len > 1 && root[len - 1] == '/')
+        len--;
+    if (strncmp(path, root, len) != 0) return false;
+    return path[len] == '\0' || path[len] == '/';
+}
+
+static volume_result_t _remove_tree_sd(const char *path, _tree_entry_t *entry) {
+    fat_result_t dr = fat_is_dir(path);
+    if (dr == FAT_ERR_NOTFOUND) return VOLUME_OK;
+    if (dr != FAT_OK) return _from_fat(fat_unlink(path));
+
+    for (;;) {
+        volume_result_t vr = _sd_entry_at(path, 0, entry);
+        if (vr != VOLUME_OK) return vr;
+        if (!entry->found) break;
+        char child[VOLUME_TREE_PATH_MAX];
+        if (!_sd_join(child, sizeof child, path, entry->name)) return VOLUME_ERR_TOO_LARGE;
+        if (entry->is_dir) {
+            vr = _remove_tree_sd(child, entry);
+            if (vr != VOLUME_OK) return vr;
+        } else {
+            fat_result_t r = fat_unlink(child);
+            if (r != FAT_OK) return _from_fat(r);
+        }
+    }
+    return _from_fat(fat_unlink(path));
+}
+
+static volume_result_t _copy_tree_sd(const char *src_dir, const char *dst_dir,
+                                     const volume_copy_opts_t *opts, _tree_entry_t *entry) {
+    for (size_t index = 0;; index++) {
+        if (_cancelled(opts)) return VOLUME_ERR_CANCELLED;
+        volume_result_t vr = _sd_entry_at(src_dir, index, entry);
+        if (vr != VOLUME_OK) return vr;
+        if (!entry->found) break;
+
+        char child_src[VOLUME_TREE_PATH_MAX];
+        char child_dst[VOLUME_TREE_PATH_MAX];
+        if (!_sd_join(child_src, sizeof child_src, src_dir, entry->name) ||
+            !_sd_join(child_dst, sizeof child_dst, dst_dir, entry->name))
+            return VOLUME_ERR_TOO_LARGE;
+        bool is_dir = entry->is_dir;
+        if (is_dir) {
+            fat_result_t r = fat_mkdir(child_dst);
+            if (r != FAT_OK) return _from_fat(r);
+            vr = _copy_tree_sd(child_src, child_dst, opts, entry);
+        } else {
+            vr = volume_copy_file(VOLUME_SD, child_src, VOLUME_SD, child_dst, opts);
+        }
+        if (vr != VOLUME_OK) return vr;
+    }
+    return VOLUME_OK;
+}
+
+volume_result_t volume_copy_tree(volume_id_t src_volume, const char *src_path,
+                                 volume_id_t dst_volume, const char *dst_path,
+                                 const volume_copy_opts_t *opts) {
+    if (!src_path || !*src_path || !dst_path || !*dst_path) return VOLUME_ERR_INVALID;
+    if (src_volume >= VOLUME_COUNT || dst_volume >= VOLUME_COUNT) return VOLUME_ERR_INVALID;
+    if (src_volume != VOLUME_SD || dst_volume != VOLUME_SD) return VOLUME_ERR_UNSUPPORTED;
+    if (strcmp(src_path, dst_path) == 0 || _is_inside(dst_path, src_path))
+        return VOLUME_ERR_INVALID;
+
+    fat_result_t sr = fat_is_dir(src_path);
+    if (sr != FAT_OK) return _from_fat(sr);
+    if (_cancelled(opts)) return VOLUME_ERR_CANCELLED;
+
+    _tree_entry_t *entry = (_tree_entry_t *)malloc(sizeof *entry);
+    if (!entry) return VOLUME_ERR_NO_SPACE;
+
+    fat_result_t dr = fat_mkdir(dst_path);
+    if (dr != FAT_OK) {
+        free(entry);
+        return _from_fat(dr);
+    }
+
+    volume_result_t result = _copy_tree_sd(src_path, dst_path, opts, entry);
+    if (result != VOLUME_OK) (void)_remove_tree_sd(dst_path, entry);
+    free(entry);
+    return result;
+}
+
+static volume_result_t _check_tree_sd(const char *dir_path, const volume_copy_opts_t *opts,
+                                      _tree_entry_t *entry, uint8_t *chunk,
+                                      volume_check_stats_t *stats) {
+    for (size_t index = 0;; index++) {
+        if (_cancelled(opts)) return VOLUME_ERR_CANCELLED;
+        volume_result_t vr = _sd_entry_at(dir_path, index, entry);
+        if (vr != VOLUME_OK) return vr;
+        if (!entry->found) break;
+
+        char child[VOLUME_TREE_PATH_MAX];
+        if (!_sd_join(child, sizeof child, dir_path, entry->name)) return VOLUME_ERR_TOO_LARGE;
+        bool is_dir = entry->is_dir;
+        if (is_dir) {
+            vr = _check_tree_sd(child, opts, entry, chunk, stats);
+            if (vr != VOLUME_OK) return vr;
+            continue;
+        }
+
+        fat_file_t file;
+        fat_result_t fr = fat_open(child, &file);
+        if (fr != FAT_OK) return _from_fat(fr);
+        uint32_t remaining = file.size;
+        while (remaining > 0) {
+            if (_cancelled(opts)) return VOLUME_ERR_CANCELLED;
+            uint32_t want = remaining < VOLUME_CHUNK ? remaining : VOLUME_CHUNK;
+            int32_t got = fat_read(&file, chunk, want);
+            if (got <= 0 || (uint32_t)got > want) return VOLUME_ERR_IO;
+            remaining -= (uint32_t)got;
+        }
+        stats->files++;
+        stats->bytes += file.size;
+    }
+    return VOLUME_OK;
+}
+
+static void _ram_check_cb(const char *name, uint32_t size, void *ctx) {
+    _ram_check_state_t *state = (_ram_check_state_t *)ctx;
+    if (state->cancelled || state->failed) return;
+    if (_cancelled(state->opts)) {
+        state->cancelled = true;
+        return;
+    }
+    uint32_t actual = 0;
+    const uint8_t *data = ramdisk_get(name, &actual);
+    if ((!data && size != 0) || actual != size) {
+        state->failed = true;
+        return;
+    }
+    state->stats->files++;
+    state->stats->bytes += size;
+}
+
+volume_result_t volume_integrity_check(volume_id_t volume, const volume_copy_opts_t *opts,
+                                       volume_check_stats_t *out) {
+    volume_check_stats_t stats = {0};
+    if (volume >= VOLUME_COUNT) return VOLUME_ERR_INVALID;
+    if (out) *out = stats;
+
+    if (volume == VOLUME_RAM) {
+        if (!ramdisk_init()) return VOLUME_ERR_NOT_MOUNTED;
+        _ram_check_state_t state = {opts, &stats, false, false};
+        ramdisk_list(_ram_check_cb, &state);
+        if (out) *out = stats;
+        if (state.cancelled) return VOLUME_ERR_CANCELLED;
+        if (state.failed) return VOLUME_ERR_IO;
+        return VOLUME_OK;
+    }
+
+    _tree_entry_t *entry = (_tree_entry_t *)malloc(sizeof *entry);
+    uint8_t *chunk = (uint8_t *)malloc(VOLUME_CHUNK);
+    if (!entry || !chunk) {
+        free(entry);
+        free(chunk);
+        return VOLUME_ERR_NO_SPACE;
+    }
+    volume_result_t result = _check_tree_sd("/", opts, entry, chunk, &stats);
+    free(chunk);
+    free(entry);
+    if (out) *out = stats;
     return result;
 }

@@ -64,9 +64,10 @@ inserted after startup or the automatic mount failed, run:
 mount
 ```
 
-`sdcheck` performs a read-only card initialization and sector-0 check.
-`sdinfo` shows mounted filesystem geometry and capacity. Neither command
-repairs or writes to the card.
+`sdcheck` performs a read-only card initialization, sector-0 check and
+mounted-filesystem walk that reads every file to its recorded size. `sdinfo`
+shows mounted filesystem geometry and capacity. Neither command repairs or
+writes to the card.
 
 ### Back up and restore user data
 
@@ -92,7 +93,9 @@ Common file commands:
 - `write FILE TEXT` to replace a file with text
 - `mkdir DIR` to create a directory
 - `rm PATH` to remove a file or empty directory
-- `cp SRC DST` to copy files (also copies directories one level deep)
+- `cp [-r] SRC DST` to copy files or recursively copy directories. Long names
+  are preserved, existing destinations are refused, and cancelling or failing
+  a copy removes the partial destination.
 - `mv SRC DST` to move or rename files
 - Add a `ram:` prefix to either side to use the in-memory disk: `cp /NOTES.TXT ram:NOTES.TXT`
   and `cp ram:NOTES.TXT /NOTES2.TXT` work in both directions. Existing destinations are
@@ -878,7 +881,7 @@ These smaller built-in commands are useful in scripts and day-to-day work:
 | `dirname PATH` | Print the directory part of a path |
 | `sdinfo` | Show SD card hardware status |
 | `sdread LBA` | Read a raw SD block (debugging) |
-| `sdcheck` | Read-only SD initialization and sector-0 check |
+| `sdcheck` | Read-only SD initialization, sector-0 and file-read check |
 | `true` / `false` | Return success or failure (for scripts) |
 | `read NAME` | Read a line into a shell variable |
 | `which CMD` | Locate a command, alias, or file |

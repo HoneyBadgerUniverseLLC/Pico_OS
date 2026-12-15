@@ -75,3 +75,27 @@ typedef struct {
 volume_result_t volume_copy_file(volume_id_t src_volume, const char *src_path,
                                  volume_id_t dst_volume, const char *dst_path,
                                  const volume_copy_opts_t *opts);
+
+/*
+ * Recursively copy an SD directory tree to a new SD destination. The
+ * destination must not exist and must not lie inside the source. Long names
+ * are preserved, cancellation or failure removes the partial destination,
+ * and the source tree is never modified. RAM -> RAM/RAM -> SD directory copy
+ * is unsupported because the RAM volume is flat.
+ */
+volume_result_t volume_copy_tree(volume_id_t src_volume, const char *src_path,
+                                 volume_id_t dst_volume, const char *dst_path,
+                                 const volume_copy_opts_t *opts);
+
+typedef struct {
+    uint32_t files;
+    uint64_t bytes;
+} volume_check_stats_t;
+
+/*
+ * Read-only integrity walk: verify every directory listing and read every
+ * file to its recorded size. Reports file/byte counts. Cancellation stops at
+ * the next entry or chunk without modifying either volume.
+ */
+volume_result_t volume_integrity_check(volume_id_t volume, const volume_copy_opts_t *opts,
+                                       volume_check_stats_t *out);

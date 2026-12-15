@@ -60,13 +60,13 @@ For the user-friendly tour, see [USER_GUIDE.md](USER_GUIDE.md).
 | `touch <file>`               | Create empty file                                    |
 | `mkdir <path>`               | Create directory                                     |
 | `rm [-rRf] <path>`           | Remove file (or recursively for directories)         |
-| `cp [-r] <src> <dst>`        | Copy a file or directory; use `ram:NAME` for the RAM disk |
+| `cp [-r] <src> <dst>`        | Copy a file or directory recursively; refuses existing destinations; `ram:NAME` for RAM |
 | `mv <src> <dst>`             | Move a file; works across SD and `ram:NAME` disks     |
 | `rename <old> <new>`         | Rename within the same directory                     |
 | `cat <file>`                 | Display file contents                                |
 | `sdinfo`                     | Show SD-card status and geometry                     |
 | `sdread LBA`                 | Read and inspect a raw SD block                      |
-| `sdcheck`                    | Read-only check of SD initialization and sector 0    |
+| `sdcheck`                    | Read-only SD init, sector-0 and mounted-file integrity walk |
 | `backup create [DIR]`        | Copy known shell and app data into a versioned directory |
 | `backup list [DIR]`          | List a backup directory                              |
 | `backup restore [DIR]`       | Restore only missing files; existing files are skipped |

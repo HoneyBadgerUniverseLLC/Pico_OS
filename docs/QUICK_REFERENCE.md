@@ -68,7 +68,7 @@ Use this page for command syntax at a glance. The
 | `write` | `write FILE TEXT` |
 | `mkdir` | `mkdir DIR` |
 | `rm` | `rm [-rRf] PATH` |
-| `cp` | `cp [-r] SRC DST` (directories supported; `ram:NAME` selects the RAM disk) |
+| `cp` | `cp [-r] SRC DST` (recursive directories, refuses existing destinations; `ram:NAME` selects the RAM disk) |
 | `mv` | `mv SRC DST` (streams across directories and RAM/SD) |
 | `rename` | `rename OLD NEW` |
 | `stat` | `stat PATH` |

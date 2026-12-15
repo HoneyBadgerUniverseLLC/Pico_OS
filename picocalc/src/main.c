@@ -53,6 +53,7 @@
 #include "core/history.h"
 #include "core/datetime.h"
 #include "core/path_util.h"
+#include "core/volume.h"
 #include "core/shell_parse.h"
 #include "core/lfn.h"
 #include "core/pinmap.h"
@@ -940,7 +941,7 @@ static void cmd_help(const char *arg) {
         out_str("  write <f> <text>    Replace file with text\n");
         out_str("  mkdir <path>        Create directory\n");
         out_str("  rm [-rf] <path>     Remove file or directory\n");
-        out_str("  cp SRC DST          Copy file or directory\n");
+        out_str("  cp [-r] SRC DST     Copy file or directory recursively\n");
         out_str("  mv SRC DST          Move or rename\n");
         out_str("  stat <path>         File info\n");
         out_str("  tree [path]         Recursive directory tree\n");
@@ -1688,6 +1689,11 @@ static void cmd_sdinfo(void) {
     }
 }
 
+static bool _sdcheck_cancelled(void *ctx) {
+    (void)ctx;
+    return _interrupted;
+}
+
 static void cmd_sdcheck(void) {
     uint8_t sector[512];
     sd_result_t sr = sd_init();
@@ -1718,6 +1724,16 @@ static void cmd_sdcheck(void) {
             return;
         }
         out_str("sdcheck: mounted FAT geometry available\n");
+        volume_check_stats_t stats = {0};
+        volume_copy_opts_t opts = {.cancelled = _sdcheck_cancelled, .cancelled_ctx = NULL};
+        volume_result_t vr = volume_integrity_check(VOLUME_SD, &opts, &stats);
+        if (vr != VOLUME_OK) {
+            out_fmt("sdcheck: filesystem integrity failed: %s\n", volume_result_str(vr));
+            _last_exit = 1;
+            return;
+        }
+        out_fmt("sdcheck: %lu files, %llu bytes readable\n", (unsigned long)stats.files,
+                (unsigned long long)stats.bytes);
     } else {
         out_str("sdcheck: filesystem not mounted; run 'mount' for FAT checks\n");
     }
