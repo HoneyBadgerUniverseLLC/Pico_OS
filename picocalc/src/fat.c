@@ -794,7 +794,7 @@ static uint32_t alloc_cluster(void) {
         uint32_t entries = _fat32 ? 512 / 4 : 512 / 2;
         for (uint32_t i = 0; i < entries; i++) {
             uint32_t cluster = (sector - _fat_lba) * entries + i;
-            if (cluster < 2) continue;
+            if (cluster < 2 || cluster >= _cluster_count + 2) continue;
             uint32_t val = 0;
             if (_fat32) {
                 memcpy(&val, _sector_buf + i * 4, 4);

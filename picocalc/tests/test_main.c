@@ -24,6 +24,7 @@ void test_documents(void);
 void test_browser_page(void);
 void test_text_buffer(void);
 void test_fat(void);
+void test_fat_recovery(void);
 void test_apps_organizer(void);
 void test_organizer(void);
 void test_sprite(void);
@@ -77,6 +78,7 @@ int main(void) {
     RUN(test_browser_page);
     RUN(test_text_buffer);
     RUN(test_fat);
+    RUN(test_fat_recovery);
     RUN(test_apps_organizer);
     RUN(test_organizer);
     RUN(test_sprite);

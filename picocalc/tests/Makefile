@@ -61,6 +61,7 @@ SOURCES := \
 	$(SRC_DIR)/core/volume.c \
 	$(SRC_DIR)/core/workbench.c \
 	$(SRC_DIR)/core/runstats.c \
+	$(SRC_DIR)/core/recovery_log.c \
 	$(SRC_DIR)/ui/ui.c \
 	$(SRC_DIR)/fat.c \
 	$(SRC_DIR)/core/lfn.c \

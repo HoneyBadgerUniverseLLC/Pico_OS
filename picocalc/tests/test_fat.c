@@ -17,36 +17,80 @@
 #define ROOT_ENTRY_COUNT 512
 #define ROOT_DIR_LBA (1 + 2 * FAT_SIZE_SECTORS)
 #define SD_WRITE_HISTORY 512
+#define UNDO_CAPACITY 8
+
+typedef struct {
+    uint32_t lba[UNDO_CAPACITY];
+    uint8_t data[UNDO_CAPACITY][512];
+    unsigned count;
+} undo_log_t;
 
 static uint8_t fake_disk_small[FAKE_SECTOR_COUNT][512];
 static uint8_t fake_disk_large[FAKE_SECTOR_MAX][512];
 static uint8_t (*fake_disk)[512] = fake_disk_small;
-static uint32_t fake_sectors = FAKE_SECTOR_COUNT;
+static uint8_t (*base_disk)[512] = fake_disk_small;
+static uint32_t disk_sectors = FAKE_SECTOR_COUNT;
 static sd_result_t fake_init_result = SD_OK;
 static int64_t writes_left = -1;
 static int32_t fake_read_error_lba = -1;
 static uint32_t fake_write_attempts;
 static uint32_t fake_writes_done;
 static uint32_t fake_write_history[SD_WRITE_HISTORY];
+static undo_log_t *recording;
+static uint32_t sector_writes;
+
+static bool remember_sector(undo_log_t *log, uint32_t lba) {
+    if (!log || lba >= disk_sectors || log->count > UNDO_CAPACITY) return false;
+    for (unsigned i = 0; i < log->count && i < UNDO_CAPACITY; i++)
+        if (log->lba[i] == lba) return true;
+    if (log->count >= UNDO_CAPACITY) return false;
+    log->lba[log->count] = lba;
+    memcpy(log->data[log->count], fake_disk[lba], 512);
+    log->count++;
+    return true;
+}
+
+static bool disk_write_raw(uint32_t lba, const uint8_t *data) {
+    if (lba >= disk_sectors) return false;
+    if (writes_left == 0) return false;
+    if (writes_left > 0) writes_left--;
+    memcpy(fake_disk[lba], data, 512);
+    sector_writes++;
+    return true;
+}
+
+static bool replay_undo(undo_log_t *log) {
+    if (!log || log->count > UNDO_CAPACITY) return false;
+    for (unsigned i = 0; i < log->count; i++) {
+        if (log->lba[i] >= disk_sectors) return false;
+        for (unsigned j = 0; j < i; j++)
+            if (log->lba[j] == log->lba[i]) return false;
+    }
+    for (unsigned i = 0; i < log->count; i++)
+        if (!disk_write_raw(log->lba[i], log->data[i])) return false;
+    log->count = 0;
+    return true;
+}
 
 sd_result_t sd_init(void) {
     return fake_init_result;
 }
 
 sd_result_t sd_read_block(uint32_t lba, uint8_t *buf) {
-    if (lba >= fake_sectors || (int32_t)lba == fake_read_error_lba) return SD_ERROR;
+    if (lba >= disk_sectors || (int32_t)lba == fake_read_error_lba) return SD_ERROR;
     memcpy(buf, fake_disk[lba], 512);
     return SD_OK;
 }
 
 sd_result_t sd_write_block(uint32_t lba, const uint8_t *buf) {
-    if (lba >= fake_sectors) return SD_ERROR;
+    if (lba >= disk_sectors) return SD_ERROR;
     fake_write_attempts++;
     if (writes_left == 0) return SD_ERROR;
+    if (recording && !remember_sector(recording, lba)) return SD_ERROR;
     if (writes_left > 0) writes_left--;
-    if (fake_writes_done < SD_WRITE_HISTORY)
-        fake_write_history[fake_writes_done] = lba;
+    if (fake_writes_done < SD_WRITE_HISTORY) fake_write_history[fake_writes_done] = lba;
     fake_writes_done++;
+    sector_writes++;
     memcpy(fake_disk[lba], buf, 512);
     return SD_OK;
 }
@@ -54,6 +98,7 @@ sd_result_t sd_write_block(uint32_t lba, const uint8_t *buf) {
 void test_sd_reset_counters(void) {
     fake_write_attempts = 0;
     fake_writes_done = 0;
+    sector_writes = 0;
     memset(fake_write_history, 0, sizeof fake_write_history);
 }
 
@@ -76,11 +121,11 @@ bool test_sd_write_lba(uint32_t index, uint32_t *lba) {
 }
 
 uint32_t test_sd_sectors(void) {
-    return fake_sectors;
+    return disk_sectors;
 }
 
 uint32_t test_sd_size_bytes(void) {
-    return fake_sectors * 512u;
+    return disk_sectors * 512u;
 }
 
 uint8_t *test_sd_resize(uint32_t sectors) {
@@ -92,25 +137,25 @@ uint8_t *test_sd_resize(uint32_t sectors) {
     } else {
         return NULL;
     }
-    fake_sectors = sectors;
+    disk_sectors = sectors;
     fake_init_result = SD_OK;
     fake_read_error_lba = -1;
     writes_left = -1;
     test_sd_reset_counters();
-    memset(fake_disk, 0, (size_t)fake_sectors * 512u);
+    memset(fake_disk, 0, (size_t)disk_sectors * 512u);
     return (uint8_t *)fake_disk;
 }
 
 void test_sd_copy_out(uint8_t *dst) {
-    memcpy(dst, fake_disk, (size_t)fake_sectors * 512u);
+    memcpy(dst, fake_disk, (size_t)disk_sectors * 512u);
 }
 
 void test_sd_copy_in(const uint8_t *src) {
-    memcpy(fake_disk, src, (size_t)fake_sectors * 512u);
+    memcpy(fake_disk, src, (size_t)disk_sectors * 512u);
 }
 
 uint8_t *test_sd_sector(uint32_t lba) {
-    if (lba >= fake_sectors) return NULL;
+    if (lba >= disk_sectors) return NULL;
     return (uint8_t *)fake_disk[lba];
 }
 
@@ -119,12 +164,11 @@ static void set_u16(uint8_t *buf, size_t offset, uint16_t value) {
     buf[offset + 1] = (uint8_t)(value >> 8);
 }
 
-
 static void format_fake_fat16(void);
 
 void test_sd_format(void) {
     fake_disk = fake_disk_small;
-    fake_sectors = FAKE_SECTOR_COUNT;
+    disk_sectors = FAKE_SECTOR_COUNT;
     fake_init_result = SD_OK;
     fake_read_error_lba = -1;
     writes_left = -1;
@@ -141,7 +185,7 @@ void test_sd_fail_writes(bool enabled) {
 }
 
 static void format_fake_fat16(void) {
-    memset(fake_disk, 0, (size_t)fake_sectors * 512u);
+    memset(fake_disk, 0, (size_t)disk_sectors * 512u);
     uint8_t *boot = fake_disk[0];
     set_u16(boot, 11, 512);
     boot[13] = 1;
