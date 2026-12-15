@@ -38,6 +38,9 @@ there; all new figures and commits here belong to this worktree.
 | `a77e82c` | Add repeated app launch/exit lifecycle host coverage |
 | `eead8a2` | Add cancellable directory copy and read-only integrity walk |
 | `ecdeccf` | Add verified SD trash and restore commands |
+| `038daa6` | Honor document associations in file bookmarks and extend viewer coverage |
+| `814b6ee` | Add Satchel/OS 4.0 Ultimate VS Code workspace and verification tasks |
+| `c710062` | Instrument runtime heap, stack and handle diagnostics |
 
 The evidence-ledger update is committed with the current increment.
 
@@ -55,7 +58,8 @@ The evidence-ledger update is committed with the current increment.
 | 3.3 startup scripts never rerun on recovery | PASS (code path) | Boot scripts run once after the boot loop; manual `mount` only mounts |
 | 3.3 physical boot matrix (10 cold, 10 warm, absent card) | UNTESTED | No flashing or physical access in this session |
 | 3.3 keyboard lockup root cause and endurance | OPEN | Cause unexplained; physical sleep/wake and 8-hour run not performed |
-| 3.3 application launch/exit matrix | PARTIAL | Host: 25 launch/exit cycles for 13 app paths; heap/stack high-water and physical sprite controls pending |
+| 3.3 application launch/exit matrix | PARTIAL | Host: 25 launch/exit cycles for 13 app paths with fd, pipe and ASan allocation checks; physical sprite controls pending |
+| 3.3 runtime resource instrumentation | PASS (host/build) | `sysinfo` reports heap minimum/fragmentation, stack high-water and syscall/mapp open handles; on-device readings pending |
 | 3.3 network diagnostic noise | PASS (build/inspection) | `NETDIAG` and raw UART markers are opt-in through `wifi diag on`; off by default; no SSID/password logged |
 | 3.3 Core 1 documentation reconciliation | PASS | Architecture/ABI now match disabled Core 1; `core1_call()` runs inline on Core 0 |
 | 3.4 storage surface | PARTIAL | Added cancellable recursive SD copy, integrity walk, and verified SD trash/restore; file bookmarks now follow document associations. New snapshots and recovery log remain open |
@@ -92,13 +96,16 @@ The evidence-ledger update is committed with the current increment.
 | After trash/restore `ecdeccf` | Pico | 445988 | 182852 | 74852 | ok |
 | After trash/restore `ecdeccf` | Pico 2 | 451516 | 245968 | 273288 | ok |
 | After trash/restore `ecdeccf` | Pico 2 W | 1083044 | 333708 | 184380 | ok |
+| After runtime diagnostics `c710062` | Pico | 446924 | 185076 | 72628 | ok |
+| After runtime diagnostics `c710062` | Pico 2 | 452388 | 248192 | 271064 | ok |
+| After runtime diagnostics `c710062` | Pico 2 W | 1083908 | 335932 | 182156 | ok |
 
-Final change against baseline: Pico `+5016` text / `-496` bss, Pico 2 `+4672`
-text / `-1008` bss, Pico 2 W `+4840` text / `-1004` bss. The storage increment
-also removes the shell's static recursive-copy context from BSS, raising the
-link-time heap estimate. All targets remain well inside flash/RAM budgets and
-the `5% + 2 KiB` size-gate tolerance. Committed size baselines were not
-rewritten.
+Final change against baseline: Pico `+8712` text / `+1728` bss, Pico 2 `+7912`
+text / `+1216` bss, Pico 2 W `+7872` text / `+1220` bss. The storage
+increment removed the shell's static recursive-copy context from BSS; the
+runtime-diagnostics increment adds small static counters and reporting code.
+All targets remain well inside flash/RAM budgets and the `5% + 2 KiB` size-gate
+tolerance. Committed size baselines were not rewritten.
 
 ## 3.3 SD reliability
 
@@ -208,9 +215,20 @@ Games menu are exercised directly. The Escape fix uses a serial-only
 continuation check (`sys_escape_key`) so physical keypad arrows still arrive as
 single codes and a standalone Esc never waits for another key. The lifecycle
 test covers allocation/free of the Paint canvas through repeated cycles under
-ASan/UBSan; runtime heap minima, stack high-water marks and open-handle counts
-are not yet instrumented, and physical sprite controls remain part of the
-hardware matrix.
+ASan/UBSan. Every cycle now also checks that the syscall descriptor table and
+pipe input/capture state are clean and, under ASan, that live allocated bytes
+return to the pre-cycle baseline. `test_open_handle_accounting` verifies the
+descriptor count through `sys_open`/`sys_close`.
+
+`core/runstats.c` supplies the shared stack-paint/scan and heap low-water
+helpers, covered by `test_runstats.c`. `metrics_init()` paints the unused
+Core 0 stack region at boot; heap free bytes are sampled at boot, around
+command dispatch and at bounded intervals while polling input. `sysinfo`
+reports heap minimum/fragmentation, stack high-water bytes used/total, and
+open handles for the syscall and `.mapp` tables. These figures are host/build
+verified only: no on-device heap or stack readings were captured, Core 1 is
+disabled so its stack is unmeasured, and physical sprite controls remain part
+of the hardware matrix.
 
 ## 3.3 routine diagnostics and documentation reconciliation
 
@@ -323,6 +341,12 @@ in `PATH`.
 | `make test` (after trash/restore `ecdeccf`) | PASS: 6709 checks, 0 failures |
 | `make all-targets` (after trash/restore `ecdeccf`) | PASS: sizes above |
 | `make size-gate` (after trash/restore `ecdeccf`) | PASS: all targets ok |
+| `make test` (after document associations `038daa6`) | PASS: 6745 checks, 0 failures |
+| `make test` (after runtime diagnostics `c710062`) | PASS: 8345 checks, 0 failures (ASan/UBSan) |
+| `make test SANITIZE=0` (after `c710062`) | PASS: 7969 checks, 0 failures |
+| `make all-targets` (after `c710062`) | PASS: sizes above |
+| `make size-gate` (after `c710062`) | PASS: all targets ok |
+| `make quality-check` (after `c710062`) | PASS: includes host tests, simulator, mdev and Hub checks |
 | `make format-check` | PASS |
 | `make lint` | PASS (exit 0): core and firmware passes completed with generated warning counts; no analyzer failure reported |
 | `make doc-consistency-check` | PASS |
@@ -342,7 +366,9 @@ No physical, flashed or endurance result is claimed.
    cycles, backlight changes, modifier and held-key checks, idle and network
    activity, then the eight-hour run while watching `kbdtest`, `sysinfo` and
    `battery`; keep the original lockup open until explained.
-3. Extend the 3.3 lifecycle work with firmware heap minima, stack high-water
-   marks, open-handle counts and physical sprite controls.
+3. With owner authorization, capture on-device `sysinfo` heap minimum, stack
+   high-water and open-handle readings before and after each app in the 3.3
+   physical lifecycle matrix, and exercise physical sprite controls. Core 1
+   stack figures remain unavailable while Core 1 is disabled.
 4. Continue 3.4 with interrupted-metadata recovery log
    tests on disposable FAT16/32 images, and document remaining limitations.
