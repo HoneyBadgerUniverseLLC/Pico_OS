@@ -9,8 +9,8 @@
 
 bool launcher_is_report(const char *command) {
     static const char *const reports[] = {
-        "todo", "planner", "journal", "habits", "bookmarks", "samples",
-        "sysinfo", "settings", "hw", "mpkg",
+        "todo",    "planner", "journal",  "habits", "bookmarks",
+        "samples", "sysinfo", "settings", "hw",     "mpkg",
     };
     if (!command) return false;
     for (size_t i = 0; i < sizeof reports / sizeof reports[0]; ++i) {

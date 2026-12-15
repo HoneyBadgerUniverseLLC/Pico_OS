@@ -9,7 +9,8 @@ CC ?= cc
 SANITIZE ?= 1
 
 CFLAGS ?= -std=c11 -O2 -g -Wall -Wextra -Wshadow -Wundef -Werror
-CPPFLAGS += -I../src -I. -Istubs
+# Expose strtok_r when compiling the host suite in strict C11 mode.
+CPPFLAGS += -D_POSIX_C_SOURCE=200809L -I../src -I. -Istubs
 
 ifeq ($(SANITIZE),1)
 CFLAGS += -fsanitize=address,undefined -fno-omit-frame-pointer

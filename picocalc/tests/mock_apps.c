@@ -82,7 +82,9 @@ void mock_apps_push_line(const char *line) {
     snprintf(_lines[_line_count++], sizeof _lines[0], "%s", line ? line : "");
 }
 
-int mock_apps_pending_keys(void) { return (int)(_key_count - _key_pos); }
+int mock_apps_pending_keys(void) {
+    return (int)(_key_count - _key_pos);
+}
 
 int kbd_getc(void) {
     if (_key_pos < _key_count) return _keys[_key_pos++];
@@ -193,7 +195,9 @@ const app_settings_state_t *app_settings_get(void) {
 bool _sys_more_abort;
 bool _sys_more_enabled;
 
-void sys_show_info(void) { app_run("sysinfo", ""); }
+void sys_show_info(void) {
+    app_run("sysinfo", "");
+}
 
 void sys_more_set(bool enabled) {
     _sys_more_enabled = enabled;

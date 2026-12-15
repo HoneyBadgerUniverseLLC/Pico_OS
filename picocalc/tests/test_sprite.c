@@ -137,6 +137,9 @@ void test_sprite(void) {
     written = sprite_export_asset(&sprite, "", palette, asset, sizeof asset);
     CHECK(written > 0);
     CHECK(strstr(asset, "#define SPRITE_WIDTH 16") != NULL);
+    written = sprite_export_asset(&sprite, NULL, palette, asset, sizeof asset);
+    CHECK(written > 0);
+    CHECK(strstr(asset, "#define SPRITE_WIDTH 16") != NULL);
 
     /* Undo and redo, including a bounded depth. */
     sprite_history_t history;

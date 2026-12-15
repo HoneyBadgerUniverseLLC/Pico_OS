@@ -410,8 +410,8 @@ static const char _b64_enc[] =
 void app_base64(const char *arg) {
     const char *s = skip_ws(arg);
     bool decode = false;
-    char out_arg[APP_TOKEN_MAX];
-    out_arg[0] = '\0';
+    char out_path[APP_TOKEN_MAX];
+    out_path[0] = '\0';
 
     /* Parse options: -d (decode) and -o OUTFILE (output path), order-independent */
     while (s[0] == '-' && s[1]) {
@@ -420,7 +420,7 @@ void app_base64(const char *arg) {
             s = skip_ws(s + 2);
         } else if (s[1] == 'o' && (s[2] == ' ' || s[2] == '\0')) {
             s = skip_ws(s + 2);
-            next_token(s, out_arg, sizeof out_arg);
+            next_token(s, out_path, sizeof out_path);
             while (*s && !isspace((unsigned char)*s)) s++;
             s = skip_ws(s);
         } else {
@@ -488,12 +488,7 @@ void app_base64(const char *arg) {
              3) append ".dec" to input path
            If even the derived path equals the input, fall back to printing
            the decoded bytes as text. */
-        char out_path[APP_TOKEN_MAX];
-        out_path[0] = '\0';
-        if (out_arg[0]) {
-            strncpy(out_path, out_arg, sizeof out_path - 1);
-            out_path[sizeof out_path - 1] = '\0';
-        } else {
+        if (!out_path[0]) {
             size_t plen = strlen(path);
             if (plen > 4 && (strcmp(path + plen - 4, ".b64") == 0 ||
                              strcmp(path + plen - 4, ".B64") == 0)) {
