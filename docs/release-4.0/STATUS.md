@@ -41,7 +41,9 @@ there; all new figures and commits here belong to this worktree.
 | `038daa6` | Honor document associations in file bookmarks and extend viewer coverage |
 | `814b6ee` | Add Satchel/OS 4.0 Ultimate VS Code workspace and verification tasks |
 | `c710062` | Instrument runtime heap, stack and handle diagnostics |
+| `77a4390` | Exercise FAT16 and FAT32 replacement cuts and bounded host rollback |
 | `7ac98aa` | Add isolated FAT before-image recovery log prototype |
+| `f98a8da` | Add verified user document snapshots and shell surface |
 
 The evidence-ledger update is committed with the current increment.
 
@@ -63,7 +65,8 @@ The evidence-ledger update is committed with the current increment.
 | 3.3 runtime resource instrumentation | PASS (host/build) | `sysinfo` reports heap minimum/fragmentation, stack high-water and syscall/mapp open handles; on-device readings pending |
 | 3.3 network diagnostic noise | PASS (build/inspection) | `NETDIAG` and raw UART markers are opt-in through `wifi diag on`; off by default; no SSID/password logged |
 | 3.3 Core 1 documentation reconciliation | PASS | Architecture/ABI now match disabled Core 1; `core1_call()` runs inline on Core 0 |
-| 3.4 storage surface | PARTIAL | Added cancellable recursive SD copy, integrity walk, verified SD trash/restore, document associations, FAT16/FAT32 interruption-cut fixtures and an isolated bounded before-image recovery-log prototype with allocation, malformed-log and full-media tests. FAT full-card allocation bound fixed. Production recovery integration, additional snapshots and physical power-cut checks remain open |
+| 3.4 storage surface | PARTIAL | Added cancellable recursive SD copy, integrity walk, verified SD trash/restore, document associations, FAT16/FAT32 interruption-cut fixtures, an isolated bounded before-image recovery-log prototype with allocation, malformed-log and full-media tests, and verified per-document snapshots with a shell surface. FAT full-card allocation bound fixed. Production recovery integration and physical power-cut checks remain open |
+| 3.4 document snapshots | PASS (host/build) | Verified `/SNAPSHOTS/<path>/NNNN.SNP` save/list/restore/delete, byte comparisons, long names, cancellation cleanup and 32-snapshot cap in `test_volume.c`; physical checks pending |
 | 3.5 execution and services | UNTESTED | Not started |
 | 3.6 connectivity | UNTESTED | Not started |
 | 3.7 development and retro computing | UNTESTED | Not started |
@@ -103,16 +106,21 @@ The evidence-ledger update is committed with the current increment.
 | After recovery-log prototype `7ac98aa` | Pico | 446972 | 185076 | 72628 | ok |
 | After recovery-log prototype `7ac98aa` | Pico 2 | 452420 | 248192 | 271064 | ok |
 | After recovery-log prototype `7ac98aa` | Pico 2 W | 1083940 | 335932 | 182156 | ok |
+| After document snapshots `f98a8da` | Pico | 450948 | 185076 | 72628 | ok |
+| After document snapshots `f98a8da` | Pico 2 | 456180 | 248192 | 271064 | ok |
+| After document snapshots `f98a8da` | Pico 2 W | 1087620 | 335932 | 182156 | ok |
 
-Final change against baseline: Pico `+8712` text / `+1728` bss, Pico 2 `+7912`
-text / `+1216` bss, Pico 2 W `+7872` text / `+1220` bss. The storage
-increment removed the shell's static recursive-copy context from BSS; the
-runtime-diagnostics increment adds small static counters and reporting code.
-All targets remain well inside flash/RAM budgets and the `5% + 2 KiB` size-gate
-tolerance. The recovery-log prototype is host-only; the only firmware change in
-`7ac98aa` is the FAT cluster-allocation bound fix (+48/+32/+32 text bytes on
-Pico/Pico 2/Pico 2 W, unchanged RAM and heap). Committed size baselines were
-not rewritten.
+Final change against baseline: Pico `+12736` text / `+1728` bss, Pico 2
+`+11704` text / `+1216` bss, Pico 2 W `+11584` text / `+1220` bss. The
+storage increment removed the shell's static recursive-copy context from BSS;
+the runtime-diagnostics increment adds small static counters and reporting
+code. All targets remain well inside flash/RAM budgets and the `5% + 2 KiB`
+size-gate tolerance. The recovery-log prototype is host-only; the only
+firmware change in `7ac98aa` is the FAT cluster-allocation bound fix
+(+48/+32/+32 text bytes on Pico/Pico 2/Pico 2 W). The document-snapshot
+increment adds the `/SNAPSHOTS` API and `snapshot` shell surface
+(+3976/+3760/+3680 text bytes, unchanged RAM and heap). Committed size
+baselines were not rewritten.
 
 ## 3.3 SD reliability
 
@@ -315,9 +323,9 @@ editor selection, forced reading and oversized text fallback. The suite
 passed 6,745 checks. All targets built and passed size limits. Physical
 bookmark and viewer checks remain pending.
 
-Still open for 3.4: additional user document snapshots,
-interrupted-metadata recovery log, FAT32 image variants, full-disk and
-power-cut boundary tests, and broader shell/guide limitations.
+Still open for 3.4: production recovery-log integration and physical
+power-cut validation. FAT32 image variants, full-disk and boundary tests
+are covered by the host recovery fixtures added later in this ledger.
 
 ## Validation log
 
@@ -370,6 +378,16 @@ in `PATH`.
 | `make doc-consistency-check` (after `7ac98aa`) | PASS |
 | `make command-registry-check` (after `7ac98aa`) | PASS |
 | `make flasher-check` (after `7ac98aa`) | PASS |
+| `make test` (after document snapshots `f98a8da`) | PASS: 10,786 checks, 0 failures (ASan/UBSan) |
+| `make test SANITIZE=0` (after `f98a8da`) | PASS: 10,410 checks, 0 failures |
+| `make all-targets` (after `f98a8da`) | PASS: three ELFs and UF2s produced |
+| `make size-gate` (after `f98a8da`) | PASS: Pico 450948/185076/72628, Pico 2 456180/248192/271064, Pico 2 W 1087620/335932/182156 |
+| `make format-check` (after `f98a8da`) | PASS |
+| `make lint` (after `f98a8da`) | PASS (exit 0): core and firmware passes completed |
+| `make quality-check` (after `f98a8da`) | PASS: host tests, simulator, mdev and Hub checks |
+| `make doc-consistency-check` (after `f98a8da`) | PASS |
+| `make command-registry-check` (after `f98a8da`) | PASS: command registry updated with `snapshot` |
+| `make flasher-check` (after `f98a8da`) | PASS |
 
 No physical, flashed or endurance result is claimed.
 
@@ -459,8 +477,49 @@ yet. The fixture applies a final-image sector diff rather than intercepting
 live FAT write calls, and sector writes are modeled as atomic. Torn sectors,
 removal during header rewrite, real media wear and power-cut behavior are not
 qualified. Production log placement, ownership of the reserved region and
-mount-time recovery reporting remain open decisions. User document snapshots
-beyond `backup create/restore` remain unimplemented.
+mount-time recovery reporting remain open decisions.
+
+## 3.4 document snapshots (December 15, 2026)
+
+Source `f98a8da`. `core/volume.c` adds a verified per-document snapshot
+surface for SD files:
+
+- `volume_snapshot_save()` copies an SD file to
+  `/SNAPSHOTS/<source-path>/NNNN.SNP`, creates the mirrored directory
+  hierarchy as needed, compares the copy byte-for-byte with the source, and
+  removes the copy on mismatch or cancellation. Up to
+  `VOLUME_SNAPSHOT_LIMIT` (32) snapshots are kept per document; a save chooses
+  the next id after the highest existing snapshot.
+- `volume_snapshot_list()` returns ids and sizes in ascending order, treating
+  missing history as empty and supporting count-only calls.
+- `volume_snapshot_restore()` copies a snapshot to a new destination, verifies
+  the restored bytes against the snapshot, refuses existing destinations and
+  preserves the snapshot entry.
+- `volume_snapshot_delete()` removes one snapshot entry without touching the
+  source document.
+
+The shell exposes `snapshot save FILE`, `snapshot list FILE`,
+`snapshot restore FILE ID DEST` and `snapshot delete FILE ID`. Paths are
+canonicalised by the shell; the volume API rejects directories, the RAM
+volume, relative or `..` paths, paths inside `/SNAPSHOTS` (case-insensitively),
+existing restore destinations, ids outside 1..9999 and snapshot-store paths
+that overflow the bounded path buffer. Existing file paths are unchanged.
+
+Host coverage in `test_volume.c` checks save/list/restore/delete, exact file
+bytes, nested long names with spaces, empty files, destination refusal,
+missing/invalid ids, path/volume validation, cancellation during save with
+partial-copy cleanup, cancellation during restore/list/delete, the snapshot
+limit and id continuation after deleting a snapshot. The full host suite
+passes 10,786 checks with ASan/UBSan and 10,410 without sanitizers. All three
+boards build and pass the size gate. These are host/build results; physical
+shell and snapshot checks remain pending.
+
+Limitations: snapshots are plain byte copies under the SD volume (no checksum,
+metadata or automatic pruning), directories and RAM files are unsupported,
+deleting the last snapshot leaves its mirrored directory in place, and very
+long source paths that would exceed the bounded snapshot path buffer are
+refused. The `snapshot` shell parser uses whitespace-separated tokens like
+other multi-argument commands.
 
 ## Next actions
 
@@ -476,10 +535,10 @@ beyond `backup create/restore` remain unimplemented.
    high-water and open-handle readings before and after each app in the 3.3
    physical lifecycle matrix, and exercise physical sprite controls. Core 1
    stack figures remain unavailable while Core 1 is disabled.
-4. Continue 3.4 host development: add user document snapshots and a shell
-   surface without changing existing paths. Before firmware integration,
-   decide the production recovery-log region and torn-sector policy, add a
-   mount-time recovery call before FAT use, route FAT metadata writes through
-   the transaction hook, and report corrupt/unrecovered logs without writes.
+4. Before firmware integration of the recovery log, decide the production
+   recovery-log region and torn-sector policy, add a mount-time recovery call
+   before FAT use, route FAT metadata writes through the transaction hook, and
+   report corrupt/unrecovered logs without writes. Snapshot refinements
+   (checksums, pruning or browser integration) remain optional follow-ups.
    Then rerun the host suite and all-targets before any physical power-cut
    test.
