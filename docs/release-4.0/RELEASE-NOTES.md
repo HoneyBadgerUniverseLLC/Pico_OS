@@ -1,6 +1,6 @@
 # Satchel/OS 4.0.0 Alpha
 
-This development build is for testing. Version 3.2.1 remains the stable release. The firmware source is commit 299976e. The hardware results below apply to the exact Pico 2 W image in SHA256SUMS.
+This development build is for testing. Version 3.2.1 remains the stable release. The firmware source is commit 7c957f3. The earlier physical media results belong to 299976e. Keep the two manifests separate.
 
 ## Getting started
 
@@ -8,17 +8,17 @@ RASH remains the default shell. Type `startx` to open Burrows Micro. Use arrows 
 
 Use `services` for device status and `jobs` or `ps` for pending work. Try `remind 60 Check tea` and cancel by number with `kill ID`. A reminder is delivered when the shell regains control.
 
-Run `bg cp /A.TXT /B.TXT` for a new file of up to 16 KiB. One SD copy can run at a time. Reads progress at the shell. An SD write or remount invalidates an unfinished copy. The final create is synchronous. Use `fg copy` to wait, Esc to pause, `bg copy` to resume or `kill copy` to cancel before the create. For important files retain an independent backup.
+Run `bg cp /A.TXT /B.TXT` for a new file of up to 16 KiB. One SD copy can run at a time. Reads progress at the shell or while the editor waits for input after you enable `services on`. An SD write or remount invalidates an unfinished copy. The final create is synchronous. Use `fg copy` to wait, Esc to pause, `bg copy` to resume or `kill copy` to cancel before the create. For important files retain an independent backup.
 
-The line editor runs the unsaved buffer with `run basic`, `run forth`, `run pilot` or `run tcc`. Plain `run` keeps the Tiny C default. Interpreter limits apply.
+The line editor runs the unsaved buffer with `run basic`, `run forth`, `run pilot` or `run tcc`. Plain `run` keeps the Tiny C default. Use `step` with the same language arguments. Enter advances, C continues and Q stops. The full-screen editor chooses BASIC, Forth, PILOT or Tiny C by filename. Use `services on` to poll jobs while waiting for editor input. Interpreter limits apply.
 
 ## Boards and measurements
 
 | Board | Firmware text bytes | Static RAM bytes | Evidence |
 | --- | ---: | ---: | --- |
-| Pico | 443,268 | 185,824 | Build, size and UF2 checks |
-| Pico 2 | 449,868 | 248,948 | Build, size and UF2 checks |
-| Pico 2 W | 1,103,460 | 336,708 | Above plus PicoCalc hardware checks |
+| Pico | 444,708 | 185,832 | Build, size and UF2 checks |
+| Pico 2 | 451,116 | 248,956 | Build, size and UF2 checks |
+| Pico 2 W | 1,104,980 | 336,716 | Build, size and UF2 checks |
 
 On Pico 2 and Pico 2 W, open a trusted MP3 or SMJ file from the browser or use `open /DEMO.MP3`. Space pauses or resumes and Esc stops. SMJ is silent 160 × 120 MJPEG at 10 frames per second. Convert a local video with `python3 tools/media/convert.py input.mp4 DEMO.SMJ` and FFmpeg. The converter uses temporary JPEG frames and refuses to overwrite an existing output. The player does not decode MP4 containers.
 

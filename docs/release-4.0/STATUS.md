@@ -685,3 +685,25 @@ and endurance records apply only to the builds named in those entries.
   Unverified optional work includes retro modules and additional network
   clients. No owner deferrals are implied. The new images remain Alpha.
   Remote CI, final approval, push, merge, tag and publication are pending.
+
+## December 15, 2026 — editor revision 7c957f3
+
+The current ALPHA-SHA256SUMS identifies this source revision. The prior
+physical media checks correspond to 299976e-SHA256SUMS.
+
+Host and simulator checks passed. The sanitized suite reached 11,189
+checks with zero failures. All three builds, size, quality, formatting,
+lint, flasher, starter pack, media, SDK sample and packaging checks passed.
+Lint emitted warnings. UF2 reconversion was byte-identical for each ELF.
+The Pico 2 W image ends at 0x10109500 exclusive. A synthetic sealed TXT
+offer passed through a local HB Link relay into an isolated print queue
+and matched the source bytes. No printer or external peer was contacted.
+
+The line editor now highlights listings and steps BASIC lines, Tiny C
+statements or blocks, PILOT instructions and top-level Forth words.
+Host tests cover stopping before execution, preserving source and Tiny C
+line positions across blank lines. Ctrl+R uses filename associations in the
+full-screen editor. The optional editor service hook polls pending copy,
+reminder and network jobs at input waits. These changes supersede the
+corresponding earlier limitations. Recent apps still reopen from entry.
+Physical editor, keypad, network and other board checks remain open.
