@@ -53,6 +53,7 @@ void test_pinmap(void);
 void test_i2cdetect(void);
 void test_kbd_core(void);
 void test_sd_core(void);
+void test_profiles(void);
 void test_volume(void);
 void test_runstats(void);
 void test_jobs(void);
@@ -108,6 +109,7 @@ int main(void) {
     RUN(test_i2cdetect);
     RUN(test_kbd_core);
     RUN(test_sd_core);
+    RUN(test_profiles);
     RUN(test_volume);
     RUN(test_runstats);
     RUN(test_jobs);
