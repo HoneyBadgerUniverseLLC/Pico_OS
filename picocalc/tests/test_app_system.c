@@ -97,7 +97,8 @@ void test_app_system(void) {
     const char *commands[] = {"sysinfo", "settings", "hw", "mpkg", "todo"};
     for (int i = 0; i < 5; i++) {
         reset_app();
-        for (const char *q = queries[i]; *q; ++q) mock_apps_push_key(*q);
+        for (const char *q = queries[i]; *q; ++q)
+            mock_apps_push_key(*q);
         mock_apps_push_key('\r');
         mock_apps_push_key('q');
         mock_apps_push_key(27);

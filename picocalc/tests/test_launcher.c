@@ -238,8 +238,8 @@ static void test_persistence(void) {
 }
 
 int test_launcher(void) {
-    const char *reports[] = {"todo", "planner", "journal", "habits", "bookmarks",
-                             "samples", "sysinfo", "settings", "hw", "mpkg"};
+    const char *reports[] = {"todo",    "planner", "journal",  "habits", "bookmarks",
+                             "samples", "sysinfo", "settings", "hw",     "mpkg"};
     for (size_t i = 0; i < sizeof reports / sizeof reports[0]; ++i)
         CHECK(launcher_is_report(reports[i]));
     CHECK(!launcher_is_report(NULL));
