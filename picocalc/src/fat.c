@@ -1529,7 +1529,9 @@ fat_result_t fat_rename(const char *old_path, const char *new_path) {
 
     /* Destination must not exist */
     dirent_t dup;
-    if (resolve_path(new_path, &dup) == FAT_OK) return FAT_ERR_EXISTS;
+    fat_result_t collision = resolve_path(new_path, &dup);
+    if (collision == FAT_OK) return FAT_ERR_EXISTS;
+    if (collision != FAT_ERR_NOTFOUND) return collision;
 
     /* Both must share the same parent directory */
     uint32_t src_parent, dst_parent;
