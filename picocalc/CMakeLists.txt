@@ -113,6 +113,11 @@ set(PICOOS_SOURCES
 )
 
 add_executable(PicoOS ${PICOOS_SOURCES})
+if (NOT PICO_PLATFORM STREQUAL "rp2040")
+    target_sources(PicoOS PRIVATE src/media/player.c src/media/tjpgd.c)
+    target_compile_definitions(PicoOS PRIVATE SATCHEL_MEDIA=1)
+    set_property(SOURCE src/media/player.c src/media/tjpgd.c APPEND PROPERTY COMPILE_OPTIONS -Os -fstack-usage)
+endif()
 
 target_include_directories(PicoOS PRIVATE src)
 
@@ -131,9 +136,9 @@ if (CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         set_property(SOURCE src/core/volume.c src/main.c
             APPEND PROPERTY COMPILE_OPTIONS "$<$<CONFIG:Release>:-Os>")
     endif()
-    # The original RP2040 has the tightest firmware growth budget.
+    # Leave room for the RP2350 media decoders as well.
     # Optimize cold shell tools for size, without changing the SDK or hot paths.
-    if (PICO_PLATFORM STREQUAL "rp2040")
+    if (CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         set_property(SOURCE
             src/apps/app_tools.c src/apps/app_mpkg.c src/apps/app_setup.c
             src/apps/app_util.c src/apps/app_documents.c src/apps/app_settings.c src/apps/app_editor.c

@@ -199,7 +199,7 @@ static bool editor_save(editor_state_t *ed, const char *destination) {
     return true;
 }
 
-/* Serialise the buffer and run it as Tiny C. The joined source uses the
+/* Serialise a separate copy for the selected interpreter. The joined source uses the
    shared APP_READ_MAX+1 scratch arena; the line editor can hold more text
    than one run, so refuse before that arena would overflow. */
 static void editor_run(editor_state_t *ed, const char *language) {

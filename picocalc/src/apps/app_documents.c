@@ -84,6 +84,14 @@ void documents_open(const char *path, const char *display, bool force_view) {
         print_line("open: missing or unreadable file");
         return;
     }
+#ifdef SATCHEL_MEDIA
+    const char *ext = strrchr(display,'.');
+    if (!force_view && ext && (doc_equal(ext,".mp3") || doc_equal(ext,".smj"))) {
+        extern void media_play(fat_file_t *, bool);
+        media_play(&f,doc_equal(ext,".mp3"));
+        return;
+    }
+#endif
     document_action_t action = document_action(display, !force_view && app_settings_get()->edit_text);
     if (action == DOC_EDIT && f.size <= APP_READ_MAX) app_screen_edit(path);
     else view_file(path, f, action == DOC_HEX);

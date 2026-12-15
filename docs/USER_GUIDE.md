@@ -222,7 +222,8 @@ access regardless of the editor preference.
 | Extensions | Default action |
 | --- | --- |
 | TXT, BAS, C, H, MD, CFG, INI, FTH, PIL, CSV, SH, LOG, JSON, ASM | Text reader. Use `settings set text edit` for the full-screen editor |
-| BIN, MAPP, BITE, UF2, ELF, BMP, PNG, WAV, ZIP, JPG, JPEG, GIF, PDF, GZ, MP3 | Read-only hex viewer |
+| BIN, MAPP, BITE, UF2, ELF, BMP, PNG, WAV, ZIP, JPG, JPEG, GIF, PDF, GZ | Read-only hex viewer |
+| MP3, SMJ | Audio or silent MJPEG on Pico 2 and Pico 2 W. Use trusted files only. |
 | Other names, including files without an extension | Text reader |
 
 Use `settings set text read` to restore the reader. Files larger than the
