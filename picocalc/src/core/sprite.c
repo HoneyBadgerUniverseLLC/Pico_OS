@@ -143,15 +143,13 @@ int sprite_export_colour(const sprite_t *sprite, char *out, size_t cap) {
 
 static void asset_identifier(const char *name, char *out, size_t cap) {
     if (!out || cap == 0) return;
-    const char *base = name ? name : "";
-    const char *slash = strrchr(base, '/');
-    if (slash) base = slash + 1;
-    const char *dot = strrchr(base, '.');
-    size_t base_len = dot ? (size_t)(dot - base) : strlen(base);
+    const char *slash = name ? strrchr(name, '/') : NULL;
+    const char *base = slash ? slash + 1 : name;
+    const char *dot = base ? strrchr(base, '.') : NULL;
 
     size_t n = 0;
-    for (size_t i = 0; i < base_len && n + 1 < cap; i++) {
-        unsigned char c = (unsigned char)base[i];
+    for (const char *p = base; p && *p && p != dot && n + 1 < cap; p++) {
+        unsigned char c = (unsigned char)*p;
         if (isalnum(c) || c == '_') {
             char upper = (char)toupper(c);
             if (n == 0 && upper >= '0' && upper <= '9') out[n++] = '_';
