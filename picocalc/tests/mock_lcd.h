@@ -17,3 +17,7 @@ const char *mock_lcd_row(int row);
    on exit can still be asserted. */
 void mock_lcd_capture_on_clear(bool on);
 const char *mock_lcd_captured_row(int row);
+
+/* Cursor state recorded from lcd_cursor_enable() for ownership checks. */
+bool mock_lcd_cursor_enabled(void);
+bool mock_lcd_cursor_block(void);

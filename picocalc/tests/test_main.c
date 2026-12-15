@@ -34,6 +34,7 @@ void test_pilot(void);
 void test_forth(void);
 void test_app_editor(void);
 void test_app_system(void);
+void test_app_lifecycle(void);
 void test_datetime(void);
 void test_clockface(void);
 void test_ramdisk(void);
@@ -85,6 +86,7 @@ int main(void) {
     RUN(test_forth);
     RUN(test_app_editor);
     RUN(test_app_system);
+    RUN(test_app_lifecycle);
     RUN(test_datetime);
     RUN(test_clockface);
     RUN(test_ramdisk);

@@ -85,7 +85,7 @@ static void paint_ui(unsigned ink, int size, bool drawing, bool eraser, int x, i
         if(i==ink) lcd_draw_rect(px+1,py+1,17,14,LCD_WHITE);
     }
     lcd_draw_str(0,264,"P color +/- size E erase C clear",LCD_WHITE,LCD_BLACK);
-    lcd_draw_str(0,280,"S save L load Q quit",LCD_WHITE,LCD_BLACK);
+    lcd_draw_str(0,280,"S save L load Q/Esc quit",LCD_WHITE,LCD_BLACK);
 }
 void app_paint(const char *arg) {
     (void)arg;
@@ -105,9 +105,9 @@ void app_paint(const char *arg) {
         paint_cursor(canvas,x,y,size,false);
         if (ch=='q'||ch=='Q'||ch==3) break;
         if (ch==27) {
-            int seq=sys_getchar();
-            if (seq=='[') { int dir=sys_getchar(); ch=dir=='A'?0xB5:dir=='B'?0xB4:dir=='D'?0xB6:dir=='C'?0xB7:0; }
-            else ch=0;
+            int arrow = sys_escape_key();
+            if (arrow < 0) break;
+            ch = arrow;
         }
         if (ch==0xB5 && y>0) --y;
         else if (ch==0xB4 && y<PAINT_HEIGHT-1) ++y;

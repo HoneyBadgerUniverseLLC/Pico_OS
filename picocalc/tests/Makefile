@@ -26,6 +26,7 @@ SOURCES := \
 	$(SRC_DIR)/apps/app_pilot.c \
 	$(SRC_DIR)/apps/app_langs.c \
 	$(SRC_DIR)/apps/app_tools.c \
+	$(SRC_DIR)/apps/app_games.c \
 	$(SRC_DIR)/core/expr.c \
 	$(SRC_DIR)/core/shell_parse.c \
 	$(SRC_DIR)/core/path_util.c \
