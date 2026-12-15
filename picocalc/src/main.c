@@ -1,4 +1,5 @@
 #include "core/jobs.h"
+#include "console.h"
 #include "core/textutil.h"
 /*
  * main.c — Mellivora OS PicoCalc runtime
@@ -1103,13 +1104,13 @@ static job_queue_t reminders;
 static copy_job_t transfer;
 static int read_input(void);
 
-static void service_copy(void) {
+static void service_copy(bool announce) {
     if (!transfer.data || transfer.paused) return;
     fat_result_t r = copy_tick(&transfer);
     if (!transfer.data) {
         const char *msg = r == FAT_OK ? "Copy complete" : "Copy failed: check SD";
         ui_notify(msg);
-        printf("\r\n%s\r\n",msg);
+        if(announce) printf("\r\n%s\r\n",msg);
         if (r != FAT_OK) _last_exit = 1;
     }
 }
@@ -1121,6 +1122,23 @@ static void service_clock(void) {
     if(status) ui_notify(status>0?"RTC synchronized":"Time sync failed");
 }
 #endif
+
+// Editor input remains the only key consumer. Services post notices, never prompts.
+static void editor_services(void) {
+    static uint32_t refreshed;
+#ifdef PICO_CYW43_SUPPORTED
+    net_poll();
+    service_clock();
+#endif
+    service_copy(false);
+    reminder_t due;
+    uint32_t now=sys_time_ms();
+    if(!ui_notice() && job_take_due(&reminders,now,&due))ui_notify(due.message);
+    if(!ui_fullscreen() && now-refreshed>=1000) {
+        refreshed=now;
+        _draw_status_bar();
+    }
+}
 
 static void cmd_jobs(const char *name, const char *arg) {
     const char *p = skip_ws(arg ? arg : "");
@@ -1158,7 +1176,7 @@ static void cmd_jobs(const char *name, const char *arg) {
             watchdog_update();
             int k=read_input();
             if(k==3 || k==27) {net_time_cancel();break;}
-            net_poll();service_clock();service_copy();sleep_ms(1);
+            net_poll();service_clock();service_copy(true);sleep_ms(1);
         }
 #else
         out_str("NTP requires Pico 2 W.\n");
@@ -1189,7 +1207,7 @@ static void cmd_jobs(const char *name, const char *arg) {
                 int key=read_input();
                 if (key==3 || _interrupted) {copy_cancel(&transfer);out_str("Copy cancelled.\n");return;}
                 if (key==27) {transfer.paused=true;out_str("Paused. bg copy resumes.\n");return;}
-                service_copy();
+                service_copy(true);
                 audio_service_poll();
             }
         }
@@ -3346,6 +3364,12 @@ static void dispatch_single_no_glob(char *line) {
     else if (!strcmp(line, "unset"))     cmd_unsetvar(arg);
     else if (!strcmp(line, "uname"))     cmd_uname(arg);
     else if (!strcmp(line,"services")) {
+        if (arg && *arg) {
+            if(!strcmp(arg,"on")) console_editor_idle=editor_services;
+            else if(!strcmp(arg,"off")) console_editor_idle=NULL;
+            else {out_str("services [on|off]\n");_last_exit=1;return;}
+        }
+        out_fmt("Editor services %s\n",console_editor_idle?"on":"off");
         out_fmt("SD %s  copy %s  reminders on\n",_fat_mounted?"mounted":"offline",
                 transfer.data?(transfer.paused?"paused":"running"):"idle");
 #ifdef PICO_CYW43_SUPPORTED
@@ -3955,7 +3979,7 @@ int main(void) {
 #ifdef PICO_CYW43_SUPPORTED
         service_clock();
 #endif
-        if (!_screensaver_active) service_copy();
+        if (!_screensaver_active) service_copy(true);
         reminder_t due;
         if (!ui_notice() && job_take_due(&reminders, sys_time_ms(), &due)) {
             ui_notify(due.message);

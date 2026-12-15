@@ -8,6 +8,8 @@
 clipboard_t system_clip;
 
 #include <ctype.h>
+#include <string.h>
+void (*console_editor_idle)(void);
 
 #include "syscall.h"
 
@@ -15,7 +17,20 @@ int console_read_line(const char *prompt, char *buf, size_t size) {
     size_t idx = 0;
     if (prompt) sys_print(prompt);
     while (1) {
-        int ch = sys_getchar();
+        int ch;
+        if (console_editor_idle && prompt && !strcmp(prompt, "edit> ")) {
+            do {
+                watchdog_update();
+                ch = getchar_timeout_us(0);
+                if (ch < 0) ch = kbd_getc();
+                if (ch < 0) ch = kbd_get_repeat();
+                if (ch < 0) {
+                    console_editor_idle();
+                    sleep_ms(1);
+                }
+            } while (ch < 0);
+        } else
+            ch = sys_getchar();
         if (ch == '\r' || ch == '\n') {
             sys_putchar('\n');
             break;

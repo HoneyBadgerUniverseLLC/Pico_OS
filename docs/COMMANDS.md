@@ -25,7 +25,7 @@ For the user-friendly tour, see [USER_GUIDE.md](USER_GUIDE.md).
 
 | Command                    | Description                                            |
 |----------------------------|--------------------------------------------------------|
-| `services` | Inspect SD, copy, reminder and network availability. |
+| `services` | Inspect SD, copy, reminder and network availability. Use services on or off to enable or disable job polling at editor input prompts. |
 | `bg ntp IPv4` | Start one five-second sync on connected Pico 2 W. `fg ntp` waits and `kill ntp` cancels. |
 | `hbdir HOST:PORT/h/ROOM PEER` | Show an incoming HB Link offer and its verification details. |
 | `startx` | Open Burrows Micro. Tab reopens recent apps. Esc returns to RASH. |

@@ -86,6 +86,7 @@ static void execute(Console *c) {
     for (unsigned budget = 0; budget < 4096; ++budget) {
         if (pc >= count) goto end;
         const char *p = program[pc++];
+        if(!editor_step(pc,p))return;
         if (*p == '%') {
             if (idx(p[1]) < 0 || p[2] != ':') goto bad;
             p += 3;
@@ -254,6 +255,7 @@ static void execute(Console *c) {
     c->out("[STEP LIMIT]\r\n");
     return;
 bad:
+    c->out("PILOT instruction "); number(c,pc); c->out(" ");
     c->out("[PILOT ERROR]\r\n");
     return;
 end:

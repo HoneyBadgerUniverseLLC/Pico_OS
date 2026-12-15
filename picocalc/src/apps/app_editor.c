@@ -87,6 +87,60 @@ static void editor_status(editor_state_t *ed) {
     ui_line(ed->dirty ? UI_WARNING : UI_MUTED, out);
 }
 
+static bool stepping;
+
+// The source stays in the editor. Interpreters receive a separate working copy.
+static void show_source(const char *s) {
+    while (*s) {
+        if (!strncmp(s,"//",2) || !strncmp(s,"REM ",4) || !strncmp(s,"\\ ",2)) {
+            ui_print(UI_MUTED,s);break;
+        }
+        const char *start=s;
+        ui_role_t color=UI_TEXT;
+        if (*s=='"') {
+            color=UI_SUCCESS;
+            ++s;
+            while(*s && *s!='"')++s;
+            if(*s)++s;
+        } else if (*s>='0' && *s<='9') {
+            color=UI_WARNING;
+            while(*s>='0' && *s<='9')++s;
+        } else if (s[1]==':' && *s>='A' && *s<='Z') {
+            color=UI_ACCENT;s+=2;
+        } else {
+            while((*s>='a' && *s<='z') || (*s>='A' && *s<='Z') || *s=='_')++s;
+            if(s==start)++s;
+            else {
+                const char *const keys[]={"if","then","else","print","goto","gosub","return",
+                    "int","while","for","next","end","dup","drop","swap","loop","do"};
+                char word[12];
+                size_t len=(size_t)(s-start);
+                if(len<sizeof word) {
+                    memcpy(word,start,len); word[len]=0;
+                    for(size_t k=0;k<sizeof keys/sizeof keys[0];k++)
+                        if(ci_eq(keys[k],word)){color=UI_ACCENT;break;}
+                }
+            }
+        }
+        ui_printf(color,"%.*s",(int)(s-start),start);
+    }
+    sys_putchar('\n');
+}
+
+bool editor_step(unsigned line,const char *source) {
+    if(!stepping)return true;
+    ui_printf(UI_ACCENT,"[%u] ",line);
+    show_source(source);
+    char command[16];
+    if(app_read_line("Enter next, C run, Q stop> ",command,sizeof command)<0 ||
+       ci_eq(command,"q")) {
+        print_line("Stopped");
+        return false;
+    }
+    if(ci_eq(command,"c"))stepping=false;
+    return true;
+}
+
 static void editor_list(editor_state_t *ed, int start, int count) {
     if (ed->line_count == 0) {
         print_line("(empty buffer)");
@@ -95,12 +149,14 @@ static void editor_list(editor_state_t *ed, int start, int count) {
 
     if (start < 1) start = 1;
     if (count < 1) count = ed->line_count;
+    if (start > ed->line_count) return;
+    if (count > ed->line_count) count=ed->line_count;
     int end = start + count - 1;
     if (end > ed->line_count) end = ed->line_count;
 
     for (int i = start - 1; i < end; i++) {
         ui_printf(UI_MUTED, "%4d  ", i + 1);
-        print_line(ed->lines[i]);
+        show_source(ed->lines[i]);
     }
 }
 
@@ -257,7 +313,7 @@ void app_edit(const char *arg) {
 
     app_draw_header("Edit");
     print_line("Satchel/OS line editor");
-    print_line("Commands: status, list, append, ins, set, del, find, run, save, saveas, quit");
+    print_line("Commands: status, list, append, ins, set, del, find, run, step, save, saveas, quit");
     editor_status(&g_editor);
 
     while (1) {
@@ -278,6 +334,7 @@ void app_edit(const char *arg) {
             print_line("set N TEXT          replace line N");
             print_line("del N               delete line N");
             print_line("find TEXT           search for text in the buffer");
+            print_line("step [basic|forth|pilot|tcc]");
             print_line("run [basic|forth|pilot|tcc]  default Tiny C");
             print_line("save                write file to disk");
             print_line("saveas PATH         write to a different file");
@@ -331,8 +388,10 @@ void app_edit(const char *arg) {
             }
         } else if (ci_eq(cmd, "find") || ci_eq(cmd, "grep")) {
             editor_find(&g_editor, s);
-        } else if (ci_eq(cmd, "run") || ci_eq(cmd, "tcc")) {
+        } else if (ci_eq(cmd, "run") || ci_eq(cmd, "tcc") || ci_eq(cmd,"step")) {
+            stepping=ci_eq(cmd,"step");
             editor_run(&g_editor, ci_eq(cmd,"tcc") ? "tcc" : s);
+            stepping=false;
         } else if (ci_eq(cmd, "saveas")) {
             char newpath[APP_TOKEN_MAX];
             next_token(s, newpath, sizeof newpath);

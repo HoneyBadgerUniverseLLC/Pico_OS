@@ -294,7 +294,7 @@ for the original line editor over serial or on the handheld.
 | --- | --- |
 | Arrows, Ctrl+A, Ctrl+E | Move, start of line, end of line |
 | Ctrl+S | Save to the current path |
-| Ctrl+R | Run the buffer as Tiny C, then return to editing |
+| Ctrl+R | Run by file extension, then return to editing |
 | Ctrl+X, Esc | Exit. Press Y to discard unsaved edits or N to return |
 | Ctrl+W, Enter | Find text, wrapping at the end |
 | Ctrl+G | Find next |
@@ -307,11 +307,23 @@ for the original line editor over serial or on the handheld.
 Use `settings set numbers off` or `settings set numbers on` to save the
 line-number default. A star in the title marks unsaved changes. The cursor
 position is shown as line and column. Long lines scroll horizontally.
-Ctrl+R runs the current buffer as Tiny C and returns to the editor; the
-file on the card is only changed when you save. Ctrl-C stops a long Tiny C
-loop. The line editor accepts `run` (or `tcc`) for the same purpose. A
-dirty `quit` there offers S save, D discard or C cancel; `quit!` discards
-immediately.
+Ctrl+R runs a copy of the buffer. Use `.bas` for BASIC, `.fth` or
+`.forth` for Forth, `.pil` or `.pilot` for HB PILOT and `.tc` for Tiny C.
+Other suffixes default to Tiny C. The editor writes the file only on save.
+
+In the line editor, `list` colors numbers, quoted strings, common keywords,
+PILOT command prefixes and comments. Run the buffer with `run basic`,
+`run forth`, `run pilot` or `run tcc`. Plain `run` retains Tiny C.
+Use `step` with the same language choices. At each pause press Enter to
+advance, C then Enter to continue or Q then Enter to stop. BASIC stops at
+program lines, PILOT at instructions, Forth at top-level words and Tiny C
+at complete top-level statements or blocks. A dirty `quit` offers save,
+discard or cancel. `quit!` discards edits immediately.
+
+From RASH use `services on` to allow scheduled reminders, pending clock
+synchronization and cooperative copies to advance while the editor waits
+for input. This setting is off at boot. `services off` restores shell-only
+polling. A save or automatic draft write can invalidate a pending copy.
 
 The screen editor accepts ASCII text with tabs and consistent LF or CRLF
 endings. Tabs occupy one cell. The saved file including line endings must

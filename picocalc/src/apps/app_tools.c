@@ -856,6 +856,8 @@ void app_forth_source(char *source) {
     forth_word_t dict[FORTH_DICT_SZ];
     int nwords = 0;
     char *cursor = (char *)source;
+    unsigned row=1;
+    const char *tracked=source;
 
     while (*cursor) {
         while (*cursor && isspace((unsigned char)*cursor)) cursor++;
@@ -872,6 +874,8 @@ void app_forth_source(char *source) {
         word[wi] = '\0';
         while (*cursor && !isspace((unsigned char)*cursor)) cursor++;
 
+        while(tracked<cursor)if(*tracked++=='\n')++row;
+        if(!editor_step(row,word))break;
         if (strcmp(word, ":") == 0) {
             char body[sizeof dict[0].body];
             char name[FORTH_WORD_MAX];

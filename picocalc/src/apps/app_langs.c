@@ -1442,6 +1442,8 @@ static void basic_run_program(void) {
     g_basic_env.gosub_top = 0;
     for (int pc = 0; pc < g_basic_count && !g_basic_env.stop; pc++) {
         watchdog_update();  /* long BASIC programs must not trigger the WDT */
+        int current=g_basic_program[pc].number;
+        if(!editor_step((unsigned)current,g_basic_program[pc].text))break;
         basic_exec_stmt(g_basic_program[pc].text, &pc);
         _basic_gfx_flush(); /* one present per program line */
         /* Check for Ctrl+C interrupt */
@@ -1449,7 +1451,7 @@ static void basic_run_program(void) {
         if (ch == PICO_ERROR_TIMEOUT) ch = kbd_getc();
         if (ch == 0x03) { /* Ctrl+C */
             char brk[48];
-            snprintf(brk, sizeof brk, "BREAK at line %d", g_basic_program[pc].number);
+            snprintf(brk, sizeof brk, "BREAK at line %d", current);
             print_line(brk);
             break;
         }
@@ -1487,6 +1489,9 @@ void app_basic_source(char *file_buf) {
             for (char *line = strtok_r(file_buf, "\n", &saveptr); line; line = strtok_r(NULL, "\n", &saveptr)) {
                 rtrim_in_place(line);
                 int dummy_pc = -1;
+                unsigned row=1;
+                for(char *q=file_buf;q<line;q++) if(!*q || *q=='\n') ++row;
+                if(!editor_step(row,line))break;
                 basic_exec_stmt(line, &dummy_pc);
                 _basic_gfx_flush();
                 if (g_basic_env.stop) break;
@@ -1936,13 +1941,18 @@ void app_tinyc_source(char *source) {
     if (!source) return;
     g_tinyc_env.stop = false;
     char *saveptr = NULL;
-    int line_no = 0;
+    int line_no = 1;
+    char *line_start=source;
     int block_depth = 0;
     size_t block_len = 0;
     int block_start = 0;
     for (char *line = strtok_r(source, "\n", &saveptr); line;
          line = strtok_r(NULL, "\n", &saveptr)) {
-        line_no++;
+        /* strtok_r skips empty lines. Count separators before trimming. */
+        while(line_start<line) if(*line_start++=='\n') ++line_no;
+        int physical_line=line_no;
+        line_start=line+strlen(line);
+        if(saveptr && saveptr>line_start){ ++line_no; line_start=saveptr; }
         rtrim_in_place(line);
         if (tinyc_interrupt()) {
             sys_clear_interrupt();
@@ -1951,10 +1961,11 @@ void app_tinyc_source(char *source) {
         }
         int delta = tinyc_brace_delta(line);
         if (block_depth == 0 && delta == 0) {
-            g_tinyc_line = line_no;
+            g_tinyc_line = physical_line;
+            if(!editor_step((unsigned)physical_line,line))break;
             tinyc_exec_line(line);
         } else {
-            if (block_len == 0) block_start = line_no;
+            if (block_len == 0) block_start = physical_line;
             size_t need = strlen(line);
             if (block_len + need + 2 > sizeof g_tinyc_block) {
                 tinyc_error("block too large");
@@ -1973,6 +1984,7 @@ void app_tinyc_source(char *source) {
                 block_len = 0;
             } else if (block_depth == 0) {
                 g_tinyc_line = block_start;
+                if(!editor_step((unsigned)block_start,g_tinyc_block)){block_len=0;break;}
                 tinyc_exec_line(g_tinyc_block);
                 block_len = 0;
             }

@@ -40,6 +40,33 @@ static bool printed(const char *needle) {
 
 void test_app_editor(void) {
     char text[256];
+    reset_card();
+    CHECK(put_file("/BLANK.TC", "\n\nprint(70+3);\n\nprint(70+4);"));
+    mock_apps_push_line("step tcc");
+    mock_apps_push_line("");
+    mock_apps_push_line("c");
+    mock_apps_push_line("quit!");
+    app_edit("/BLANK.TC");
+    CHECK(printed("[3]"));
+    CHECK(printed("[5]"));
+    CHECK(printed("73\n"));
+    CHECK(printed("74\n"));
+    const char *steps[] = {"step basic", "step forth", "step pilot", "step tcc"};
+    const char *sources[] = {"10 PRINT 9876", "9876 .", "T:9876", "print(9876);"};
+    for (int k = 0; k < 4; k++) {
+        reset_card();
+        CHECK(put_file("/TRACE.TXT", sources[k]));
+        mock_apps_push_line("append ");
+        mock_apps_push_line(".");
+        mock_apps_push_line(steps[k]);
+        mock_apps_push_line("q");
+        mock_apps_push_line("save");
+        mock_apps_push_line("quit!");
+        app_edit("/TRACE.TXT");
+        CHECK(printed("Stopped"));
+        CHECK(get_file("/TRACE.TXT", text, sizeof text));
+        CHECK(strstr(text, sources[k]) != NULL);
+    }
     const char *const runs[] = {"run basic", "run forth", "run pilot"};
     const char *const programs[] = {"append 10 PRINT 4321", "append 4321 .", "append T:4321"};
     for (int i = 0; i < 3; i++) {
