@@ -130,7 +130,9 @@ static void execute(Console *c) {
         case 'A':
             i = -1;
             if (*p) {
-                if ((*p != '#' && *p != '$') || (i = idx(p[1])) < 0 || p[2]) goto bad;
+                if (*p != '#' && *p != '$') goto bad;
+                i = idx(p[1]);
+                if (i < 0 || p[2]) goto bad;
             }
             if (c->read("? ", input, WIDTH) < 0) goto end;
             if (*p == '$') {
@@ -171,7 +173,9 @@ static void execute(Console *c) {
             break;
         case 'J':
         case 'U':
-            if (idx(*p) < 0 || p[1] || (target = label(*p)) < 0) goto bad;
+            if (idx(*p) < 0 || p[1]) goto bad;
+            target = label(*p);
+            if (target < 0) goto bad;
             if (op == 'U') {
                 if (depth == DEPTH) goto bad;
                 returns[depth++] = pc;
