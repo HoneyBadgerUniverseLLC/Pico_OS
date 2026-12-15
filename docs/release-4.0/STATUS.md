@@ -36,8 +36,9 @@ there; all new figures and commits here belong to this worktree.
 | `8b1614d` | Share keyboard battery and backlight recovery with host tests |
 | `3f03d4a` | Make network diagnostics opt-in and reconcile Core 1 docs |
 | `a77e82c` | Add repeated app launch/exit lifecycle host coverage |
+| `eead8a2` | Add cancellable directory copy and read-only integrity walk |
 
-The evidence-ledger update is committed with this 3.3 increment.
+The evidence-ledger update is committed with the current increment.
 
 ## Milestones
 
@@ -56,7 +57,7 @@ The evidence-ledger update is committed with this 3.3 increment.
 | 3.3 application launch/exit matrix | PARTIAL | Host: 25 launch/exit cycles for 13 app paths; heap/stack high-water and physical sprite controls pending |
 | 3.3 network diagnostic noise | PASS (build/inspection) | `NETDIAG` and raw UART markers are opt-in through `wifi diag on`; off by default; no SSID/password logged |
 | 3.3 Core 1 documentation reconciliation | PASS | Architecture/ABI now match disabled Core 1; `core1_call()` runs inline on Core 0 |
-| 3.4 storage surface | PARTIAL | Baseline volume view/copy exists; no new 3.4 work this session |
+| 3.4 storage surface | PARTIAL | Added cancellable recursive SD copy and read-only integrity walk; associations, trash/restore, new snapshots and recovery log remain open |
 | 3.5 execution and services | UNTESTED | Not started |
 | 3.6 connectivity | UNTESTED | Not started |
 | 3.7 development and retro computing | UNTESTED | Not started |
@@ -84,11 +85,16 @@ The evidence-ledger update is committed with this 3.3 increment.
 | After network/app work `a77e82c` | Pico | 441124 | 183372 | 74332 | ok |
 | After network/app work `a77e82c` | Pico 2 | 447324 | 247000 | 272256 | ok |
 | After network/app work `a77e82c` | Pico 2 W | 1079116 | 334740 | 183348 | ok |
+| After storage increment `eead8a2` | Pico | 443228 | 182852 | 74852 | ok |
+| After storage increment `eead8a2` | Pico 2 | 449148 | 245968 | 273288 | ok |
+| After storage increment `eead8a2` | Pico 2 W | 1080876 | 333708 | 184380 | ok |
 
-Final change against baseline: Pico `+2912` text / `+24` bss, Pico 2 `+2848`
-text / `+24` bss, Pico 2 W `+3080` text / `+28` bss. All targets remain well
-inside flash/RAM budgets and the `5% + 2 KiB` size-gate tolerance. Committed
-size baselines were not rewritten.
+Final change against baseline: Pico `+5016` text / `-496` bss, Pico 2 `+4672`
+text / `-1008` bss, Pico 2 W `+4840` text / `-1004` bss. The storage increment
+also removes the shell's static recursive-copy context from BSS, raising the
+link-time heap estimate. All targets remain well inside flash/RAM budgets and
+the `5% + 2 KiB` size-gate tolerance. Committed size baselines were not
+rewritten.
 
 ## 3.3 SD reliability
 
@@ -215,6 +221,36 @@ but not launched, `sysinfo` reports `Core 1: disabled`, and `core1_call()`
 executes inline on Core 0. `docs/ARCHITECTURE.md` and `docs/ABI.md` were
 updated; enabling Core 1 remains deferred until measured work justifies it.
 
+## 3.4 storage: directory copy and integrity increment
+
+`core/volume.c` now provides:
+
+- `volume_copy_tree()` for recursive SD -> SD directory copies. It snapshots
+  one directory entry at a time through `fat_ls_ex`, preserves VFAT long names,
+  creates the destination root and subdirectories, refuses an existing
+  destination or a destination inside the source, checks cancellation between
+  entries and during file chunks, and removes the partial destination tree on
+  cancellation or failure without modifying the source. RAM directory copy is
+  explicitly unsupported because the RAM volume is flat. The shell `cp [-r]`
+  path now uses this shared implementation instead of a private short-name-only
+  recursive copy.
+- `volume_integrity_check()` for a read-only walk of the SD filesystem that
+  lists every directory and reads every file to its recorded size, reporting
+  file and byte counts; it is cancellable and never writes. RAM entries are
+  checked for consistent size and pointer availability. `sdcheck` prints the
+  summary after the existing sector-0 and geometry checks.
+
+Host coverage in `test_volume.c` adds nested and long-named directory copy,
+byte comparison of copied files, long-name preservation, destination conflict,
+invalid/nested/missing paths, unsupported RAM-tree rejection, cancellation
+cleanup (partial destination removed, source intact), integrity counts on empty
+and populated volumes, RAM integrity, invalid volume and injected read failure.
+
+Still open for 3.4: file associations, trash/restore, additional user document
+snapshots, interrupted-metadata recovery log, FAT32 image variants, full-disk
+and power-cut boundary tests, and shell/guide limitations beyond the current
+copy/integrity surface.
+
 ## Validation log
 
 All commands were run in this worktree with Arm GNU 14.3.Rel1 and LLVM 19 first
@@ -238,6 +274,9 @@ in `PATH`.
 | `make test` (after network/docs `3f03d4a` and lifecycle `a77e82c`) | PASS: 6633 checks, 0 failures |
 | `make all-targets` (after `a77e82c`) | PASS: sizes above |
 | `make size-gate` (after `a77e82c`) | PASS: all targets ok |
+| `make test` (after storage `eead8a2`) | PASS: 6676 checks, 0 failures |
+| `make all-targets` (after storage `eead8a2`) | PASS: sizes above |
+| `make size-gate` (after storage `eead8a2`) | PASS: all targets ok |
 | `make format-check` | PASS |
 | `make lint` | PASS (exit 0): core and firmware passes completed with generated warning counts; no analyzer failure reported |
 | `make doc-consistency-check` | PASS |
@@ -258,5 +297,6 @@ No physical, flashed or endurance result is claimed.
    activity, then the eight-hour run while watching `kbdtest`, `sysinfo` and
    `battery`; keep the original lockup open until explained.
 3. Extend the 3.3 lifecycle work with firmware heap minima, stack high-water
-   marks, open-handle counts and physical sprite controls; then continue 3.4
-   storage work from the existing `core/volume.c` base.
+   marks, open-handle counts and physical sprite controls.
+4. Continue 3.4 with file associations, trash/restore, interrupted-metadata
+   recovery log tests on disposable FAT16/32 images, and document limitations.
