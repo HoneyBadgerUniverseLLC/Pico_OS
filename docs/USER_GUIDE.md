@@ -65,8 +65,10 @@ inserted after startup or the automatic mount failed, run:
 mount
 ```
 
-`sdcheck` performs a read-only card initialization, sector-0 check and
-mounted-filesystem walk that reads every file to its recorded size. `sdinfo`
+`sdcheck` checks card initialization, sector 0 and mounted FAT geometry.
+Use `sdcheck full` to read every file to its recorded size. A dot marks
+progress every five seconds. Esc or Ctrl-C cancels the scan. Directories
+deeper than 16 levels stop the scan with an error. `sdinfo`
 shows mounted filesystem geometry and capacity. Neither command repairs or
 writes to the card.
 
@@ -909,7 +911,7 @@ These smaller built-in commands are useful in scripts and day-to-day work:
 | `dirname PATH` | Print the directory part of a path |
 | `sdinfo` | Show SD card hardware status |
 | `sdread LBA` | Read a raw SD block (debugging) |
-| `sdcheck` | Read-only SD initialization, sector-0 and file-read check |
+| `sdcheck` | Check card and FAT geometry. Add `full` to read every file |
 | `true` / `false` | Return success or failure (for scripts) |
 | `read NAME` | Read a line into a shell variable |
 | `which CMD` | Locate a command, alias, or file |
@@ -961,3 +963,14 @@ A practical device-first session often looks like this:
 - Document snapshots keep up to 32 copies per SD file under `/SNAPSHOTS`
   mirroring the source path. Directories, RAM files, paths too long for the
   snapshot store and restoring onto an existing destination are refused.
+
+### Shell reminders in 4.0 Alpha development builds
+
+Enter `remind 300 Check the oven` for a reminder in five minutes.
+Use `jobs` or `ps` to see the remaining time and job number. To cancel
+job 2, enter `kill 2`. The shell accepts eight pending reminders, each
+with 1 to 86,400 seconds and up to 47 bytes of text.
+
+Reminders appear on the display and serial console. Delivery waits until
+the shell is polling and the previous notice has cleared. A running app
+can delay a reminder. A reboot clears the queue.

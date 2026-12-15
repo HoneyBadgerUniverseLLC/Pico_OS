@@ -104,6 +104,7 @@ set(PICOOS_SOURCES
     src/core/volume.c
     src/core/workbench.c
     src/core/runstats.c
+    src/core/jobs.c
     src/net.c
     src/netapps.c
     src/credential_vault.c
@@ -126,6 +127,10 @@ if (CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         PROPERTIES COMPILE_OPTIONS "${PICOOS_WARNINGS}")
     # File browser and storage commands favor size on all boards.
     set_property(SOURCE src/apps/fs.c APPEND PROPERTY COMPILE_OPTIONS "$<$<CONFIG:Release>:-Os>")
+    if (NOT PICO_CYW43_SUPPORTED)
+        set_property(SOURCE src/core/volume.c src/main.c
+            APPEND PROPERTY COMPILE_OPTIONS "$<$<CONFIG:Release>:-Os>")
+    endif()
     # The original RP2040 has the tightest firmware growth budget.
     # Optimize cold shell tools for size, without changing the SDK or hot paths.
     if (PICO_PLATFORM STREQUAL "rp2040")
@@ -138,16 +143,20 @@ if (CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     endif()
 endif()
 
+pico_add_linker_script_override_path(PicoOS ${CMAKE_CURRENT_LIST_DIR}/linker-stack
+    FILES memory_ram.incl memory_scratch.incl)
+
 option(PICOOS_SD_READ_ONLY "Disable SD writes for recovery builds" OFF)
 if (PICOOS_SD_READ_ONLY)
     target_compile_definitions(PicoOS PRIVATE PICOOS_SD_READ_ONLY=1)
 endif()
 
 target_compile_definitions(PicoOS PRIVATE
-    PICO_STACK_SIZE=0x1000
+    PICO_STACK_SIZE=0x4000
+    PICO_CORE1_STACK_SIZE=0x1000
     PICO_MALLOC_PANIC=0
     PICO_DEFAULT_UART_BAUD_RATE=115200
-    PICOOS_VERSION="${PICOOS_VERSION}"
+    PICOOS_VERSION="${PICOOS_VERSION} Alpha"
     PICOOS_REPOSITORY="${PICOOS_REPOSITORY}"
     MAPP_FW_MAJOR=${PICOOS_VERSION_MAJOR}
     MAPP_FW_MINOR=${PICOOS_VERSION_MINOR}

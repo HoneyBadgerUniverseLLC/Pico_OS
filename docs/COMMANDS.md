@@ -25,6 +25,10 @@ For the user-friendly tour, see [USER_GUIDE.md](USER_GUIDE.md).
 
 | Command                    | Description                                            |
 |----------------------------|--------------------------------------------------------|
+| `remind SECONDS TEXT` | Schedule a shell reminder (1–86400 seconds, 47 bytes maximum) |
+| `jobs` | List pending reminders and seconds remaining |
+| `ps` | Alias for jobs |
+| `kill ID` | Cancel a pending reminder by number |
 | `version`                  | Print firmware version, build timestamp, project URL   |
 | `uname [-a]`               | OS name; with `-a` adds hardware/build details         |
 | `sysinfo`                  | Live core, heap minimum/fragmentation, stack high-water, open handles, SD throughput, and battery-gauge diagnostics |
@@ -72,7 +76,7 @@ For the user-friendly tour, see [USER_GUIDE.md](USER_GUIDE.md).
 | `cat <file>`                 | Display file contents                                |
 | `sdinfo`                     | Show SD-card status and geometry                     |
 | `sdread LBA`                 | Read and inspect a raw SD block                      |
-| `sdcheck`                    | Read-only SD init, sector-0 and mounted-file integrity walk |
+| `sdcheck`                    | Check card and FAT geometry. Use `sdcheck full` for file reads |
 | `backup create [DIR]`        | Copy known shell and app data into a versioned directory |
 | `backup list [DIR]`          | List a backup directory                              |
 | `backup restore [DIR]`       | Restore only missing files; existing files are skipped |

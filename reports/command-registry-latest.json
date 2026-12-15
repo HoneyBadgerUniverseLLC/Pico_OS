@@ -328,6 +328,10 @@
     "source": "shell completion"
   },
   {
+    "name": "jobs",
+    "source": "shell completion"
+  },
+  {
     "name": "journal",
     "source": "shell completion"
   },
@@ -337,6 +341,10 @@
   },
   {
     "name": "kbdtest",
+    "source": "shell completion"
+  },
+  {
+    "name": "kill",
     "source": "shell completion"
   },
   {
@@ -512,6 +520,10 @@
     "source": "shell completion"
   },
   {
+    "name": "ps",
+    "source": "shell completion"
+  },
+  {
     "name": "pwd",
     "source": "shell completion"
   },
@@ -537,6 +549,10 @@
   },
   {
     "name": "recent",
+    "source": "shell completion"
+  },
+  {
+    "name": "remind",
     "source": "shell completion"
   },
   {

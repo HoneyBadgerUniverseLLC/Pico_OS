@@ -303,6 +303,17 @@ static void test_integrity_check(void) {
     test_sd_fail_reads(true);
     CHECK(volume_integrity_check(VOLUME_SD, NULL, &stats) != VOLUME_OK);
     test_sd_fail_reads(false);
+
+    reset_volumes();
+    char path[2 * 17 + 1] = {0};
+    for (unsigned i = 0; i < 16; ++i) {
+        strcat(path, "/D");
+        CHECK_EQ(fat_mkdir(path), FAT_OK);
+    }
+    CHECK_EQ(volume_integrity_check(VOLUME_SD, NULL, &stats), VOLUME_OK);
+    strcat(path, "/D");
+    CHECK_EQ(fat_mkdir(path), FAT_OK);
+    CHECK_EQ(volume_integrity_check(VOLUME_SD, NULL, &stats), VOLUME_ERR_LIMIT);
 }
 
 static void test_trash_restore(void) {

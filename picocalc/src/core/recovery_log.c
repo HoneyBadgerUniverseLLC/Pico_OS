@@ -48,13 +48,17 @@ static uint16_t log_capacity(uint32_t log_sectors) {
     return (uint16_t)slots;
 }
 
-static bool valid_geometry(const recovery_log_io_t *io, uint32_t log_lba, uint32_t log_sectors) {
-    if (!io || !io->read_sector || !io->write_sector) return false;
+static bool readable_geometry(const recovery_log_io_t *io, uint32_t log_lba, uint32_t log_sectors) {
+    if (!io || !io->read_sector) return false;
     if (io->media_sectors == 0) return false;
     if (log_sectors < 2 || log_sectors > RECOVERY_LOG_MAX_SECTORS) return false;
     if (log_lba >= io->media_sectors) return false;
     if (log_sectors > io->media_sectors - log_lba) return false;
     return true;
+}
+
+static bool valid_geometry(const recovery_log_io_t *io, uint32_t lba, uint32_t sectors) {
+    return readable_geometry(io, lba, sectors) && io->write_sector;
 }
 
 static bool lba_in_log(uint32_t lba, uint32_t log_lba, uint32_t log_sectors) {
@@ -122,7 +126,7 @@ typedef struct {
 static recovery_log_result_t parse_log(const recovery_log_io_t *io, uint32_t log_lba,
                                        uint32_t log_sectors, uint64_t expected_volume,
                                        parsed_log_t *out) {
-    if (!valid_geometry(io, log_lba, log_sectors)) return RECOVERY_LOG_ERR_INVALID;
+    if (!readable_geometry(io, log_lba, log_sectors)) return RECOVERY_LOG_ERR_INVALID;
     if (!io->read_sector(io->ctx, log_lba, out->header)) return RECOVERY_LOG_ERR_IO;
 
     const uint8_t *h = out->header;
@@ -170,6 +174,21 @@ static recovery_log_result_t parse_log(const recovery_log_io_t *io, uint32_t log
     }
 
     return validate_payloads(io, log_lba, out->count, out->data_crc);
+}
+
+recovery_log_result_t recovery_log_inspect(const recovery_log_io_t *io, uint32_t log_lba,
+                                           uint32_t log_sectors, uint64_t volume_id,
+                                           recovery_log_info_t *info) {
+    if (!info) return RECOVERY_LOG_ERR_INVALID;
+    *info = (recovery_log_info_t){.state = UINT8_MAX};
+    parsed_log_t parsed;
+    recovery_log_result_t result = parse_log(io, log_lba, log_sectors, volume_id, &parsed);
+    if (result == RECOVERY_LOG_OK) {
+        info->state = parsed.state;
+        info->count = parsed.count;
+        info->generation = parsed.generation;
+    }
+    return result;
 }
 
 recovery_log_result_t recovery_log_format(const recovery_log_io_t *io, uint32_t log_lba,

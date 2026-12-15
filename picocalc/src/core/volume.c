@@ -465,7 +465,9 @@ volume_result_t volume_copy_tree(volume_id_t src_volume, const char *src_path,
 
 static volume_result_t _check_tree_sd(const char *dir_path, const volume_copy_opts_t *opts,
                                       _tree_entry_t *entry, uint8_t *chunk,
-                                      volume_check_stats_t *stats) {
+                                      volume_check_stats_t *stats, unsigned depth) {
+    /* Bound recursive stack use even for cyclic directory entries. */
+    if (depth > 16u) return VOLUME_ERR_LIMIT;
     for (size_t index = 0;; index++) {
         if (_cancelled(opts)) return VOLUME_ERR_CANCELLED;
         volume_result_t vr = _sd_entry_at(dir_path, index, entry);
@@ -476,7 +478,7 @@ static volume_result_t _check_tree_sd(const char *dir_path, const volume_copy_op
         if (!_sd_join(child, sizeof child, dir_path, entry->name)) return VOLUME_ERR_TOO_LARGE;
         bool is_dir = entry->is_dir;
         if (is_dir) {
-            vr = _check_tree_sd(child, opts, entry, chunk, stats);
+            vr = _check_tree_sd(child, opts, entry, chunk, stats, depth + 1u);
             if (vr != VOLUME_OK) return vr;
             continue;
         }
@@ -538,7 +540,7 @@ volume_result_t volume_integrity_check(volume_id_t volume, const volume_copy_opt
         free(chunk);
         return VOLUME_ERR_NO_SPACE;
     }
-    volume_result_t result = _check_tree_sd("/", opts, entry, chunk, &stats);
+    volume_result_t result = _check_tree_sd("/", opts, entry, chunk, &stats, 0);
     free(chunk);
     free(entry);
     if (out) *out = stats;

@@ -97,6 +97,17 @@ typedef struct {
 
 uint32_t recovery_log_crc32(const uint8_t *data, size_t len);
 
+typedef struct {
+    uint8_t state;
+    uint16_t count;
+    uint32_t generation;
+} recovery_log_info_t;
+
+/* Read-only preflight. A writer is optional. Only use info after OK. */
+recovery_log_result_t recovery_log_inspect(const recovery_log_io_t *io, uint32_t log_lba,
+                                           uint32_t log_sectors, uint64_t volume_id,
+                                           recovery_log_info_t *info);
+
 /* Initialize an empty log region. Writes only the header sector. */
 recovery_log_result_t recovery_log_format(const recovery_log_io_t *io, uint32_t log_lba,
                                           uint32_t log_sectors, uint64_t volume_id);

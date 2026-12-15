@@ -1,3 +1,4 @@
+#include "core/jobs.h"
 #include "core/textutil.h"
 /*
  * main.c — Mellivora OS PicoCalc runtime
@@ -1095,6 +1096,53 @@ static void cmd_uname(const char *arg) {
     out_str("  Built: " __DATE__ " " __TIME__ "\n");
 }
 
+static job_queue_t reminders;
+
+static void cmd_jobs(const char *name, const char *arg) {
+    const char *p = skip_ws(arg ? arg : "");
+    if (!strcmp(name, "jobs") || !strcmp(name, "ps")) {
+        unsigned count = 0;
+        uint32_t now = sys_time_ms();
+        for (unsigned i = 0; i < JOB_CAPACITY; ++i) {
+            const reminder_t *r = &reminders.slots[i];
+            if (!r->id) continue;
+            uint32_t left = r->due - now;
+            if (left > INT32_MAX) left = 0;
+            out_fmt("%lu reminder %lus %s\n", (unsigned long)r->id,
+                    (unsigned long)((left + 999u) / 1000u), r->message);
+            ++count;
+        }
+        if (!count) out_str("No pending reminders.\n");
+        return;
+    }
+    uint32_t n = 0;
+    while (*p >= '0' && *p <= '9') {
+        unsigned digit = (unsigned)(*p++ - '0');
+        if (n > (UINT32_MAX - digit) / 10u) {
+            n = 0;
+            break;
+        }
+        n = n * 10u + digit;
+    }
+    if (!strcmp(name, "kill")) {
+        if (n && !*skip_ws(p) && job_cancel(&reminders, n)) {
+            out_str("Reminder cancelled.\n");
+            return;
+        }
+        out_str("kill: expected a pending reminder ID.\n");
+    } else {
+        if (n && (*p == ' ' || *p == '\t')) {
+            uint32_t id = job_remind(&reminders, sys_time_ms(), n, skip_ws(p));
+            if (id) {
+                out_fmt("Reminder %lu scheduled.\n", (unsigned long)id);
+                return;
+            }
+        }
+        out_str("remind: use 1-86400 seconds, 1-47 bytes of text, up to 8 jobs.\n");
+    }
+    _last_exit = 1;
+}
+
 static void cmd_version(void) {
     out_str("Satchel/OS v" PICOOS_VERSION "\n");
     out_str("Built: " __DATE__ " " __TIME__ "\n");
@@ -1877,7 +1925,36 @@ static void cmd_sdinfo(void) {
     }
 }
 
-static void cmd_sdcheck(void) {
+typedef struct {
+    uint32_t last_poll;
+    uint32_t last_progress;
+} sdcheck_poll_t;
+
+/* Called between directory entries and file chunks. Never feed the watchdog
+ * inside a blocked device read. Poll input at most every 50 ms. */
+static bool _sdcheck_cancelled(void *ctx) {
+    sdcheck_poll_t *poll = ctx;
+    uint32_t now = sys_time_ms();
+    if (now - poll->last_poll < 50u) return _interrupted;
+    poll->last_poll = now;
+    watchdog_update();
+    int key = getchar_timeout_us(0);
+    if (key < 0) key = kbd_getc();
+    if (key == 3 || key == 27 || _interrupted) return true;
+    if (now - poll->last_progress >= 5000u) {
+        poll->last_progress = now;
+        out_str(".");
+    }
+    return false;
+}
+
+static void cmd_sdcheck(const char *arg) {
+    const char *mode = skip_ws(arg ? arg : "");
+    if (*mode && strcmp(mode, "full") != 0) {
+        out_str("usage: sdcheck [full]\n");
+        _last_exit = 1;
+        return;
+    }
     uint8_t sector[512];
     sd_result_t sr = sd_init();
     if (sr != SD_OK) {
@@ -1907,11 +1984,24 @@ static void cmd_sdcheck(void) {
             return;
         }
         out_str("sdcheck: mounted FAT geometry available\n");
+        if (!*mode) {
+            out_str("Quick check only. Use sdcheck full to read all files.\n");
+            return;
+        }
+        out_str("Reading all files (Esc or Ctrl-C to cancel)\n");
+        sdcheck_poll_t poll = {sys_time_ms(), sys_time_ms()};
         volume_check_stats_t stats = {0};
-        volume_copy_opts_t opts = {.cancelled = _shell_cancelled, .cancelled_ctx = NULL};
+        volume_copy_opts_t opts = {.cancelled = _sdcheck_cancelled, .cancelled_ctx = &poll};
         volume_result_t vr = volume_integrity_check(VOLUME_SD, &opts, &stats);
+        out_str("\n");
+        if (vr == VOLUME_ERR_CANCELLED) {
+            out_str("sdcheck: cancelled, scan incomplete\n");
+            _last_exit = 1;
+            return;
+        }
         if (vr != VOLUME_OK) {
-            out_fmt("sdcheck: filesystem integrity failed: %s\n", volume_result_str(vr));
+            out_fmt("sdcheck: filesystem integrity failed: %s\n",
+                    vr == VOLUME_ERR_LIMIT ? "directory depth exceeds 16" : volume_result_str(vr));
             _last_exit = 1;
             return;
         }
@@ -2121,6 +2211,7 @@ bool sys_output_captured(void) {
     X("plan", "apps") X("samples", "apps") X("demos", "apps") X("clock", "time") X("cal", "time") \
     X("calendar", "time") X("basic", "apps") X("tcc", "apps") X("tinyc", "apps") X("script", "shell") \
     X("paint", "apps") X("sleep", "system") X("id", "system") X("true", "system") X("false", "system") \
+    X("remind", "system") X("jobs", "system") X("ps", "system") X("kill", "system") \
     X("shutdown", "system") X("halt", "system") X("poweroff", "system") X("version", "system") \
     X("stopwatch", "apps") X("timer", "apps") X("pomodoro", "apps") X("screenshot", "system") \
     X("unset", "shell") X("watch", "apps") X("diff", "apps") X("env", "shell") X("lock", "apps") \
@@ -3171,6 +3262,8 @@ static void dispatch_single_no_glob(char *line) {
     else if (!strcmp(line, "set") && arg && strchr(arg, '=')) cmd_setvar(arg);
     else if (!strcmp(line, "unset"))     cmd_unsetvar(arg);
     else if (!strcmp(line, "uname"))     cmd_uname(arg);
+    else if (!strcmp(line, "remind") || !strcmp(line, "jobs") ||
+             !strcmp(line, "ps") || !strcmp(line, "kill")) cmd_jobs(line, arg);
     else if (!strcmp(line, "version"))   cmd_version();
     else if (!strcmp(line, "uptime"))    cmd_uptime();
     else if (!strcmp(line, "date"))      cmd_date(arg);
@@ -3209,7 +3302,7 @@ static void dispatch_single_no_glob(char *line) {
     else if (!strcmp(line, "rename"))   cmd_rename(arg);
     else if (!strcmp(line, "sdinfo"))    cmd_sdinfo();
     else if (!strcmp(line, "sdread"))    cmd_sdread(arg);
-    else if (!strcmp(line, "sdcheck"))   cmd_sdcheck();
+    else if (!strcmp(line, "sdcheck"))   cmd_sdcheck(arg);
     else if (!strcmp(line, "reboot"))    cmd_reboot(arg);
     else if (!strcmp(line, "shutdown") ||
              !strcmp(line, "halt") ||
@@ -3614,6 +3707,7 @@ int main(void) {
 
     kbd_init();
     sys_sleep(20);
+    metrics_sample_battery();
     lcd_init();
     _lcd_ready = true;
     (void)ramdisk_init();
@@ -3763,6 +3857,11 @@ int main(void) {
     for (;;) {
         watchdog_update();
         metrics_heap_poll();
+        reminder_t due;
+        if (!ui_notice() && job_take_due(&reminders, sys_time_ms(), &due)) {
+            ui_notify(due.message);
+            printf("\r\nReminder %lu: %s\r\n", (unsigned long)due.id, due.message);
+        }
         audio_service_poll();
 #ifdef PICO_CYW43_SUPPORTED
         if (!core1_is_running()) net_poll();

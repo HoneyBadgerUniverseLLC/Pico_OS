@@ -938,6 +938,26 @@ static void test_stale_and_malformed(bool fat32) {
     test_sd_copy_in(active_snap);
     io_stats_t stale_stats = {0};
     recovery_log_io_t stale_io = fixture_io(&stale_stats);
+    recovery_log_io_t ro = stale_io;
+    ro.write_sector = NULL;
+    recovery_log_info_t info;
+    CHECK_EQ(recovery_log_inspect(&ro, fx.log_lba, fx.log_sectors, fx.volume_id, &info),
+             RECOVERY_LOG_OK);
+    CHECK_EQ(info.state, RECOVERY_LOG_STATE_ACTIVE);
+    CHECK_EQ(info.count, changed_count);
+    CHECK_EQ(recovery_log_inspect(&ro, fx.log_lba, fx.log_sectors, fx.volume_id ^ 1ULL, &info),
+             RECOVERY_LOG_ERR_STALE);
+    CHECK_EQ(info.state, UINT8_MAX);
+    CHECK_EQ(info.count, 0);
+    CHECK_EQ(recovery_log_recover(&ro, fx.log_lba, fx.log_sectors, fx.volume_id, NULL),
+             RECOVERY_LOG_ERR_INVALID);
+    CHECK(image_matches_disk(active_snap, bytes));
+    test_sd_copy_in(committed_snap);
+    CHECK_EQ(recovery_log_inspect(&ro, fx.log_lba, fx.log_sectors, fx.volume_id, &info),
+             RECOVERY_LOG_OK);
+    CHECK_EQ(info.state, RECOVERY_LOG_STATE_COMMITTED);
+    CHECK(image_matches_disk(committed_snap, bytes));
+    test_sd_copy_in(active_snap);
     recovery_log_report_t stale_report;
     CHECK_EQ(recovery_log_recover(&stale_io, fx.log_lba, fx.log_sectors, fx.volume_id ^ 1ULL,
                                   &stale_report),
@@ -1037,14 +1057,14 @@ static void test_stale_and_malformed(bool fat32) {
     free(scratch);
 }
 
-static void test_interrupted_recovery(void) {
+static void test_interrupted_recovery(bool fat32) {
     fat_fixture_t fx;
     memset(&fx, 0, sizeof fx);
     uint8_t old_data[REC_OLD_LEN];
     uint8_t new_data[REC_NEW_LEN];
     fill_payload(old_data, sizeof old_data, 0x55);
     fill_payload(new_data, sizeof new_data, 0xAA);
-    CHECK(fixture_begin(&fx, false, REC_LOG_SECTORS));
+    CHECK(fixture_begin(&fx, fat32, REC_LOG_SECTORS));
     size_t bytes = fixture_bytes(&fx);
     uint8_t *base = (uint8_t *)malloc(bytes);
     uint8_t *final_buf = (uint8_t *)malloc(bytes);
@@ -1075,57 +1095,48 @@ static void test_interrupted_recovery(void) {
     CHECK(changed_count >= 2);
     CHECK(make_targets_snapshot(&fx, base, final_buf, changed, changed_count, false, active_snap));
 
-    /* Fail rollback partway, then retry from saved bytes. */
-    test_sd_copy_in(active_snap);
-    test_sd_budget(1);
-    io_stats_t fail_stats = {0};
-    recovery_log_io_t fail_io = fixture_io(&fail_stats);
-    recovery_log_report_t fail_report;
-    CHECK_EQ(recovery_log_recover(&fail_io, fx.log_lba, fx.log_sectors, fx.volume_id, &fail_report),
-             RECOVERY_LOG_ERR_IO);
-    CHECK_EQ(fail_report.target_writes, 1);
-    CHECK_EQ(fail_stats.writes, 1);
-    test_sd_budget(-1);
-    test_sd_copy_out(after_fail);
-    test_sd_copy_in(after_fail);
+    /* Interrupt each rollback write, including the final log clear.
+     * Reboot from the interrupted image, then verify a second boot is read-only. */
+    for (uint32_t cut = 0; cut <= changed_count; ++cut) {
+        test_sd_copy_in(active_snap);
+        test_sd_budget((int)cut);
+        io_stats_t fail_stats = {0};
+        recovery_log_io_t fail_io = fixture_io(&fail_stats);
+        recovery_log_report_t fail_report;
+        CHECK_EQ(
+            recovery_log_recover(&fail_io, fx.log_lba, fx.log_sectors, fx.volume_id, &fail_report),
+            RECOVERY_LOG_ERR_IO);
+        CHECK_EQ(fail_report.target_writes, cut);
+        CHECK_EQ(fail_stats.writes, cut);
+        test_sd_budget(-1);
+        if (cut == 0) {
+            CHECK(image_matches_disk(active_snap, bytes));
+        }
+        test_sd_copy_out(after_fail);
+        test_sd_copy_in(after_fail);
 
-    io_stats_t retry_stats = {0};
-    recovery_log_io_t retry_io = fixture_io(&retry_stats);
-    recovery_log_report_t retry_report;
-    CHECK_EQ(
-        recovery_log_recover(&retry_io, fx.log_lba, fx.log_sectors, fx.volume_id, &retry_report),
-        RECOVERY_LOG_ROLLED_BACK);
-    CHECK_EQ(retry_report.records_applied, changed_count);
-    CHECK_EQ(retry_stats.writes, changed_count + 1u);
-    CHECK(images_match_outside_log(&fx, base, disk_start()));
-    file_state_t state = FILE_STATE_OTHER;
-    CHECK(fixture_file_state(old_data, sizeof old_data, new_data, sizeof new_data, &state));
-    CHECK_EQ(state, FILE_STATE_OLD);
-    fat_integrity_t integrity = fixture_integrity(&fx);
-    CHECK(integrity_clean(&integrity));
+        io_stats_t retry_stats = {0};
+        recovery_log_io_t retry_io = fixture_io(&retry_stats);
+        recovery_log_report_t retry_report;
+        CHECK_EQ(recovery_log_recover(&retry_io, fx.log_lba, fx.log_sectors, fx.volume_id,
+                                      &retry_report),
+                 RECOVERY_LOG_ROLLED_BACK);
+        CHECK_EQ(retry_report.records_applied, changed_count);
+        CHECK_EQ(retry_stats.writes, changed_count + 1u);
+        CHECK(images_match_outside_log(&fx, base, disk_start()));
+        file_state_t state = FILE_STATE_OTHER;
+        CHECK(fixture_file_state(old_data, sizeof old_data, new_data, sizeof new_data, &state));
+        CHECK_EQ(state, FILE_STATE_OLD);
+        fat_integrity_t integrity = fixture_integrity(&fx);
+        CHECK(integrity_clean(&integrity));
 
-    /* A zero-write failure leaves ACTIVE unchanged and a later pass works. */
-    test_sd_copy_in(active_snap);
-    test_sd_budget(0);
-    fail_stats = (io_stats_t){0};
-    fail_io = fixture_io(&fail_stats);
-    CHECK_EQ(recovery_log_recover(&fail_io, fx.log_lba, fx.log_sectors, fx.volume_id, &fail_report),
-             RECOVERY_LOG_ERR_IO);
-    CHECK_EQ(fail_stats.writes, 0);
-    test_sd_budget(-1);
-    CHECK(image_matches_disk(active_snap, bytes));
-    retry_stats = (io_stats_t){0};
-    retry_io = fixture_io(&retry_stats);
-    CHECK_EQ(
-        recovery_log_recover(&retry_io, fx.log_lba, fx.log_sectors, fx.volume_id, &retry_report),
-        RECOVERY_LOG_ROLLED_BACK);
-    CHECK(images_match_outside_log(&fx, base, disk_start()));
-    io_stats_t clean_stats = {0};
-    recovery_log_io_t clean_io = fixture_io(&clean_stats);
-    CHECK_EQ(
-        recovery_log_recover(&clean_io, fx.log_lba, fx.log_sectors, fx.volume_id, &retry_report),
-        RECOVERY_LOG_CLEAN);
-    CHECK_EQ(clean_stats.writes, 0);
+        io_stats_t clean_stats = {0};
+        recovery_log_io_t clean_io = fixture_io(&clean_stats);
+        CHECK_EQ(recovery_log_recover(&clean_io, fx.log_lba, fx.log_sectors, fx.volume_id,
+                                      &retry_report),
+                 RECOVERY_LOG_CLEAN);
+        CHECK_EQ(clean_stats.writes, 0);
+    }
 
     free(base);
     free(final_buf);
@@ -1141,5 +1152,6 @@ void test_fat_recovery(void) {
     test_full_media(true);
     test_stale_and_malformed(false);
     test_stale_and_malformed(true);
-    test_interrupted_recovery();
+    test_interrupted_recovery(false);
+    test_interrupted_recovery(true);
 }

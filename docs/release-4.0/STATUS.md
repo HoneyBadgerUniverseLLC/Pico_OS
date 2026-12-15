@@ -9,9 +9,10 @@
   3.2.1 baseline")
 - Verified ancestry: `v3.2.1` (`affcafa`) is an ancestor of `69b48de`;
   `origin/main` points at `affcafa` with no later commits.
-- Version file remains `3.2.1` until candidate qualification.
-- No flashing, physical media change, push, merge, tag or publication was
-  performed in this session.
+- VERSION supplies numeric 4.0.0 for the loader. The development firmware
+  displays Satchel/OS v4.0.0 Alpha. Physical testing began on December 15.
+- 4.0 is the final feature release. Subsequent work is limited to bug fixes
+  and necessary corrections. The alpha remains under qualification.
 
 The previous revision of this ledger carried measurements from an earlier
 worktree (`/Users/daddy/Developer/Pico-OS-4.0`) and commits not present in this
@@ -67,7 +68,7 @@ The evidence-ledger update is committed with the current increment.
 | 3.3 Core 1 documentation reconciliation | PASS | Architecture/ABI now match disabled Core 1; `core1_call()` runs inline on Core 0 |
 | 3.4 storage surface | PARTIAL | Added cancellable recursive SD copy, integrity walk, verified SD trash/restore, document associations, FAT16/FAT32 interruption-cut fixtures, an isolated bounded before-image recovery-log prototype with allocation, malformed-log and full-media tests, and verified per-document snapshots with a shell surface. FAT full-card allocation bound fixed. Production recovery integration and physical power-cut checks remain open |
 | 3.4 document snapshots | PASS (host/build) | Verified `/SNAPSHOTS/<path>/NNNN.SNP` save/list/restore/delete, byte comparisons, long names, cancellation cleanup and 32-snapshot cap in `test_volume.c`; physical checks pending |
-| 3.5 execution and services | UNTESTED | Not started |
+| 3.5 execution and services | PARTIAL | Shell reminders, jobs, ps and kill built. Foreground ownership, copies, time sync and service registry pending. |
 | 3.6 connectivity | UNTESTED | Not started |
 | 3.7 development and retro computing | UNTESTED | Not started |
 | 3.8 Burrows Micro | UNTESTED | Not started |
@@ -274,7 +275,7 @@ updated; enabling Core 1 remains deferred until measured work justifies it.
 - `volume_integrity_check()` for a read-only walk of the SD filesystem that
   lists every directory and reads every file to its recorded size, reporting
   file and byte counts; it is cancellable and never writes. RAM entries are
-  checked for consistent size and pointer availability. `sdcheck` prints the
+  checked for consistent size and pointer availability. `sdcheck full` prints the
   summary after the existing sector-0 and geometry checks.
 
 Host coverage in `test_volume.c` adds nested and long-named directory copy,
@@ -542,3 +543,74 @@ other multi-argument commands.
    (checksums, pruning or browser integration) remain optional follow-ups.
    Then rerun the host suite and all-targets before any physical power-cut
    test.
+
+## Interrupted rollback on FAT16 and FAT32 (2026-12-15)
+
+Local changes on 86073f02 exercise every write boundary during recovery,
+including failure to clear the log after all target writes. Each case retries
+from the saved image, checks the old file and volume integrity, and requires
+zero writes on the next clean boot. The host suite passed 10,960 checks.
+`make quality-check` and `make format-check` passed with LLVM 19.1.7.
+These tests simulate whole-sector failures in memory. Torn writes, physical
+power cuts and firmware integration remain open. A separate unsanitized build passed 10,584 checks.
+
+## PicoCalc alpha check, December 15, 2026
+
+Pico 2 W build 11:33:56, UF2 SHA-256
+`e5ec7dc27c25d75d4c42dcd6ca14c06d07da709b22a120dacff8521910afc39c`.
+Flash verification passed. Boot and version both showed v4.0.0 Alpha.
+At four seconds the battery gauge showed 100% and stack use was 5,544
+of 16,384 bytes. After cancelling the full scan it was 6,040 bytes.
+The keyboard controller reported zero failed polls. The quick SD check
+took 1.59 seconds. Ctrl-C interrupted the full scan and echo READY passed.
+The preceding build showed progress for five minutes without completing
+the full scan. Whole-card integrity remains unverified.
+
+All three builds passed the size gate. Host tests passed 10,981 checks.
+Quality, lint and formatting passed with Arm GNU 14.3 and LLVM 19.
+
+## Development after the alpha flash
+
+Based on 86073f0 with local changes. These changes are absent from the
+endurance image. All three targets built and passed size limits. Host
+checks reached 11,042 with zero failures after the recovery tests.
+
+- 3.4 read-only log inspection validates the header and payloads without a
+  write callback. FAT16 and FAT32 fixtures verify active and committed
+  states, stale identity rejection and unchanged disk bytes. Production
+  mount integration and torn-sector handling remain open.
+- 3.5 shell reminders use eight slots on Core 0. Tests exercise full queues,
+  ID collision after wrap, timer wrap, cancellation and slot fairness.
+  Delivery waits for the shell. No preemption or background file writes.
+- Next run make test before extending cooperative file copies. Verify
+  byte equality, input ownership, cancellation cleanup and SD removal.
+  Repeat hardware tests on a separate candidate after endurance completes.
+
+## December 15, 2026 — qualification update
+
+The owner ended the earlier Pico 2 W Alpha run after 4 h 24 min.
+From 11:35 to 15:59 Central, 265 samples included 18 quick SD checks
+and zero flagged samples. No eight-hour pass or wake cycles are claimed.
+
+A separate build of 86073f0 plus local changes including reminders passed
+all three size gates, 11,042 sanitized host checks, quality, formatting,
+lint (warnings emitted) and flasher checks. Pico 2 W UF2 data ends at
+0x10109000 exclusive, below the reserved range. SHA-256
+`defd92b529c4e9870d18bc79b81bda84461dbd7b60c23ae5493e187c8195889c`.
+
+This newer Alpha passed physical flash verification, boot, keyboard
+diagnostics, quick SD check, scan cancellation and return to prompt.
+Reminders were listed, cancelled and delivered. A 13-byte SD snapshot
+was listed and restored to another path. Readback matched the test text.
+The snapshot and both test files were removed.
+
+Open items include real keystrokes after wake, repeated boot and app
+cycles, storage interruption and rollback on expendable media, and the
+unfinished roadmap above. Full card scan incomplete. No release tag.
+
+### Hands-on testing — December 15, 2026
+
+James Temple reported “A-OK” after using the PicoCalc with the newer
+Pico 2 W Alpha identified above (SHA-256 prefix `defd92b529c4`).
+General hands-on testing passed. Individual scenarios and cycle counts
+were unspecified, so the outstanding checks above remain open.
