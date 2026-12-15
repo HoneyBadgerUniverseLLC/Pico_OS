@@ -5,6 +5,7 @@
 #include "core/kbd_core.h"
 
 #include <stddef.h>
+#include <string.h>
 
 static void _clear_repeat(kbd_state_t *s) {
     s->last_key = -1;
@@ -187,4 +188,118 @@ int kbd_core_repeat(kbd_state_t *s, uint32_t now_ms) {
         return s->last_key;
     }
     return -1;
+}
+
+static bool _try_recover(kbd_state_t *s, const kbd_io_t *io, uint32_t now_ms) {
+    if (!kbd_core_should_recover(s, now_ms) || !io->recover) return false;
+    kbd_core_prepare_recovery(s);
+    if (!io->recover(io->ctx)) return false;
+    if (s->recoveries != UINT32_MAX) s->recoveries++;
+    s->controller_ok = true;
+    return true;
+}
+
+int kbd_core_battery_decode(uint16_t raw, bool *charging) {
+    uint8_t pct = (uint8_t)(raw >> 8);
+    if (charging) *charging = (pct & 0x80u) != 0;
+    pct &= 0x7Fu;
+    return pct > 100 ? 100 : (int)pct;
+}
+
+int kbd_core_read_battery(kbd_state_t *s, const kbd_io_t *io, uint32_t now_ms, bool *charging) {
+    if (charging) *charging = false;
+    if (!s || !io || !io->read_battery) return -1;
+
+    uint16_t raw = 0;
+    int rc = -1;
+    for (int attempt = 0; attempt < KBD_CORE_READ_ATTEMPTS; ++attempt) {
+        rc = io->read_battery(io->ctx, &raw);
+        if (rc == 0) break;
+    }
+
+    if (rc != 0) {
+        kbd_core_note_transport(s, false);
+        if (_try_recover(s, io, now_ms)) {
+            for (int attempt = 0; attempt < KBD_CORE_READ_ATTEMPTS; ++attempt) {
+                rc = io->read_battery(io->ctx, &raw);
+                if (rc == 0) break;
+            }
+            if (rc == 0) s->controller_ok = true;
+        }
+    }
+    if (rc != 0) return -1;
+
+    bool ch = false;
+    int pct = kbd_core_battery_decode(raw, &ch);
+    if (charging) *charging = ch;
+    return pct;
+}
+
+bool kbd_core_write_reg(kbd_state_t *s, const kbd_io_t *io, uint32_t now_ms, uint8_t reg,
+                        uint8_t value) {
+    if (!s || !io || !io->write_reg) return false;
+    if (io->write_reg(io->ctx, reg, value) == 0) {
+        s->controller_ok = true;
+        return true;
+    }
+
+    kbd_core_note_transport(s, false);
+    if (_try_recover(s, io, now_ms) && io->write_reg(io->ctx, reg, value) == 0) {
+        s->controller_ok = true;
+        return true;
+    }
+    return false;
+}
+
+bool kbd_core_set_backlight(kbd_state_t *s, const kbd_io_t *io, uint32_t now_ms, uint8_t level,
+                            uint8_t *applied) {
+    uint8_t lcd_level = level;
+    if (lcd_level > 240) lcd_level = 240;
+    if (lcd_level > 0 && lcd_level < 16) lcd_level = 16;
+
+    bool lcd_ok = kbd_core_write_reg(s, io, now_ms, KBD_CORE_REG_LCD_BKLT, lcd_level);
+    (void)kbd_core_write_reg(s, io, now_ms, KBD_CORE_REG_KBD_BKLT, level);
+    if (lcd_ok && applied) *applied = level;
+    return lcd_ok;
+}
+
+bool kbd_core_selftest(kbd_state_t *s, const kbd_io_t *io, uint32_t now_ms, bool initialized,
+                       kbd_diagnostic_t *out) {
+    if (!out) return false;
+    memset(out, 0, sizeof *out);
+    out->key_raw = -1;
+    out->battery_raw = -1;
+    out->battery_percent = -1;
+    out->initialized = initialized;
+    if (!initialized || !s || !io) return false;
+
+    uint16_t raw = 0;
+    bool key_ok = io->read && io->read(io->ctx, &raw) == 0;
+    if (key_ok) out->key_raw = (int)raw;
+
+    bool bat_ok = io->read_battery && io->read_battery(io->ctx, &raw) == 0;
+    if (bat_ok) {
+        out->battery_raw = (int)raw;
+        out->battery_percent = kbd_core_battery_decode(raw, &out->charging);
+    }
+
+    if ((!key_ok || !bat_ok) && _try_recover(s, io, now_ms)) {
+        if (!key_ok && io->read && io->read(io->ctx, &raw) == 0) {
+            out->key_raw = (int)raw;
+            key_ok = true;
+        }
+        if (!bat_ok && io->read_battery && io->read_battery(io->ctx, &raw) == 0) {
+            out->battery_raw = (int)raw;
+            out->battery_percent = kbd_core_battery_decode(raw, &out->charging);
+            bat_ok = true;
+        }
+    }
+
+    bool ok = key_ok && bat_ok;
+    if (out->battery_percent < 0) out->charging = false;
+    kbd_core_note_transport(s, ok);
+    out->controller_ok = kbd_core_controller_ok(s);
+    out->failed_polls = kbd_core_transport_errors(s);
+    out->recoveries = kbd_core_recoveries(s);
+    return ok;
 }

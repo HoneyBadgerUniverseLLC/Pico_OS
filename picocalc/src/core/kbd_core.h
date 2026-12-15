@@ -12,7 +12,12 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "kbd.h"
+
 /* Raw controller values, see picocalc_hw.h for the wire registers. */
+#define KBD_CORE_REG_BAT 0x0Bu
+#define KBD_CORE_REG_LCD_BKLT 0x85u
+#define KBD_CORE_REG_KBD_BKLT 0x8Au
 #define KBD_CORE_STAT_PRESSED 1u
 #define KBD_CORE_CTRL_HELD 0x7E02u
 #define KBD_CORE_CTRL_RELEASE 0x7E03u
@@ -36,11 +41,15 @@
 
 /* Returns 0 and a raw register value on success, negative on transport error. */
 typedef int (*kbd_read_fn)(void *ctx, uint16_t *raw);
+typedef int (*kbd_read_battery_fn)(void *ctx, uint16_t *raw);
+typedef int (*kbd_write_reg_fn)(void *ctx, uint8_t reg, uint8_t value);
 /* Re-initializes the bus and returns true when the controller answered. */
 typedef bool (*kbd_recover_fn)(void *ctx);
 
 typedef struct {
     kbd_read_fn read;
+    kbd_read_battery_fn read_battery;
+    kbd_write_reg_fn write_reg;
     kbd_recover_fn recover;
     void *ctx;
 } kbd_io_t;
@@ -98,3 +107,27 @@ uint32_t kbd_core_recoveries(const kbd_state_t *s);
 
 /* Record the result of a transport probe outside the normal poll path. */
 void kbd_core_note_transport(kbd_state_t *s, bool ok);
+
+/* Decode the two-byte battery register. */
+int kbd_core_battery_decode(uint16_t raw, bool *charging);
+
+/*
+ * Read the battery percentage (0-100) or -1. Retries a failed transfer, then
+ * resets the bus at most once per recovery interval and retries once.
+ */
+int kbd_core_read_battery(kbd_state_t *s, const kbd_io_t *io, uint32_t now_ms, bool *charging);
+
+/* Write one controller register with bounded retry after recovery. */
+bool kbd_core_write_reg(kbd_state_t *s, const kbd_io_t *io, uint32_t now_ms, uint8_t reg,
+                        uint8_t value);
+
+/*
+ * Apply backlight brightness. Only an LCD backlight write updates *applied,
+ * so callers keep reporting the last brightness the panel accepted.
+ */
+bool kbd_core_set_backlight(kbd_state_t *s, const kbd_io_t *io, uint32_t now_ms, uint8_t level,
+                            uint8_t *applied);
+
+/* Bounded controller self-test for key and battery registers. */
+bool kbd_core_selftest(kbd_state_t *s, const kbd_io_t *io, uint32_t now_ms, bool initialized,
+                       kbd_diagnostic_t *out);

@@ -66,10 +66,11 @@ shell loop:
 | `console.c/.h` | Blocking line input shared by apps and the HAL                |
 | `audio.c/.h`   | PWM tone output on the stereo pins                            |
 | `kbd.c/.h`     | I2C1 transport for the STM32 co-processor; bus recovery; backlight and battery |
-| `core/kbd_core.c/.h` | Keyboard event decoding, bounded retries, recovery resync and repeat gating |
+| `core/kbd_core.c/.h` | Keyboard events, key/battery/backlight retries, recovery gating, resync and repeat |
+| `core/sd_core.c/.h` | Portable SD command state machine, bounded initialization and block I/O |
 | `core/volume.c/.h` | SD/RAM mount status, capacity, error mapping and cancellable cross-volume copy |
 | `lcd.c/.h`     | ILI9488 SPI driver; software framebuffer; ANSI parser          |
-| `sd.c/.h`      | Raw SPI SD-card block driver (CMD0..CMD58)                     |
+| `sd.c/.h`      | SPI SD-card transport and metrics adapter for `core/sd_core.c` |
 | `fat.c/.h`     | FAT16/FAT32 read/write (ls, mkdir, open, write, unlink)        |
 | `net.c/.h`     | TCP/UDP/DNS/NTP/HTTP and verified HTTPS over lwIP (CYW43 only) |
 | `netapps.c/.h`| User-facing network commands (`wifi`, `ping`, `ntp`, ...)      |
@@ -131,9 +132,11 @@ STM32 MCU -> I2C1 reg 0x09 -> kbd.c transport (bounded retry, bus recovery)
 
 A successful zero read means no key is held, so a lost release event stops
 repeat instead of typing forever. Repeat also requires the controller to have
-confirmed the same key within the hold window. A failed transfer is retried,
-then the bus is reset at most once per interval; the key that was down across
-the reset is swallowed so recovery cannot replay a keystroke.
+confirmed the same key within the hold window. A failed key, battery or
+backlight transfer is retried, then the bus is reset at most once per interval
+shared by all three paths; the key that was down across the reset is swallowed
+so recovery cannot replay a keystroke. The last LCD backlight brightness the
+panel accepted remains the reported value when a later write fails.
 
 ### SD / FAT pipeline
 
@@ -144,8 +147,16 @@ fat_*  -> resolve_path -> read_sector / write_sector
          dirent walk      sd_read_block / sd_write_block
                                   |
                                   v
-                         bit-banged SPI signals to SD card (CS toggled)
+                         core/sd_core.c command state machine
+                                  |
+                                  v
+                         sd.c transport + metrics (SPI/bit-bang)
 ```
+
+`core/sd_core.c` is shared by the firmware and host tests. It bounds CMD55
+failures, reinitializes the card a limited number of times, distinguishes a
+busy wait from a withheld reply, detects removal during init and block I/O,
+and feeds the watchdog during long polling loops.
 
 VFAT long-name entries are accumulated during the directory walk and
 validated against the 8.3 checksum; `resolve_path` prefers a long-name
