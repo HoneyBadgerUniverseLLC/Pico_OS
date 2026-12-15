@@ -624,6 +624,10 @@
     "source": "shell completion"
   },
   {
+    "name": "snapshot",
+    "source": "shell completion"
+  },
+  {
     "name": "sort",
     "source": "shell completion"
   },

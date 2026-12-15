@@ -359,6 +359,152 @@ static void test_trash_restore(void) {
     CHECK(fat_open("/RESTC.TXT", &probe) != FAT_OK);
 }
 
+static void test_document_snapshots(void) {
+    reset_volumes();
+    const uint8_t first[] = "first version of notes";
+    const uint8_t second[] = "second version of notes, longer than the first";
+    uint16_t id = 0;
+    uint32_t size = 0;
+    size_t count = 99;
+    CHECK_EQ(volume_snapshot_list(VOLUME_SD, "/NOTES.TXT", NULL, NULL, 0, &count), VOLUME_OK);
+    CHECK_EQ(count, 0);
+    CHECK_EQ(volume_snapshot_save(VOLUME_SD, "/MISSING.TXT", NULL, &id, &size),
+             VOLUME_ERR_NOT_FOUND);
+    CHECK_EQ(volume_snapshot_save(VOLUME_SD, "/", NULL, &id, &size), VOLUME_ERR_INVALID);
+    CHECK_EQ(volume_snapshot_save(VOLUME_RAM, "/NOTES.TXT", NULL, &id, &size),
+             VOLUME_ERR_UNSUPPORTED);
+    CHECK_EQ(volume_snapshot_save(VOLUME_SD, "/SNAPSHOTS/X.TXT", NULL, &id, &size),
+             VOLUME_ERR_INVALID);
+    CHECK_EQ(volume_snapshot_save(VOLUME_SD, "/snapshots/X.TXT", NULL, &id, &size),
+             VOLUME_ERR_INVALID);
+    CHECK_EQ(volume_snapshot_save(VOLUME_SD, "/A/../B.TXT", NULL, &id, &size), VOLUME_ERR_INVALID);
+    CHECK_EQ(volume_snapshot_list(VOLUME_COUNT, "/NOTES.TXT", NULL, NULL, 0, &count),
+             VOLUME_ERR_INVALID);
+    CHECK_EQ(fat_mkdir("/DIR"), FAT_OK);
+    CHECK_EQ(volume_snapshot_save(VOLUME_SD, "/DIR", NULL, &id, &size), VOLUME_ERR_UNSUPPORTED);
+
+    CHECK_EQ(fat_create("/NOTES.TXT", first, sizeof first), FAT_OK);
+    CHECK_EQ(volume_snapshot_save(VOLUME_SD, "/NOTES.TXT", NULL, &id, &size), VOLUME_OK);
+    CHECK_EQ(id, 1);
+    CHECK_EQ(size, sizeof first);
+    uint8_t buf[128];
+    size_t got = 0;
+    read_sd_file("/SNAPSHOTS/NOTES.TXT/0001.SNP", buf, sizeof buf, &got);
+    CHECK_EQ(got, sizeof first);
+    CHECK(memcmp(buf, first, sizeof first) == 0);
+
+    CHECK_EQ(fat_write_atomic("/NOTES.TXT", second, sizeof second), FAT_OK);
+    CHECK_EQ(volume_snapshot_save(VOLUME_SD, "/NOTES.TXT", NULL, &id, &size), VOLUME_OK);
+    CHECK_EQ(id, 2);
+    CHECK_EQ(size, sizeof second);
+
+    volume_snapshot_info_t list[4] = {0};
+    CHECK_EQ(volume_snapshot_list(VOLUME_SD, "/NOTES.TXT", NULL, list, 4, &count), VOLUME_OK);
+    CHECK_EQ(count, 2);
+    CHECK_EQ(list[0].id, 1);
+    CHECK_EQ(list[0].size, sizeof first);
+    CHECK_EQ(list[1].id, 2);
+    CHECK_EQ(list[1].size, sizeof second);
+    CHECK_EQ(volume_snapshot_list(VOLUME_SD, "/NOTES.TXT", NULL, list, 1, &count),
+             VOLUME_ERR_TOO_LARGE);
+    CHECK_EQ(count, 2);
+    CHECK_EQ(volume_snapshot_list(VOLUME_SD, "/NOTES.TXT", NULL, NULL, 0, &count), VOLUME_OK);
+    CHECK_EQ(count, 2);
+
+    CHECK_EQ(volume_snapshot_restore(VOLUME_SD, "/NOTES.TXT", 1, "/RESTORED.TXT", NULL), VOLUME_OK);
+    read_sd_file("/RESTORED.TXT", buf, sizeof buf, &got);
+    CHECK_EQ(got, sizeof first);
+    CHECK(memcmp(buf, first, sizeof first) == 0);
+    fat_file_t probe;
+    CHECK_EQ(fat_open("/SNAPSHOTS/NOTES.TXT/0001.SNP", &probe), FAT_OK);
+    CHECK_EQ(volume_snapshot_restore(VOLUME_SD, "/NOTES.TXT", 1, "/RESTORED.TXT", NULL),
+             VOLUME_ERR_EXISTS);
+    CHECK_EQ(volume_snapshot_restore(VOLUME_SD, "/NOTES.TXT", 99, "/NOPE.TXT", NULL),
+             VOLUME_ERR_NOT_FOUND);
+    CHECK_EQ(volume_snapshot_restore(VOLUME_SD, "/NOTES.TXT", 0, "/NOPE.TXT", NULL),
+             VOLUME_ERR_INVALID);
+    CHECK_EQ(volume_snapshot_restore(VOLUME_SD, "/NOTES.TXT", 1, "/SNAPSHOTS/X.TXT", NULL),
+             VOLUME_ERR_INVALID);
+    CHECK_EQ(volume_snapshot_restore(VOLUME_SD, "/NOTES.TXT", 1, "/snapshots/X.TXT", NULL),
+             VOLUME_ERR_INVALID);
+    CHECK_EQ(volume_snapshot_restore(VOLUME_RAM, "/NOTES.TXT", 1, "/X.TXT", NULL),
+             VOLUME_ERR_UNSUPPORTED);
+    CHECK_EQ(volume_snapshot_restore(VOLUME_SD, "/NOTES.TXT", 1, "/DIR", NULL), VOLUME_ERR_EXISTS);
+
+    CHECK_EQ(fat_mkdir("/My Folder"), FAT_OK);
+    CHECK_EQ(fat_create("/My Folder/My Document.txt", first, sizeof first), FAT_OK);
+    CHECK_EQ(volume_snapshot_save(VOLUME_SD, "/My Folder/My Document.txt", NULL, &id, &size),
+             VOLUME_OK);
+    CHECK_EQ(id, 1);
+    read_sd_file("/SNAPSHOTS/My Folder/My Document.txt/0001.SNP", buf, sizeof buf, &got);
+    CHECK_EQ(got, sizeof first);
+    CHECK(memcmp(buf, first, sizeof first) == 0);
+    CHECK_EQ(volume_snapshot_restore(VOLUME_SD, "/My Folder/My Document.txt", 1,
+                                     "/My Folder/Restored copy.txt", NULL),
+             VOLUME_OK);
+    read_sd_file("/My Folder/Restored copy.txt", buf, sizeof buf, &got);
+    CHECK_EQ(got, sizeof first);
+    CHECK(memcmp(buf, first, sizeof first) == 0);
+
+    CHECK_EQ(fat_create("/EMPTY.TXT", NULL, 0), FAT_OK);
+    CHECK_EQ(volume_snapshot_save(VOLUME_SD, "/EMPTY.TXT", NULL, &id, &size), VOLUME_OK);
+    CHECK_EQ(id, 1);
+    CHECK_EQ(size, 0);
+    CHECK_EQ(fat_open("/SNAPSHOTS/EMPTY.TXT/0001.SNP", &probe), FAT_OK);
+    CHECK_EQ(probe.size, 0);
+    CHECK_EQ(volume_snapshot_restore(VOLUME_SD, "/EMPTY.TXT", 1, "/EMPTY2.TXT", NULL), VOLUME_OK);
+    CHECK_EQ(fat_open("/EMPTY2.TXT", &probe), FAT_OK);
+    CHECK_EQ(probe.size, 0);
+
+    CHECK_EQ(volume_snapshot_delete(VOLUME_SD, "/NOTES.TXT", 1, NULL), VOLUME_OK);
+    CHECK(fat_open("/SNAPSHOTS/NOTES.TXT/0001.SNP", &probe) != FAT_OK);
+    CHECK_EQ(volume_snapshot_delete(VOLUME_SD, "/NOTES.TXT", 1, NULL), VOLUME_ERR_NOT_FOUND);
+    CHECK_EQ(volume_snapshot_delete(VOLUME_SD, "/NOTES.TXT", 0, NULL), VOLUME_ERR_INVALID);
+    CHECK_EQ(fat_open("/NOTES.TXT", &probe), FAT_OK);
+    CHECK_EQ(probe.size, sizeof second);
+    CHECK_EQ(volume_snapshot_list(VOLUME_SD, "/NOTES.TXT", NULL, list, 4, &count), VOLUME_OK);
+    CHECK_EQ(count, 1);
+    CHECK_EQ(list[0].id, 2);
+    CHECK_EQ(volume_snapshot_save(VOLUME_SD, "/NOTES.TXT", NULL, &id, &size), VOLUME_OK);
+    CHECK_EQ(id, 3);
+    CHECK_EQ(volume_snapshot_list(VOLUME_SD, "/NOTES.TXT", NULL, list, 4, &count), VOLUME_OK);
+    CHECK_EQ(count, 2);
+    CHECK_EQ(list[0].id, 2);
+    CHECK_EQ(list[1].id, 3);
+
+    int allowed = 3;
+    volume_copy_opts_t opts = {.cancelled = cancel_now, .cancelled_ctx = &allowed};
+    CHECK_EQ(volume_snapshot_save(VOLUME_SD, "/NOTES.TXT", &opts, &id, &size),
+             VOLUME_ERR_CANCELLED);
+    CHECK_EQ(id, 0);
+    CHECK_EQ(volume_snapshot_list(VOLUME_SD, "/NOTES.TXT", NULL, list, 4, &count), VOLUME_OK);
+    CHECK_EQ(count, 2);
+    CHECK(fat_open("/SNAPSHOTS/NOTES.TXT/0004.SNP", &probe) != FAT_OK);
+    allowed = 0;
+    CHECK_EQ(volume_snapshot_restore(VOLUME_SD, "/NOTES.TXT", 2, "/RESTORED2.TXT", &opts),
+             VOLUME_ERR_CANCELLED);
+    CHECK(fat_open("/RESTORED2.TXT", &probe) != FAT_OK);
+    allowed = 0;
+    CHECK_EQ(volume_snapshot_delete(VOLUME_SD, "/NOTES.TXT", 2, &opts), VOLUME_ERR_CANCELLED);
+    CHECK_EQ(fat_open("/SNAPSHOTS/NOTES.TXT/0002.SNP", &probe), FAT_OK);
+    allowed = 0;
+    CHECK_EQ(volume_snapshot_list(VOLUME_SD, "/NOTES.TXT", &opts, list, 4, &count),
+             VOLUME_ERR_CANCELLED);
+
+    reset_volumes();
+    CHECK_EQ(fat_create("/LIM.TXT", payload, sizeof payload), FAT_OK);
+    for (unsigned i = 0; i < VOLUME_SNAPSHOT_LIMIT; i++) {
+        CHECK_EQ(volume_snapshot_save(VOLUME_SD, "/LIM.TXT", NULL, &id, &size), VOLUME_OK);
+        CHECK_EQ(id, i + 1);
+    }
+    CHECK_EQ(volume_snapshot_save(VOLUME_SD, "/LIM.TXT", NULL, &id, &size), VOLUME_ERR_LIMIT);
+    CHECK_EQ(volume_snapshot_list(VOLUME_SD, "/LIM.TXT", NULL, NULL, 0, &count), VOLUME_OK);
+    CHECK_EQ(count, VOLUME_SNAPSHOT_LIMIT);
+    CHECK_EQ(volume_snapshot_delete(VOLUME_SD, "/LIM.TXT", 1, NULL), VOLUME_OK);
+    CHECK_EQ(volume_snapshot_save(VOLUME_SD, "/LIM.TXT", NULL, &id, &size), VOLUME_OK);
+    CHECK_EQ(id, VOLUME_SNAPSHOT_LIMIT + 1u);
+}
+
 void test_volume(void) {
     test_volume_query();
     test_volume_parse_path();
@@ -370,4 +516,5 @@ void test_volume(void) {
     test_copy_tree();
     test_integrity_check();
     test_trash_restore();
+    test_document_snapshots();
 }

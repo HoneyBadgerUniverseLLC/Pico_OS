@@ -69,7 +69,7 @@ shell loop:
 | `kbd.c/.h`     | I2C1 transport for the STM32 co-processor; bus recovery; backlight and battery |
 | `core/kbd_core.c/.h` | Keyboard events, key/battery/backlight retries, recovery gating, resync and repeat |
 | `core/sd_core.c/.h` | Portable SD command state machine, bounded initialization and block I/O |
-| `core/volume.c/.h` | SD/RAM mount status, capacity, error mapping and cancellable cross-volume copy |
+| `core/volume.c/.h` | SD/RAM mount status, capacity, error mapping, cross-volume copy, trash and document snapshots |
 | `core/runstats.c/.h` | Stack high-water painting/scanning and heap low-water tracking |
 | `lcd.c/.h`     | ILI9488 SPI driver; software framebuffer; ANSI parser          |
 | `sd.c/.h`      | SPI SD-card transport and metrics adapter for `core/sd_core.c` |
@@ -267,6 +267,7 @@ Persistent shell and app state is stored on the SD card when it is mounted:
 | `/themes/NAME.thm` | User palettes loaded at boot              |
 | `/CA.CRT`        | PEM certificate authority for HTTPS         |
 | `/RECENTS.TXT`   | Recently launched apps, newest first        |
+| `/SNAPSHOTS/<path>/NNNN.SNP` | Per-document snapshots mirrored by source path |
 
 The shell can run without an SD card, but persistence and storage-backed
 apps are unavailable until a card is mounted. Saved networks use AES-256-GCM authenticated encryption in onboard flash, with the key stored on the same device. This reduces exposure through the SD card but does not protect against full flash extraction or untrusted native code. Legacy /WIFI.CFG is migrated when possible; old cards, deleted sectors and backups may still contain readable passwords. Backups preserve any remaining legacy file. Backup snapshots use a `FORMAT.TXT` version marker

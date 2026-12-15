@@ -62,6 +62,10 @@ For the user-friendly tour, see [USER_GUIDE.md](USER_GUIDE.md).
 | `rm [-rRf] <path>`           | Remove file (or recursively for directories)         |
 | `trash <path>`               | Move an SD file safely into `/TRASH` with byte verification |
 | `restore <name> <dest>`      | Restore `/TRASH/<name>` to a new destination         |
+| `snapshot save <file>`       | Save a byte-verified copy under `/SNAPSHOTS` mirroring the file path |
+| `snapshot list <file>`       | List snapshots for an SD file                        |
+| `snapshot restore <file> <id> <dest>` | Restore a snapshot to a new destination without overwriting |
+| `snapshot delete <file> <id>` | Delete one snapshot without modifying the source file |
 | `cp [-r] <src> <dst>`        | Copy a file or directory recursively; refuses existing destinations; `ram:NAME` for RAM |
 | `mv <src> <dst>`             | Move a file; works across SD and `ram:NAME` disks     |
 | `rename <old> <new>`         | Rename within the same directory                     |

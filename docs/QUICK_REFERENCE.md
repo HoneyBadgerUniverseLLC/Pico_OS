@@ -70,6 +70,7 @@ Use this page for command syntax at a glance. The
 | `rm` | `rm [-rRf] PATH` |
 | `trash` | `trash PATH` (move a file to `/TRASH` with verification) |
 | `restore` | `restore NAME DEST` (restore a `/TRASH` file) |
+| `snapshot` | `snapshot save\|list FILE`, `snapshot restore FILE ID DEST`, `snapshot delete FILE ID` |
 | `cp` | `cp [-r] SRC DST` (recursive directories, refuses existing destinations; `ram:NAME` selects the RAM disk) |
 | `mv` | `mv SRC DST` (streams across directories and RAM/SD) |
 | `rename` | `rename OLD NEW` |

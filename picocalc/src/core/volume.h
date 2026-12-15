@@ -16,6 +16,8 @@
 #include <stdint.h>
 
 #define VOLUME_PATH_MAX 128
+#define VOLUME_SNAPSHOT_DIR "/SNAPSHOTS"
+#define VOLUME_SNAPSHOT_LIMIT 32u
 
 typedef enum {
     VOLUME_SD = 0,
@@ -35,6 +37,7 @@ typedef enum {
     VOLUME_ERR_CANCELLED = -8,
     VOLUME_ERR_READ_ONLY = -9,
     VOLUME_ERR_UNSUPPORTED = -10,
+    VOLUME_ERR_LIMIT = -11,
 } volume_result_t;
 
 typedef struct {
@@ -118,3 +121,31 @@ volume_result_t volume_trash(volume_id_t volume, const char *path, const volume_
  */
 volume_result_t volume_restore(volume_id_t volume, const char *trash_name, const char *destination,
                                const volume_copy_opts_t *opts);
+
+typedef struct {
+    uint16_t id;
+    uint32_t size;
+} volume_snapshot_info_t;
+
+/*
+ * User document snapshots. Snapshots live under /SNAPSHOTS mirroring the
+ * source path: /A/B.TXT is stored as /SNAPSHOTS/A/B.TXT/0001.SNP. Only SD
+ * files are supported and up to VOLUME_SNAPSHOT_LIMIT snapshots are kept per
+ * document. The copy is compared byte-for-byte before the snapshot is kept.
+ */
+volume_result_t volume_snapshot_save(volume_id_t volume, const char *path,
+                                     const volume_copy_opts_t *opts, uint16_t *id_out,
+                                     uint32_t *size_out);
+
+/* List snapshot ids and sizes in ascending id order. Missing history is empty. */
+volume_result_t volume_snapshot_list(volume_id_t volume, const char *path,
+                                     const volume_copy_opts_t *opts, volume_snapshot_info_t *out,
+                                     size_t cap, size_t *count_out);
+
+/* Restore a snapshot to a new destination; the snapshot is kept. */
+volume_result_t volume_snapshot_restore(volume_id_t volume, const char *path, uint16_t id,
+                                        const char *destination, const volume_copy_opts_t *opts);
+
+/* Delete one snapshot entry. The source document is not modified. */
+volume_result_t volume_snapshot_delete(volume_id_t volume, const char *path, uint16_t id,
+                                       const volume_copy_opts_t *opts);

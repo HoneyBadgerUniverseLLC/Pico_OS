@@ -102,6 +102,8 @@ const char *volume_result_str(volume_result_t result) {
         return "volume is read-only";
     case VOLUME_ERR_UNSUPPORTED:
         return "unsupported operation";
+    case VOLUME_ERR_LIMIT:
+        return "snapshot limit reached";
     default:
         return "unknown error";
     }
@@ -665,4 +667,268 @@ volume_result_t volume_restore(volume_id_t volume, const char *trash_name, const
         return _from_fat(ur);
     }
     return VOLUME_OK;
+}
+
+/* ------------------------------------------------------------------
+ * User document snapshots
+ * ------------------------------------------------------------------ */
+
+typedef struct {
+    uint16_t ids[VOLUME_SNAPSHOT_LIMIT];
+    uint32_t sizes[VOLUME_SNAPSHOT_LIMIT];
+    size_t count;
+    bool overflow;
+} _snapshot_list_t;
+
+static bool _ascii_ci_equal(const char *a, const char *b, size_t len) {
+    for (size_t i = 0; i < len; i++) {
+        char ca = a[i];
+        char cb = b[i];
+        if (ca >= 'A' && ca <= 'Z') ca = (char)(ca + 'a' - 'A');
+        if (cb >= 'A' && cb <= 'Z') cb = (char)(cb + 'a' - 'A');
+        if (ca != cb) return false;
+    }
+    return true;
+}
+
+static bool _is_inside_ci(const char *path, const char *root) {
+    size_t len = strlen(root);
+    while (len > 1 && root[len - 1] == '/')
+        len--;
+    if (strlen(path) < len || !_ascii_ci_equal(path, root, len)) return false;
+    return path[len] == '\0' || path[len] == '/';
+}
+
+static bool _valid_snapshot_doc_path(const char *path) {
+    if (!path || path[0] != '/' || path[1] == '\0') return false;
+    if (_is_inside_ci(path, VOLUME_SNAPSHOT_DIR)) return false;
+
+    const char *p = path + 1;
+    while (*p) {
+        const char *start = p;
+        while (*p && *p != '/')
+            p++;
+        size_t len = (size_t)(p - start);
+        if (len == 0) return false;
+        if ((len == 1 && start[0] == '.') || (len == 2 && start[0] == '.' && start[1] == '.'))
+            return false;
+        if (*p == '/') {
+            p++;
+            if (*p == '\0' || *p == '/') return false;
+        }
+    }
+    return true;
+}
+
+static bool _snapshot_dir_path(const char *doc_path, char *out, size_t cap) {
+    int n = snprintf(out, cap, "%s%s", VOLUME_SNAPSHOT_DIR, doc_path);
+    return n > 0 && (size_t)n < cap;
+}
+
+static bool _snapshot_file_path(const char *dir_path, uint16_t id, char *out, size_t cap) {
+    if (id == 0 || id > 9999u) return false;
+    int n = snprintf(out, cap, "%s/%04u.SNP", dir_path, (unsigned)id);
+    return n > 0 && (size_t)n < cap;
+}
+
+static volume_result_t _ensure_sd_dirs(const char *dir_path) {
+    char partial[VOLUME_TREE_PATH_MAX];
+    size_t len = strlen(dir_path);
+    if (len == 0 || len >= sizeof partial || dir_path[0] != '/') return VOLUME_ERR_INVALID;
+    for (size_t i = 1; i <= len; i++) {
+        if (i != len && dir_path[i] != '/') continue;
+        memcpy(partial, dir_path, i);
+        partial[i] = '\0';
+        fat_result_t r = fat_is_dir(partial);
+        if (r == FAT_OK) continue;
+        if (r == FAT_ERR_NOTFILE) return VOLUME_ERR_EXISTS;
+        if (r != FAT_ERR_NOTFOUND) return _from_fat(r);
+        r = fat_mkdir(partial);
+        if (r != FAT_OK) return _from_fat(r);
+    }
+    return VOLUME_OK;
+}
+
+static bool _snapshot_id_from_name(const char *name, uint16_t *id) {
+    if (!name || strlen(name) != 8 || name[4] != '.' || name[5] != 'S' || name[6] != 'N' ||
+        name[7] != 'P')
+        return false;
+    unsigned value = 0;
+    for (int i = 0; i < 4; i++) {
+        if (name[i] < '0' || name[i] > '9') return false;
+        value = value * 10u + (unsigned)(name[i] - '0');
+    }
+    if (value == 0 || value > 9999u) return false;
+    *id = (uint16_t)value;
+    return true;
+}
+
+static void _snapshot_list_cb(const char *short_name, const char *long_name, uint32_t size,
+                              bool is_dir, void *ctx) {
+    (void)long_name;
+    _snapshot_list_t *list = (_snapshot_list_t *)ctx;
+    if (is_dir) return;
+    uint16_t id = 0;
+    if (!_snapshot_id_from_name(short_name, &id)) return;
+    if (list->count >= VOLUME_SNAPSHOT_LIMIT) {
+        list->overflow = true;
+        return;
+    }
+    list->ids[list->count] = id;
+    list->sizes[list->count] = size;
+    list->count++;
+}
+
+static void _snapshot_sort(_snapshot_list_t *list) {
+    for (size_t i = 1; i < list->count; i++) {
+        uint16_t id = list->ids[i];
+        uint32_t size = list->sizes[i];
+        size_t j = i;
+        while (j > 0 && list->ids[j - 1] > id) {
+            list->ids[j] = list->ids[j - 1];
+            list->sizes[j] = list->sizes[j - 1];
+            j--;
+        }
+        list->ids[j] = id;
+        list->sizes[j] = size;
+    }
+}
+
+static volume_result_t _snapshot_scan(const char *dir_path, _snapshot_list_t *list) {
+    memset(list, 0, sizeof *list);
+    fat_result_t r = fat_ls_ex(dir_path, _snapshot_list_cb, list);
+    if (r == FAT_ERR_NOTFOUND) return VOLUME_OK;
+    if (r == FAT_ERR_NOTFILE) return VOLUME_ERR_INVALID;
+    if (r != FAT_OK) return _from_fat(r);
+    _snapshot_sort(list);
+    return VOLUME_OK;
+}
+
+volume_result_t volume_snapshot_save(volume_id_t volume, const char *path,
+                                     const volume_copy_opts_t *opts, uint16_t *id_out,
+                                     uint32_t *size_out) {
+    if (id_out) *id_out = 0;
+    if (size_out) *size_out = 0;
+    if (volume >= VOLUME_COUNT) return VOLUME_ERR_INVALID;
+    if (volume != VOLUME_SD) return VOLUME_ERR_UNSUPPORTED;
+    if (!_valid_snapshot_doc_path(path)) return VOLUME_ERR_INVALID;
+    if (_cancelled(opts)) return VOLUME_ERR_CANCELLED;
+
+    if (fat_is_dir(path) == FAT_OK) return VOLUME_ERR_UNSUPPORTED;
+    fat_file_t source;
+    fat_result_t sr = fat_open(path, &source);
+    if (sr != FAT_OK) return _from_fat(sr);
+
+    char dir_path[VOLUME_TREE_PATH_MAX];
+    if (!_snapshot_dir_path(path, dir_path, sizeof dir_path)) return VOLUME_ERR_TOO_LARGE;
+
+    _snapshot_list_t list;
+    volume_result_t vr = _snapshot_scan(dir_path, &list);
+    if (vr != VOLUME_OK) return vr;
+    if (list.overflow || list.count >= VOLUME_SNAPSHOT_LIMIT) return VOLUME_ERR_LIMIT;
+
+    uint16_t next = 1;
+    if (list.count) next = (uint16_t)(list.ids[list.count - 1] + 1u);
+    if (next == 0 || next > 9999u) return VOLUME_ERR_LIMIT;
+
+    char snap_path[VOLUME_TREE_PATH_MAX];
+    if (!_snapshot_file_path(dir_path, next, snap_path, sizeof snap_path))
+        return VOLUME_ERR_TOO_LARGE;
+
+    vr = _ensure_sd_dirs(dir_path);
+    if (vr != VOLUME_OK) return vr;
+    if (_cancelled(opts)) return VOLUME_ERR_CANCELLED;
+
+    vr = volume_copy_file(VOLUME_SD, path, VOLUME_SD, snap_path, opts);
+    if (vr != VOLUME_OK) return vr;
+    vr = _sd_compare_files(path, snap_path, opts);
+    if (vr != VOLUME_OK) {
+        (void)fat_unlink(snap_path);
+        return vr;
+    }
+    if (id_out) *id_out = next;
+    if (size_out) *size_out = source.size;
+    return VOLUME_OK;
+}
+
+volume_result_t volume_snapshot_list(volume_id_t volume, const char *path,
+                                     const volume_copy_opts_t *opts, volume_snapshot_info_t *out,
+                                     size_t cap, size_t *count_out) {
+    if (count_out) *count_out = 0;
+    if (volume >= VOLUME_COUNT) return VOLUME_ERR_INVALID;
+    if (volume != VOLUME_SD) return VOLUME_ERR_UNSUPPORTED;
+    if (!_valid_snapshot_doc_path(path)) return VOLUME_ERR_INVALID;
+    if (_cancelled(opts)) return VOLUME_ERR_CANCELLED;
+
+    char dir_path[VOLUME_TREE_PATH_MAX];
+    if (!_snapshot_dir_path(path, dir_path, sizeof dir_path)) return VOLUME_ERR_TOO_LARGE;
+    _snapshot_list_t list;
+    volume_result_t vr = _snapshot_scan(dir_path, &list);
+    if (vr != VOLUME_OK) return vr;
+    if (_cancelled(opts)) return VOLUME_ERR_CANCELLED;
+    if (count_out) *count_out = list.count;
+
+    size_t take = 0;
+    if (out && cap > 0) {
+        take = list.count < cap ? list.count : cap;
+        for (size_t i = 0; i < take; i++) {
+            out[i].id = list.ids[i];
+            out[i].size = list.sizes[i];
+        }
+    }
+    if (list.overflow) return VOLUME_ERR_LIMIT;
+    if (out && cap < list.count) return VOLUME_ERR_TOO_LARGE;
+    return VOLUME_OK;
+}
+
+volume_result_t volume_snapshot_restore(volume_id_t volume, const char *path, uint16_t id,
+                                        const char *destination, const volume_copy_opts_t *opts) {
+    if (volume >= VOLUME_COUNT) return VOLUME_ERR_INVALID;
+    if (volume != VOLUME_SD) return VOLUME_ERR_UNSUPPORTED;
+    if (!_valid_snapshot_doc_path(path) || !_valid_snapshot_doc_path(destination))
+        return VOLUME_ERR_INVALID;
+    if (id == 0 || id > 9999u) return VOLUME_ERR_INVALID;
+    if (_cancelled(opts)) return VOLUME_ERR_CANCELLED;
+
+    char dir_path[VOLUME_TREE_PATH_MAX];
+    char snap_path[VOLUME_TREE_PATH_MAX];
+    if (!_snapshot_dir_path(path, dir_path, sizeof dir_path) ||
+        !_snapshot_file_path(dir_path, id, snap_path, sizeof snap_path))
+        return VOLUME_ERR_TOO_LARGE;
+
+    fat_file_t snapshot;
+    fat_result_t sr = fat_open(snap_path, &snapshot);
+    if (sr != FAT_OK) return _from_fat(sr);
+    if (fat_is_dir(destination) == FAT_OK) return VOLUME_ERR_EXISTS;
+
+    volume_result_t vr = volume_copy_file(VOLUME_SD, snap_path, VOLUME_SD, destination, opts);
+    if (vr != VOLUME_OK) return vr;
+    vr = _sd_compare_files(snap_path, destination, opts);
+    if (vr != VOLUME_OK) {
+        (void)fat_unlink(destination);
+        return vr;
+    }
+    return VOLUME_OK;
+}
+
+volume_result_t volume_snapshot_delete(volume_id_t volume, const char *path, uint16_t id,
+                                       const volume_copy_opts_t *opts) {
+    if (volume >= VOLUME_COUNT) return VOLUME_ERR_INVALID;
+    if (volume != VOLUME_SD) return VOLUME_ERR_UNSUPPORTED;
+    if (!_valid_snapshot_doc_path(path)) return VOLUME_ERR_INVALID;
+    if (id == 0 || id > 9999u) return VOLUME_ERR_INVALID;
+    if (_cancelled(opts)) return VOLUME_ERR_CANCELLED;
+
+    char dir_path[VOLUME_TREE_PATH_MAX];
+    char snap_path[VOLUME_TREE_PATH_MAX];
+    if (!_snapshot_dir_path(path, dir_path, sizeof dir_path) ||
+        !_snapshot_file_path(dir_path, id, snap_path, sizeof snap_path))
+        return VOLUME_ERR_TOO_LARGE;
+
+    if (fat_is_dir(snap_path) == FAT_OK) return VOLUME_ERR_INVALID;
+    fat_file_t snapshot;
+    fat_result_t sr = fat_open(snap_path, &snapshot);
+    if (sr != FAT_OK) return _from_fat(sr);
+    if (_cancelled(opts)) return VOLUME_ERR_CANCELLED;
+    return _from_fat(fat_unlink(snap_path));
 }

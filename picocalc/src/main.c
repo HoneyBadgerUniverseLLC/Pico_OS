@@ -943,6 +943,9 @@ static void cmd_help(const char *arg) {
         out_str("  rm [-rf] <path>     Remove file or directory\n");
         out_str("  trash <path>        Move a file to /TRASH safely\n");
         out_str("  restore <name> DST  Restore a /TRASH file to DST\n");
+        out_str("  snapshot save|list <file>                Save/list document snapshots\n");
+        out_str("  snapshot restore <file> <id> <dest>      Restore a snapshot copy\n");
+        out_str("  snapshot delete <file> <id>              Delete a snapshot\n");
         out_str("  cp [-r] SRC DST     Copy file or directory recursively\n");
         out_str("  mv SRC DST          Move or rename\n");
         out_str("  stat <path>         File info\n");
@@ -1439,6 +1442,130 @@ static void cmd_restore(const char *arg) {
         return;
     }
     out_fmt("restore: /TRASH/%s -> %s\n", name, destination);
+}
+
+static bool _parse_snapshot_id(const char *text, uint16_t *out) {
+    if (!text || !*text) return false;
+    unsigned value = 0;
+    for (const char *p = text; *p; p++) {
+        if (!isdigit((unsigned char)*p)) return false;
+        value = value * 10u + (unsigned)(*p - '0');
+        if (value > 9999u) return false;
+    }
+    if (value == 0) return false;
+    *out = (uint16_t)value;
+    return true;
+}
+
+static void _snapshot_usage(void) {
+    out_str("usage: snapshot save|list <file>\n");
+    out_str("       snapshot restore <file> <id> <dest>\n");
+    out_str("       snapshot delete <file> <id>\n");
+}
+
+static void cmd_snapshot(const char *arg) {
+    if (!_fat_mounted) { out_str("Not mounted. Run 'mount' first.\n"); _last_exit = 1; return; }
+    char action[16];
+    char file_tok[CWD_MAX];
+    const char *rest = next_token(arg, action, sizeof action);
+    rest = next_token(rest, file_tok, sizeof file_tok);
+    if (!*action || !*file_tok) {
+        _snapshot_usage();
+        return;
+    }
+    volume_copy_opts_t opts = {.cancelled = _shell_cancelled, .cancelled_ctx = NULL};
+    char abs_src[CWD_MAX];
+    resolve_abs(file_tok, abs_src);
+
+    if (!strcmp(action, "save")) {
+        char extra[8];
+        if (*next_token(rest, extra, sizeof extra)) {
+            _snapshot_usage();
+            return;
+        }
+        uint16_t id = 0;
+        uint32_t size = 0;
+        volume_result_t vr = volume_snapshot_save(VOLUME_SD, abs_src, &opts, &id, &size);
+        if (vr != VOLUME_OK) {
+            out_fmt("snapshot: %s\n", volume_result_str(vr));
+            _last_exit = 1;
+            return;
+        }
+        out_fmt("snapshot: %s saved as #%04u (%lu bytes)\n", abs_src, (unsigned)id,
+                (unsigned long)size);
+        return;
+    }
+
+    if (!strcmp(action, "list")) {
+        char extra[8];
+        if (*next_token(rest, extra, sizeof extra)) {
+            _snapshot_usage();
+            return;
+        }
+        volume_snapshot_info_t list[VOLUME_SNAPSHOT_LIMIT];
+        size_t count = 0;
+        volume_result_t vr =
+            volume_snapshot_list(VOLUME_SD, abs_src, &opts, list, VOLUME_SNAPSHOT_LIMIT, &count);
+        if (vr != VOLUME_OK) {
+            out_fmt("snapshot: %s\n", volume_result_str(vr));
+            _last_exit = 1;
+            return;
+        }
+        if (count == 0) {
+            out_fmt("snapshot: no snapshots for %s\n", abs_src);
+            return;
+        }
+        out_fmt("snapshot: %s (%lu)\n", abs_src, (unsigned long)count);
+        for (size_t i = 0; i < count; i++)
+            out_fmt("  #%04u  %lu bytes\n", (unsigned)list[i].id, (unsigned long)list[i].size);
+        return;
+    }
+
+    if (strcmp(action, "restore") != 0 && strcmp(action, "delete") != 0) {
+        _snapshot_usage();
+        return;
+    }
+
+    char id_tok[16];
+    rest = next_token(rest, id_tok, sizeof id_tok);
+    uint16_t id = 0;
+    if (!_parse_snapshot_id(id_tok, &id)) {
+        _snapshot_usage();
+        return;
+    }
+
+    if (!strcmp(action, "delete")) {
+        char extra[8];
+        if (*next_token(rest, extra, sizeof extra)) {
+            _snapshot_usage();
+            return;
+        }
+        volume_result_t vr = volume_snapshot_delete(VOLUME_SD, abs_src, id, &opts);
+        if (vr != VOLUME_OK) {
+            out_fmt("snapshot: %s\n", volume_result_str(vr));
+            _last_exit = 1;
+            return;
+        }
+        out_fmt("snapshot: deleted %s #%04u\n", abs_src, (unsigned)id);
+        return;
+    }
+
+    char dest_tok[CWD_MAX];
+    rest = next_token(rest, dest_tok, sizeof dest_tok);
+    char extra[8];
+    if (!*dest_tok || *next_token(rest, extra, sizeof extra)) {
+        _snapshot_usage();
+        return;
+    }
+    char abs_dest[CWD_MAX];
+    resolve_abs(dest_tok, abs_dest);
+    volume_result_t vr = volume_snapshot_restore(VOLUME_SD, abs_src, id, abs_dest, &opts);
+    if (vr != VOLUME_OK) {
+        out_fmt("snapshot: %s\n", volume_result_str(vr));
+        _last_exit = 1;
+        return;
+    }
+    out_fmt("snapshot: %s #%04u -> %s\n", abs_src, (unsigned)id, abs_dest);
 }
 
 static void cmd_mount(void) {
@@ -1971,7 +2098,7 @@ bool sys_output_captured(void) {
     X("mount", "fs") X("ls", "fs") \
     X("dir", "fs") X("cd", "fs") X("pwd", "fs") X("cat", "fs") X("echo", "system") \
     X("touch", "fs") X("write", "fs") X("mkdir", "fs") X("rm", "fs") X("rename", "fs") \
-    X("trash", "fs") X("restore", "fs") \
+    X("trash", "fs") X("restore", "fs") X("snapshot", "fs") \
     X("sdinfo", "fs") X("sdread", "fs") X("sdcheck", "fs") X("backup", "fs") \
     X("reboot", "system") X("date", "time") \
     X("dmesg", "system") X("hello", "apps") X("basename", "apps") X("dirname", "apps") \
@@ -3078,6 +3205,7 @@ static void dispatch_single_no_glob(char *line) {
     else if (!strcmp(line, "rm"))        cmd_rm(arg);
     else if (!strcmp(line, "trash"))     cmd_trash(arg);
     else if (!strcmp(line, "restore"))   cmd_restore(arg);
+    else if (!strcmp(line, "snapshot"))  cmd_snapshot(arg);
     else if (!strcmp(line, "rename"))   cmd_rename(arg);
     else if (!strcmp(line, "sdinfo"))    cmd_sdinfo();
     else if (!strcmp(line, "sdread"))    cmd_sdread(arg);

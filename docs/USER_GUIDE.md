@@ -84,6 +84,22 @@ the backup version. Restore adds only files missing from the root and never
 replaces existing files. Copy the backup directory to another device for
 protection against SD-card failure. Any legacy `/WIFI.CFG` is included and may contain readable credentials. The onboard vault is not included.
 
+### Keep document snapshots
+
+```text
+snapshot save NOTES.TXT
+snapshot list NOTES.TXT
+snapshot restore NOTES.TXT 1 /NOTES-COPY.TXT
+snapshot delete NOTES.TXT 1
+```
+
+Snapshots are kept under `/SNAPSHOTS` using the document path, for example
+`/NOTES.TXT` versions live in `/SNAPSHOTS/NOTES.TXT/0001.SNP`. Each save is
+compared byte-for-byte before it is kept. Restore copies a snapshot to a new
+destination and refuses an existing destination; the snapshot itself stays
+available. Up to 32 snapshots are kept per file. Directories, RAM files and
+paths too long for the snapshot directory are refused.
+
 Common file commands:
 
 - `ls` or `dir` to list files
@@ -102,6 +118,10 @@ Common file commands:
   source. `restore NAME DEST` copies the trash entry to a new destination and
   removes the trash entry only after verification. Directories and the RAM
   volume are not supported; `ls /TRASH` shows stored entries.
+- `snapshot save FILE`, `snapshot list FILE`, `snapshot restore FILE ID DEST`
+  and `snapshot delete FILE ID` keep verified per-file copies under
+  `/SNAPSHOTS`. Restore never overwrites an existing destination and the
+  snapshot remains available; up to 32 snapshots are kept per file.
 - `mv SRC DST` to move or rename files
 - Add a `ram:` prefix to either side to use the in-memory disk: `cp /NOTES.TXT ram:NOTES.TXT`
   and `cp ram:NOTES.TXT /NOTES2.TXT` work in both directions. Existing destinations are
@@ -938,5 +958,6 @@ A practical device-first session often looks like this:
   exists only in host tests and is not integrated into mount or file writes.
   Remove a card only when no write is in progress, and keep a second copy of
   important files.
-- User document snapshots beyond `backup create` / `backup restore` are not
-  yet available.
+- Document snapshots keep up to 32 copies per SD file under `/SNAPSHOTS`
+  mirroring the source path. Directories, RAM files, paths too long for the
+  snapshot store and restoring onto an existing destination are refused.

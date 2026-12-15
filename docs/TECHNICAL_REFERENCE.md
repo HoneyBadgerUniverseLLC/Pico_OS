@@ -111,6 +111,7 @@ Important paths include:
 - `TODO.TXT` — task list
 - `PLANNER.TXT` — dated agenda items
 - `BOOKMARKS.CFG` — saved bookmarks with CWD context
+- `/SNAPSHOTS/<path>/NNNN.SNP` — per-document snapshots (up to 32 per file)
 - `JOURNAL.TXT` — dated journal entries
 - `HABITS.CFG` — habit tracking with streak data
 - `WIFI.CFG` — legacy Pico 2 W credential migration file
@@ -159,6 +160,7 @@ Text-based formats make user data accessible from another computer. Saved networ
 - sdread
 - sdcheck
 - backup
+- snapshot save | list | restore | delete
 
 ### App-layer and utility surface
 
