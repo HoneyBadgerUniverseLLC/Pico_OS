@@ -41,6 +41,7 @@ there; all new figures and commits here belong to this worktree.
 | `038daa6` | Honor document associations in file bookmarks and extend viewer coverage |
 | `814b6ee` | Add Satchel/OS 4.0 Ultimate VS Code workspace and verification tasks |
 | `c710062` | Instrument runtime heap, stack and handle diagnostics |
+| `7ac98aa` | Add isolated FAT before-image recovery log prototype |
 
 The evidence-ledger update is committed with the current increment.
 
@@ -62,7 +63,7 @@ The evidence-ledger update is committed with the current increment.
 | 3.3 runtime resource instrumentation | PASS (host/build) | `sysinfo` reports heap minimum/fragmentation, stack high-water and syscall/mapp open handles; on-device readings pending |
 | 3.3 network diagnostic noise | PASS (build/inspection) | `NETDIAG` and raw UART markers are opt-in through `wifi diag on`; off by default; no SSID/password logged |
 | 3.3 Core 1 documentation reconciliation | PASS | Architecture/ABI now match disabled Core 1; `core1_call()` runs inline on Core 0 |
-| 3.4 storage surface | PARTIAL | Added cancellable recursive SD copy, integrity walk, and verified SD trash/restore; file bookmarks now follow document associations. Host rollback prototype tested. Persistent recovery and additional snapshots remain open |
+| 3.4 storage surface | PARTIAL | Added cancellable recursive SD copy, integrity walk, verified SD trash/restore, document associations, FAT16/FAT32 interruption-cut fixtures and an isolated bounded before-image recovery-log prototype with allocation, malformed-log and full-media tests. FAT full-card allocation bound fixed. Production recovery integration, additional snapshots and physical power-cut checks remain open |
 | 3.5 execution and services | UNTESTED | Not started |
 | 3.6 connectivity | UNTESTED | Not started |
 | 3.7 development and retro computing | UNTESTED | Not started |
@@ -99,13 +100,19 @@ The evidence-ledger update is committed with the current increment.
 | After runtime diagnostics `c710062` | Pico | 446924 | 185076 | 72628 | ok |
 | After runtime diagnostics `c710062` | Pico 2 | 452388 | 248192 | 271064 | ok |
 | After runtime diagnostics `c710062` | Pico 2 W | 1083908 | 335932 | 182156 | ok |
+| After recovery-log prototype `7ac98aa` | Pico | 446972 | 185076 | 72628 | ok |
+| After recovery-log prototype `7ac98aa` | Pico 2 | 452420 | 248192 | 271064 | ok |
+| After recovery-log prototype `7ac98aa` | Pico 2 W | 1083940 | 335932 | 182156 | ok |
 
 Final change against baseline: Pico `+8712` text / `+1728` bss, Pico 2 `+7912`
 text / `+1216` bss, Pico 2 W `+7872` text / `+1220` bss. The storage
 increment removed the shell's static recursive-copy context from BSS; the
 runtime-diagnostics increment adds small static counters and reporting code.
 All targets remain well inside flash/RAM budgets and the `5% + 2 KiB` size-gate
-tolerance. Committed size baselines were not rewritten.
+tolerance. The recovery-log prototype is host-only; the only firmware change in
+`7ac98aa` is the FAT cluster-allocation bound fix (+48/+32/+32 text bytes on
+Pico/Pico 2/Pico 2 W, unchanged RAM and heap). Committed size baselines were
+not rewritten.
 
 ## 3.3 SD reliability
 
@@ -353,6 +360,16 @@ in `PATH`.
 | `make command-registry-check` | PASS |
 | `make flasher-check` | PASS |
 | `git diff --check` | PASS |
+| `make test` (after recovery-log prototype `7ac98aa`) | PASS: 10,626 checks, 0 failures (ASan/UBSan) |
+| `make test SANITIZE=0` (after `7ac98aa`) | PASS: 10,250 checks, 0 failures |
+| `make all-targets` (after `7ac98aa`) | PASS: three ELFs and UF2s produced |
+| `make size-gate` (after `7ac98aa`) | PASS: Pico 446972/185076/72628, Pico 2 452420/248192/271064, Pico 2 W 1083940/335932/182156 |
+| `make format-check` (after `7ac98aa`) | PASS |
+| `make lint` (after `7ac98aa`) | PASS (exit 0): `core/recovery_log.c` processed by clang-tidy |
+| `make quality-check` (after `7ac98aa`) | PASS: host tests, simulator, mdev and Hub checks |
+| `make doc-consistency-check` (after `7ac98aa`) | PASS |
+| `make command-registry-check` (after `7ac98aa`) | PASS |
+| `make flasher-check` (after `7ac98aa`) | PASS |
 
 No physical, flashed or endurance result is claimed.
 
@@ -379,6 +396,72 @@ and make quality-check passed. No firmware behavior changed. This does
 not establish crash safety on real cards. Torn sectors, durable commit
 markers and persistent replay are still open.
 
+## 3.4 serialized recovery-log prototype (December 15, 2026)
+
+Source `7ac98aa`. The prototype is isolated: `core/recovery_log.c/.h` is
+compiled by the host test Makefile only and is not listed in
+`picocalc/CMakeLists.txt`, so firmware behavior is unchanged by the log itself.
+The full-disk fixture exposed one existing FAT defect, fixed in the same
+commit: `alloc_cluster()` scanned FAT padding entries beyond
+`_cluster_count + 1`. On a full card it returned an out-of-media cluster and
+`fat_write_atomic()` failed with `FAT_ERR_IO` instead of `FAT_ERR_NOSPC`.
+Allocation is now bounded to the computed data clusters.
+
+On-disk prototype format:
+
+- The caller supplies the log sector region; tests place it in FAT reserved
+  sectors 16..31 of a 32-sector reserved area. The BPB, both FAT copies,
+  root directory and data layout stay standard and the existing driver mounts
+  the image before and after recovery.
+- A 512-byte header carries magic, version, explicit state (`CLEAR`, `ACTIVE`
+  or `COMMITTED`), volume identity, generation, log/media geometry, record
+  count and up to 20 target-sector descriptors (LBA and payload CRC32), with a
+  header CRC32. Capacity is `min(log_sectors - 1, 20)` and `log_sectors` is
+  bounded to 2..64.
+- `recovery_log_format/begin/stage/arm/commit/clear/recover` use a sector
+  read/write callback. `ACTIVE` recovery verifies every payload CRC before
+  writing any target, restores all before-images, then clears. `COMMITTED`
+  clears without modifying targets. Malformed, truncated, stale-volume,
+  geometry-mismatched, duplicate, out-of-range or inside-log targets and CRC
+  failures fail closed with zero writes. A failed rollback leaves `ACTIVE`
+  intact for bounded retry.
+
+Host coverage in `test_fat_recovery.c` uses disposable FAT16 (6,000 sectors,
+32 reserved) and FAT32 (66,582 sectors, 65,526 clusters, 32 reserved) images
+with a 513-byte long-name file replaced by 1,025 bytes. Each fixture runs the
+real `fat_write_atomic()` once to derive all changed sectors (FAT1/FAT2, root
+directory and data), then cuts power after every sector write of the logged
+transaction: before-image publication, header arm, target apply, commit and
+clear. Every cut is snapshotted, reloaded from bytes with fresh recovery and
+mount state, and checked for a byte-exact old or new file, full non-log image
+equality, allocation integrity (both FAT copies identical, no unreachable,
+cross-linked, bad or overlong chains), a second recovery pass (CLEAN, zero
+writes, unchanged bytes) and a second remount. The complete new image stays
+writable by the driver. Additional cases cover stale volume identity on both
+`ACTIVE` and `COMMITTED` logs, 15 malformed/truncated/payload-corrupt header
+classes, full-log capacity and staging write failure, full-media FAT16/FAT32
+refusal with byte-unchanged media and original preserved, and interrupted
+rollback with retry.
+
+Observed results on macOS with Arm GNU 14.3.Rel1 and LLVM 19:
+
+- `make test`: PASS, 10,626 checks, 0 failures (ASan/UBSan).
+- `make test SANITIZE=0`: PASS, 10,250 checks, 0 failures.
+- `make all-targets`: PASS; three ELFs and UF2s built.
+- `make size-gate`: PASS; Pico 446,972 flash / 185,076 RAM / 72,628 heap,
+  Pico 2 452,420 / 248,192 / 271,064, Pico 2 W 1,083,940 / 335,932 / 182,156.
+- `make format-check`, `make lint` (exit 0), `make quality-check`,
+  `make doc-consistency-check`, `make command-registry-check`,
+  `make flasher-check`, `git diff --check`: PASS.
+
+Limitations: nothing in the firmware creates, publishes or recovers this log
+yet. The fixture applies a final-image sector diff rather than intercepting
+live FAT write calls, and sector writes are modeled as atomic. Torn sectors,
+removal during header rewrite, real media wear and power-cut behavior are not
+qualified. Production log placement, ownership of the reserved region and
+mount-time recovery reporting remain open decisions. User document snapshots
+beyond `backup create/restore` remain unimplemented.
+
 ## Next actions
 
 1. With owner authorization, flash the Pico 2 W image and run the 3.3 physical
@@ -393,8 +476,10 @@ markers and persistent replay are still open.
    high-water and open-handle readings before and after each app in the 3.3
    physical lifecycle matrix, and exercise physical sprite controls. Core 1
    stack figures remain unavailable while Core 1 is disabled.
-4. On disposable host images, serialize the before-image log with a
-   bounded header, volume identity, checksum and explicit commit state.
-   Recreate the recovery context from bytes alone. Test truncated logs,
-   stale volume identity, full media and cuts during log publication.
-   Run make test before considering firmware integration.
+4. Continue 3.4 host development: add user document snapshots and a shell
+   surface without changing existing paths. Before firmware integration,
+   decide the production recovery-log region and torn-sector policy, add a
+   mount-time recovery call before FAT use, route FAT metadata writes through
+   the transaction hook, and report corrupt/unrecovered logs without writes.
+   Then rerun the host suite and all-targets before any physical power-cut
+   test.

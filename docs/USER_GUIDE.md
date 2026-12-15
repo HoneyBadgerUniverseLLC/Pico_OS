@@ -933,3 +933,10 @@ A practical device-first session often looks like this:
 - Script lines are limited to 255 characters; longer lines are truncated
   with a warning
 - Maximum file size for in-memory operations is limited by available RAM
+- Interrupted SD writes can still leave unreferenced clusters or mismatched
+  FAT copies in this firmware. A bounded before-image recovery-log prototype
+  exists only in host tests and is not integrated into mount or file writes.
+  Remove a card only when no write is in progress, and keep a second copy of
+  important files.
+- User document snapshots beyond `backup create` / `backup restore` are not
+  yet available.

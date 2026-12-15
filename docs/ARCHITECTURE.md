@@ -184,6 +184,11 @@ A single 512-byte `_sector_buf` is shared across reads, so callbacks invoked
 from inside `fat_ls` MUST NOT call back into `fat_*`. Helpers like `cp -r`
 and `rm -r` snapshot the directory listing first, then iterate.
 
+`core/recovery_log.c/.h` is a host-tested bounded before-image recovery-log
+prototype with explicit CLEAR/ACTIVE/COMMITTED states, volume identity and
+CRC32 validation. It is not compiled into the firmware while placement in
+reserved sectors, torn-sector policy and mount-time integration remain open.
+
 ### Shell pipeline
 
 ```text
