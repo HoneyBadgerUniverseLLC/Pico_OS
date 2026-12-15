@@ -4,6 +4,12 @@ All notable changes to **Satchel/OS** are documented here.
 
 The format follows Keep a Changelog and Semantic Versioning.
 
+## [3.2.1]
+
+- Restore strict C11 host builds and simplify Base64 and Tiny C string handling.
+- Cover missing sprite asset names in the export tests.
+- Separate HB PILOT variable and label validation from assignment.
+
 ## [3.2.0] - 2026-12-13
 
 - Rename Pico/OS to Satchel/OS and include HB PILOT in firmware.

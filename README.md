@@ -10,7 +10,7 @@ Satchel/OS turns the Clockwork PicoCalc into a small, self-contained computer. Y
 
 [Download Satchel/OS](https://github.com/HoneyBadgerUniverseLLC/Satchel_OS/releases/latest) · [Installation](docs/INSTALL.md) · [User guide](docs/USER_GUIDE.md) · [Programming guide](docs/PROGRAMMING_GUIDE.md)
 
-[3.2.0 release notes and known issues](docs/release-3.2/RELEASE-NOTES.md)
+[3.2.1 release notes and known issues](docs/release-3.2/3.2.1.md)
 
 ## What's included
 
