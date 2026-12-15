@@ -62,7 +62,7 @@ The evidence-ledger update is committed with the current increment.
 | 3.3 runtime resource instrumentation | PASS (host/build) | `sysinfo` reports heap minimum/fragmentation, stack high-water and syscall/mapp open handles; on-device readings pending |
 | 3.3 network diagnostic noise | PASS (build/inspection) | `NETDIAG` and raw UART markers are opt-in through `wifi diag on`; off by default; no SSID/password logged |
 | 3.3 Core 1 documentation reconciliation | PASS | Architecture/ABI now match disabled Core 1; `core1_call()` runs inline on Core 0 |
-| 3.4 storage surface | PARTIAL | Added cancellable recursive SD copy, integrity walk, and verified SD trash/restore; file bookmarks now follow document associations. New snapshots and recovery log remain open |
+| 3.4 storage surface | PARTIAL | Added cancellable recursive SD copy, integrity walk, and verified SD trash/restore; file bookmarks now follow document associations. Host rollback prototype tested. Persistent recovery and additional snapshots remain open |
 | 3.5 execution and services | UNTESTED | Not started |
 | 3.6 connectivity | UNTESTED | Not started |
 | 3.7 development and retro computing | UNTESTED | Not started |
@@ -356,6 +356,29 @@ in `PATH`.
 
 No physical, flashed or endurance result is claimed.
 
+## 3.4 host interruption study (December 15, 2026)
+
+Source 77a4390. The initial host suite passed 8,345 checks. A new
+fault-injection fixture replaced a 513-byte long-name file with 1,025
+bytes. On each of FAT16 and FAT32 the operation issued 18 sector writes.
+Before recovery, 7 interrupted states per format had divergent FAT copies.
+The initial rollback expectations failed 144 assertions across both formats
+and repeated mounts. These are repeated checks, not 144 distinct defects.
+
+The host-only model records up to eight distinct old sectors outside the
+test volume. It assumes a durable log and commit decision. Before replay,
+the real driver's visible file was byte-checked against its return status.
+The model rolls incomplete operations back even if the new directory entry
+was already visible. The test interrupts rollback, retries, remounts twice
+and checks file contents, both FAT copies and free space. Invalid counts,
+addresses, duplicate entries and log exhaustion are covered.
+
+On macOS with LLVM 19 and Arm GNU 14.3.Rel1 in the build path, make test
+passed 9,525 checks. make format-check, make all-targets, make size-gate
+and make quality-check passed. No firmware behavior changed. This does
+not establish crash safety on real cards. Torn sectors, durable commit
+markers and persistent replay are still open.
+
 ## Next actions
 
 1. With owner authorization, flash the Pico 2 W image and run the 3.3 physical
@@ -370,5 +393,8 @@ No physical, flashed or endurance result is claimed.
    high-water and open-handle readings before and after each app in the 3.3
    physical lifecycle matrix, and exercise physical sprite controls. Core 1
    stack figures remain unavailable while Core 1 is disabled.
-4. Continue 3.4 with interrupted-metadata recovery log
-   tests on disposable FAT16/32 images, and document remaining limitations.
+4. On disposable host images, serialize the before-image log with a
+   bounded header, volume identity, checksum and explicit commit state.
+   Recreate the recovery context from bytes alone. Test truncated logs,
+   stale volume identity, full media and cuts during log publication.
+   Run make test before considering firmware integration.
