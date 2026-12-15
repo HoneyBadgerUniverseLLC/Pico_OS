@@ -193,8 +193,24 @@ void net_app_wifi(const char *arg) {
         } else {
             sys_print("WiFi: not connected\n");
         }
-        sys_print("Usage: wifi connect|reconnect|once|disconnect|scan|status|saved|forget|vault-reset\n");
+        sys_print("Usage: wifi connect|reconnect|once|disconnect|scan|status|saved|forget|vault-reset|diag\n");
         sys_print("  Credentials saved in onboard encrypted vault.\n");
+        return;
+    }
+
+    if (!strcmp(arg, "diag") || !strncmp(arg, "diag ", 5)) {
+        const char *rest = arg + 4;
+        while (*rest == ' ') rest++;
+        if (*rest) {
+            if (!strcmp(rest, "on")) net_set_diag(true);
+            else if (!strcmp(rest, "off")) net_set_diag(false);
+            else {
+                sys_print("Usage: wifi diag [on|off]\n");
+                return;
+            }
+        }
+        sys_print(net_diag_enabled() ? "WiFi diagnostic trace: on\n"
+                                     : "WiFi diagnostic trace: off\n");
         return;
     }
 
@@ -338,7 +354,7 @@ void net_app_wifi(const char *arg) {
     }
 
     sys_print("wifi: unknown subcommand\n");
-    sys_print("Usage: wifi connect|reconnect|once|disconnect|scan|status|saved|forget|vault-reset\n");
+    sys_print("Usage: wifi connect|reconnect|once|disconnect|scan|status|saved|forget|vault-reset|diag\n");
 }
 
 /* ============================================================

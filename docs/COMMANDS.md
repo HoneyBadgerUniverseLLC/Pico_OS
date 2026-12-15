@@ -153,6 +153,7 @@ For the user-friendly tour, see [USER_GUIDE.md](USER_GUIDE.md).
 |----------------------------------|----------------------------------------------|
 | `wifi scan` / `wifi connect` | Manage WiFi                            |
 | `wifi status` / `wifi forget`    | Connection state / saved-network management  |
+| `wifi diag [on\|off]`            | Verbose connection trace (off by default)    |
 | `ifconfig`                       | Show IP / netmask / gateway / DNS            |
 | `ping HOST`                      | ICMP ping                                    |
 | `dns HOST`                       | Resolve hostname                             |

@@ -709,6 +709,8 @@ wifi connect
 
 You will be prompted for the SSID and password. Use `wifi once` for an unsaved connection, `wifi saved` to list remembered networks, and `wifi vault-reset` to erase the vault after confirmation. Once connected, the device has a full TCP/IP stack.
 
+`wifi diag on` enables a verbose connection trace on the serial console for troubleshooting. It is off by default and never prints the SSID, password, or saved credentials; use `wifi diag off` to quiet it again.
+
 ### Check connection status
 
 ```text

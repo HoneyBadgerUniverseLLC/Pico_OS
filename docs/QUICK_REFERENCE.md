@@ -170,6 +170,7 @@ Use this page for command syntax at a glance. The
 | `wifi connect` | Connect to a WiFi network |
 | `wifi status` | Show WiFi connection status |
 | `wifi disconnect` | Disconnect from WiFi |
+| `wifi diag [on\|off]` | Verbose connection trace (off by default) |
 | `ping HOST` | ICMP echo to a host |
 | `ifconfig` | Show IP, gateway, and DNS |
 | `dns HOSTNAME` | Resolve hostname to IP |

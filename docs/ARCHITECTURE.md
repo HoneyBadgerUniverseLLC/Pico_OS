@@ -1,9 +1,10 @@
 # Satchel/OS Architecture
 
-A single-image, bare-metal C11 firmware for the Clockwork PicoCalc. All builds
-use Core 1 for background services; RP2350 builds provide more SRAM for the
-heap and RAM disk. Hardware interfaces include the LCD, keyboard controller,
-SD card, and (on Pico 2 W) Wi-Fi.
+A single-image, bare-metal C11 firmware for the Clockwork PicoCalc. Current
+builds execute on Core 0; the Core 1 entry and synchronous request queue exist
+but Core 1 is not launched yet (`sysinfo` reports `Core 1: disabled`). RP2350
+builds provide more SRAM and a larger RAM disk. Hardware interfaces include the
+LCD, keyboard controller, SD card, and (on Pico 2 W) Wi-Fi.
 
 RASH (Ratel Shell) is the native, UNIX-inspired command interpreter. It runs within the bare-metal firmware, not a UNIX or POSIX process environment.
 
@@ -30,10 +31,9 @@ main()  [src/main.c]
    |- alias_load() / var_load()       # restore shell configuration
    |- app_init() / cwd_restore() / clock_restore() / hist_load()
    |- run /PROFILE.CFG and app startup hooks when storage is mounted
-   |- (Pico 2W) connect to saved Wi-Fi network; sync time if needed
    |- show today's planner entries once when the clock is valid
-   |- multicore_launch_core1(_core1_entry)   # status bar refresh every 2 s
-   |- watchdog_enable(8000, true)
+   |- (void)_core1_entry;             # compiled, but Core 1 is not launched
+   |- watchdog_enable(8000, true)     # saved Wi-Fi connects lazily on demand
    |
    v
 shell loop:
@@ -83,19 +83,23 @@ shell loop:
 
 ## Cores
 
-- **Core 0**: shell, apps, keyboard input, and SD/FAT access.
-- **Core 1**: all board targets. A bounded lock-free SPSC request queue owns
-  synchronous CYW43/lwIP calls on Pico 2 W, services queued audio events,
-  polls Wi-Fi, and owns LCD rendering and status-bar composition after service
-  startup. LCD API calls are marshalled synchronously through the
-  queue, preserving call ordering and caller buffer lifetimes.
+- **Core 0**: runs the shell, apps, keyboard input, SD/FAT access, LCD
+  composition, status-bar refresh, audio polling and (Pico 2 W) lazy network
+  polling.
+- **Core 1**: not launched in current builds. `_core1_entry` and the bounded
+  lock-free SPSC request queue in `core1.c` are compiled, but `main()` does not
+  call `multicore_launch_core1()` or set the service running, so `sysinfo`
+  reports `Core 1: disabled`. `core1_call()` executes its callback inline on
+  Core 0 while the service is disabled; if Core 1 is enabled later, it waits
+  for Core 1 to run the request and signal completion.
 
-The Core 1 queue is single-producer/single-consumer: Core 0 submits a request
-and waits for completion while Core 1 runs it. Network APIs use this queue so
-the polling CYW43/lwIP stack is not concurrently accessed from both cores.
-Audio uses a separate asynchronous ring so note playback does not block shell
-work. Load figures shown by `sysinfo` are activity estimates based on timed
-work and measured idle sleeps, not hardware performance counters.
+LCD and network APIs already dispatch through `core1_call()`, preserving call
+ordering and caller buffer lifetimes in both modes. The network path uses the
+queue so a future Core 1 service can own CYW43/lwIP polling without concurrent
+access from both cores. Audio uses a separate asynchronous ring so note
+playback does not block shell work. Load figures shown by `sysinfo` are
+activity estimates based on timed work and measured idle sleeps, not hardware
+performance counters.
 
 Memory-backed RAM disk capacity is allocated from the runtime heap: up to
 8 KiB on RP2040 and 64 KiB on RP2350, with smaller fallback allocations when
@@ -292,8 +296,8 @@ specific diagnostic before execution.
   tracking. It is host-tested and knows nothing about the panel.
 - `gfx_lcd.c` bridges surfaces to the panel: `lcd_blit_region()` opens one
   SPI window for the whole region and expands each row through the palette,
-  so a present is a single Core 1 request that streams only the dirty
-  rectangle. A full 320x320 present would be ~307 KiB of SPI traffic; the
+  so a present is a single synchronous `core1_call()` request (inline on
+  Core 0 while Core 1 is disabled) that streams only the dirty rectangle. A full 320x320 present would be ~307 KiB of SPI traffic; the
   160x160 mode is 25.6 KiB per surface and is the recommended default.
 - `core/mixer.c` is a host-tested 4-voice mixer (square/triangle/noise, AD
   envelopes, per-voice seeds). `audio.c` runs the two PWM slices as an 8-bit
@@ -341,9 +345,10 @@ launches it through the `/apps` catalogue (`mapp_run`).
   `#if defined(PICO_CYW43_SUPPORTED)`; the RP2040 and Pico 2 images link
   only a short stub, and `mpkg` is not advertised in their help registry.
 
-Downloads reuse `net_https_get`, which already runs on the Core 1 network
-queue. Buffers are heap allocated per command (arena, index, artifact), so
-the package manager adds no permanent SRAM.
+Downloads reuse `net_https_get`, which dispatches through `core1_call()`
+(inline on Core 0 while Core 1 is disabled). Buffers are heap allocated per
+command (arena, index, artifact), so the package manager adds no permanent
+SRAM.
 
 User themes are data, not code. `core/theme_file.c` parses
 `/themes/NAME.thm` (`role = RRGGBB` lines) and `ui_theme_register()`

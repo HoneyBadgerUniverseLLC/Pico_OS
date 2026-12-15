@@ -43,6 +43,15 @@
  * ============================================================ */
 static bool _net_inited = false;
 static bool _wifi_connected = false;
+static bool _net_diag = false;
+
+#define NET_TRACE(...)                                                                             \
+    do {                                                                                           \
+        if (_net_diag) printf(__VA_ARGS__);                                                        \
+    } while (0)
+
+void net_set_diag(bool enabled) { _net_diag = enabled; }
+bool net_diag_enabled(void) { return _net_diag; }
 
 static mbedtls_time_t _net_wall_time(mbedtls_time_t *out) {
     mbedtls_time_t now = (mbedtls_time_t)(sys_now_epoch_ms() / 1000);
@@ -69,7 +78,7 @@ static int _net_init_impl(void) {
     /* Pico 2 W routes the SMPS mode pin to a CYW43 GPIO. High forces PWM mode,
      * which keeps 3V3 ripple low enough to avoid brownouts during Wi-Fi TX. */
     int smps_rc = cyw43_gpio_set(&cyw43_state, CYW43_WL_GPIO_SMPS_PIN, true);
-    printf("NETDIAG: smps rc=%d\n", smps_rc);
+    NET_TRACE("NETDIAG: smps rc=%d\n", smps_rc);
 #endif
     cyw43_arch_enable_sta_mode();
     /* Keep the CYW43 bus awake. The driver sleeps it at the end of every poll,
@@ -116,11 +125,11 @@ static long _net_elapsed_ms(absolute_time_t start) {
 /* Temporary bring-up marker: raw UART bytes trace which call stalls the join
  * loop when the watchdog resets the board. */
 static void _net_poll_marked(void) {
-    uart_putc_raw(uart0, 'a');
+    if (_net_diag) uart_putc_raw(uart0, 'a');
     cyw43_arch_poll();
-    uart_putc_raw(uart0, 'b');
+    if (_net_diag) uart_putc_raw(uart0, 'b');
     sys_check_timeouts();
-    uart_putc_raw(uart0, 'c');
+    if (_net_diag) uart_putc_raw(uart0, 'c');
 }
 
 static bool _net_is_connected_impl(void) {
@@ -154,29 +163,29 @@ static int _net_wifi_join_once(const char *ssid, const char *password,
     if (dhcp_started) *dhcp_started = false;
 
     int rc = cyw43_arch_wifi_connect_async(ssid, password, auth);
-    printf("NETDIAG: +%ldms join auth=0x%08lx rc=%d\n", _net_elapsed_ms(start),
+    NET_TRACE("NETDIAG: +%ldms join auth=0x%08lx rc=%d\n", _net_elapsed_ms(start),
            (unsigned long)auth, rc);
     if (!rc) {
         for (;;) {
-            uart_putc_raw(uart0, 'W');
+            if (_net_diag) uart_putc_raw(uart0, 'W');
             watchdog_update();
             _net_poll_marked();
-            uart_putc_raw(uart0, 'S');
+            if (_net_diag) uart_putc_raw(uart0, 'S');
 
             int now = cyw43_tcpip_link_status(&cyw43_state, CYW43_ITF_STA);
-            uart_putc_raw(uart0, 'T');
+            if (_net_diag) uart_putc_raw(uart0, 'T');
             if (now == CYW43_LINK_NONET && time_reached(retry_at)) {
                 /* AP not heard yet: re-issue the join, but only every 2 s so
                  * the driver is not restarted on every poll. */
                 rc = cyw43_arch_wifi_connect_async(ssid, password, auth);
-                printf("NETDIAG: +%ldms retry rc=%d\n", _net_elapsed_ms(start), rc);
+                NET_TRACE("NETDIAG: +%ldms retry rc=%d\n", _net_elapsed_ms(start), rc);
                 if (rc) break;
                 retry_at = make_timeout_time_ms(2000);
                 now = CYW43_LINK_JOIN;
             }
 
             if (now != status) {
-                printf("NETDIAG: +%ldms %s(%d)\n", _net_elapsed_ms(start),
+                NET_TRACE("NETDIAG: +%ldms %s(%d)\n", _net_elapsed_ms(start),
                        _net_link_status_name(now), now);
                 status = now;
             }
@@ -188,13 +197,13 @@ static int _net_wifi_join_once(const char *ssid, const char *password,
                 if (!dhcp_armed) {
                     dhcp_armed = true;
                     dhcp_due = make_timeout_time_ms(1000);
-                    printf("NETDIAG: +%ldms link up, DHCP scheduled\n",
+                    NET_TRACE("NETDIAG: +%ldms link up, DHCP scheduled\n",
                            _net_elapsed_ms(start));
                 } else if (time_reached(dhcp_due)) {
-                    printf("NETDIAG: +%ldms starting DHCP outside poll\n",
+                    NET_TRACE("NETDIAG: +%ldms starting DHCP outside poll\n",
                            _net_elapsed_ms(start));
                     int dhcp_rc = dhcp_start(nif);
-                    printf("NETDIAG: dhcp_start rc=%d\n", dhcp_rc);
+                    NET_TRACE("NETDIAG: dhcp_start rc=%d\n", dhcp_rc);
                     if (dhcp_rc != ERR_OK) {
                         /* No DHCP client was started. Let the outer failure
                          * path clean up the join instead of waiting for a lease
@@ -212,7 +221,7 @@ static int _net_wifi_join_once(const char *ssid, const char *password,
         }
     }
 
-    printf("NETDIAG: +%ldms result rc=%d status=%s(%d)\n", _net_elapsed_ms(start),
+    NET_TRACE("NETDIAG: +%ldms result rc=%d status=%s(%d)\n", _net_elapsed_ms(start),
            rc, _net_link_status_name(status), status);
     if (final_status) *final_status = status;
     return rc;
@@ -228,8 +237,8 @@ static int _net_wifi_connect_impl(const char *ssid, const char *password, int ti
 
     /* Default is PM2, which can sleep through the EAPOL exchange. */
     int pm_rc = cyw43_wifi_pm(&cyw43_state, CYW43_NONE_PM);
-    printf("NETDIAG: ssid=%s pw=%s pm_rc=%d timeout=%dms\n",
-           ssid, has_password ? "set" : "none", pm_rc, timeout_ms);
+    NET_TRACE("NETDIAG: ssid_len=%u pw=%s pm_rc=%d timeout=%dms\n",
+           (unsigned)strlen(ssid), has_password ? "set" : "none", pm_rc, timeout_ms);
 
     absolute_time_t start = get_absolute_time();
     absolute_time_t deadline = make_timeout_time_ms((uint32_t)timeout_ms);
@@ -247,7 +256,7 @@ static int _net_wifi_connect_impl(const char *ssid, const char *password, int ti
         if (rc == PICO_ERROR_BADAUTH && !time_reached(deadline)) {
             /* The scan only reports "RSN present", so a WPA3-only AP looks
              * like WPA2. The transition bitmask keeps both modes available. */
-            printf("NETDIAG: bad auth on WPA2, retrying WPA2/WPA3\n");
+            NET_TRACE("NETDIAG: bad auth on WPA2, retrying WPA2/WPA3\n");
             cyw43_wifi_leave(&cyw43_state, CYW43_ITF_STA);
             rc = _net_wifi_join_once(ssid, password,
                                      CYW43_AUTH_WPA3_WPA2_AES_PSK, deadline,
@@ -255,7 +264,7 @@ static int _net_wifi_connect_impl(const char *ssid, const char *password, int ti
         }
     }
 
-    printf("NETDIAG: +%ldms done rc=%d status=%s(%d)\n", _net_elapsed_ms(start),
+    NET_TRACE("NETDIAG: +%ldms done rc=%d status=%s(%d)\n", _net_elapsed_ms(start),
            rc, _net_link_status_name(status), status);
 
     if (rc == 0) {
@@ -267,7 +276,7 @@ static int _net_wifi_connect_impl(const char *ssid, const char *password, int ti
             net_ip_to_str(info.netmask, mask, sizeof mask);
             net_ip_to_str(info.gateway, gw, sizeof gw);
             net_ip_to_str(info.dns, dns, sizeof dns);
-            printf("NETDIAG: ip=%s mask=%s gw=%s dns=%s\n", ip, mask, gw, dns);
+            NET_TRACE("NETDIAG: ip=%s mask=%s gw=%s dns=%s\n", ip, mask, gw, dns);
         }
         return 0;
     }

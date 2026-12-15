@@ -1011,6 +1011,7 @@ static void cmd_help(const char *arg) {
         out_str("  wifi scan                Scan for networks\n");
         out_str("  wifi connect             Connect (hidden password prompt)\n  wifi reconnect           Retry saved networks\n");
         out_str("  wifi status              Connection status\n");
+        out_str("  wifi diag [on|off]       Verbose connection trace (off by default)\n");
         out_str("  ping HOST                ICMP echo\n");
         out_str("  ifconfig                 IP/gateway/DNS info\n");
         out_str("  dns HOST                 Resolve hostname\n");
