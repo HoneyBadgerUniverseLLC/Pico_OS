@@ -975,3 +975,7 @@ with 1 to 86,400 seconds and up to 47 bytes of text.
 Reminders appear on the display and serial console. Delivery waits until
 the shell is polling and the previous notice has cleared. A running app
 can delay a reminder. A reboot clears the queue.
+
+## Testing 4.0
+
+At the RASH prompt type `startx`. Use B to browse files, H for the launcher, Tab for recent apps and Esc to return. The [4.0 test notes](release-4.0/RELEASE-NOTES.md) cover cooperative jobs, running editor buffers, media conversion, board compatibility, installation and rollback.

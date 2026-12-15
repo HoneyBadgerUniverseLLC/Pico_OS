@@ -1,11 +1,11 @@
 # Firmware Size Baseline
 
-Generated: 2026-12-13T21:22:02Z
+Generated: 2026-12-15T22:30:24Z
 Tool: arm-none-eabi-size
-Mode: committed baselines refreshed (make size-baseline)
+Mode: current build only; committed baselines unchanged
 
 | Target | text | data | bss | dec | hex |
 | --- | ---: | ---: | ---: | ---: | --- |
-| pico | 427908 | 0 | 181072 | 608980 | 94ad4 |
-| pico2 | 432692 | 0 | 244700 | 677392 | a5610 |
-| pico2w | 1063460 | 0 | 332440 | 1395900 | 154cbc |
+| pico | 443268 | 0 | 185824 | 629092 | 99964 |
+| pico2 | 449868 | 0 | 248948 | 698816 | aa9c0 |
+| pico2w | 1103460 | 0 | 336708 | 1440168 | 15f9a8 |

@@ -49,3 +49,9 @@ locally computed result over Wi-Fi, then returns to the shell.
 No automatic background worker, firmware changes or external services.
 Compiled Pico 2 W candidate; 1700 host checks pass. Physical testing
 of these new commands remains pending.
+
+## Satchel/OS 4.0 Alpha
+
+Use `hbdir HOST:PORT/h/ROOM mac` or replace mac with gizmo to inspect the incoming offer. The relay shares one staged offer per directed peer pair. It does not expose a remote disk. A dropped connection leaves the prior local file untouched. Retry with the same ID, length and trusted digest after reconnecting. Use a new destination for each completed download.
+
+For an optional local print queue, send a plain ASCII TXT file with `hbput HOST:PORT/h/ROOM mac NOTE.TXT`. On the relay host set HB_LINK_ROOM to the room identifier and run `python3 tools/hb-link/print_queue.py ./pending --host LOCAL_IPV4 --port 8766`. Use the actual bind address and port. Review the text before printing it. The utility only stages a verified text copy, leaves the offer intact and refuses duplicate jobs. It never contacts a printer.

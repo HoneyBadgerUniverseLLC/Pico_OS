@@ -614,3 +614,74 @@ James Temple reported “A-OK” after using the PicoCalc with the newer
 Pico 2 W Alpha identified above (SHA-256 prefix `defd92b529c4`).
 General hands-on testing passed. Individual scenarios and cycle counts
 were unspecified, so the outstanding checks above remain open.
+
+## December 15, 2026 — firmware 299976e
+
+This entry supersedes earlier milestone status for the areas exercised below.
+The Pico 2 W image SHA-256 is
+`b7ea5a986c7137f3dfb222a2577dd49d87dc575ed5f55bf72df37a072a52dcca`.
+The staged UF2 matched the flashed file byte for byte. Earlier acceptance
+and endurance records apply only to the builds named in those entries.
+
+### Automated and simulated results
+
+* Arm GNU 14.3.1, LLVM 19.1.7, patched SDK 2.3.1. The local build used
+  make test, all-targets, size-gate, quality-check, format-check, lint,
+  flasher-check and starter-pack. All passed. Clang-tidy ran and emitted
+  warnings. Host tests passed 11,163 checks with zero failures, including
+  FAT16/32 cut points, offline reads, cancellation, settings fixtures,
+  NTP replies, editor runs and virtual display navigation. The settings
+  inputs were synthetic examples of 3.1 and 3.2 formats.
+* Simulator, eight mdev and fourteen Hub scenarios passed. The SDK built
+  five BITE samples including ABI probes and the hello MAPP. These are
+  build results. The binaries were not executed on all three boards.
+* The HB Link relay file test passed all twelve directions on the host.
+  The optional print queue passed interrupted, changed, duplicate and
+  retry tests. No print job was sent. The PicoCalc had Wi-Fi offline.
+* The media harness passed synthetic audio and video, truncated input,
+  failed reads and cancellation with sanitizers. The decoder frame routine
+  uses 352 bytes of stack per compiler report after moving scratch data
+  into the playback allocation. This figure excludes nested calls.
+* tools/quality/stage_alpha.py verified ELF bounds, UF2 block sequence,
+  target family, reserved range and byte-identical reconversion from each
+  ELF. Independent source rebuild reproducibility is still open. The Pico
+  2 W UF2 ends at 0x10108f00 exclusive, below 0x103fd000.
+
+### Physical PicoCalc with Pico 2 W
+
+* Flash verification and post-flash prompt passed. The quick SD check,
+  full scan cancellation, kbdtest, battery and READY passed. Five serial
+  startx cycles entered the desktop and returned to RASH via Esc.
+* USB triggered 50 sleep/wake cycles. Controller checks every five
+  cycles reported zero failed polls. Final stack high-water was 7,532 of
+  16,384 bytes, minimum free heap 63,736 bytes and open handles zero.
+* An initial build failed cold audio startup. Its successor lost audio
+  ticks and missed all six video frame deadlines. With lazy audio init,
+  buffering, band rendering and read-ahead, the current build reported
+  zero between-sample underruns for a 0.7 s synthetic tone. All six
+  160 by 120 solid-color frames met 100 ms, maximum 58 ms. The test sent
+  Space and Esc and verified return to the shell. Visual and acoustic
+  quality were not measured.
+* Downloaded the background copy via YMODEM and compared all 2,420 bytes
+  with the source on the Mac. Removed all four temporary SD files and
+  confirmed absence. No personal documents were used.
+
+### Remaining work and decisions
+
+* 3.3–3.4. Cold boots, absent-card boot, physical keypad wake and original
+  lockup diagnosis remain open. Verify recoverability on disposable cards
+  and rehearse a physical rollback. No power was cut on the owner's card.
+* 3.5–3.6. Cooperative copies advance in RASH and pause during applications.
+  One short copy is supported. Service inspection and explicit network
+  jobs exist. A general service registry and event delivery while editing
+  remain open. Test real Wi-Fi reconnect, DNS, clock synchronization,
+  HB Link interruption and remote shell on a controlled network.
+* 3.7–3.8. Four languages run from the line editor. Complete highlighting,
+  stepping and diagnostic navigation where supported. Tab reopens recent
+  apps. It does not suspend arbitrary application state. Exercise both
+  themes, draft recovery, real keystrokes and display transitions.
+* 3.9–4.0. Original Pico and Pico 2 hardware were unavailable. Repeat
+  physical checks on those boards and test sustained media on RP2350.
+  Unverified optional work includes retro modules and additional network
+  clients. No owner deferrals are implied. The new images remain Alpha.
+  Remote CI, final approval, push, merge, tag and publication are pending.
