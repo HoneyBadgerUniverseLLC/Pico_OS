@@ -791,8 +791,7 @@ static void tinyc_set_var(tinyc_env_t *env, const char *name, int value) {
         for (int i = 0; i < TINYC_VAR_MAX; i++) {
             if (!env->vars[i].used) {
                 env->vars[i].used = true;
-                strncpy(env->vars[i].name, base, sizeof env->vars[i].name - 1);
-                env->vars[i].name[sizeof env->vars[i].name - 1] = '\0';
+                copy_cstr(env->vars[i].name, sizeof env->vars[i].name, base);
                 env->vars[i].is_array = false;
                 env->vars[i].array_len = 0;
                 idx = i;
