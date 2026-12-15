@@ -60,10 +60,12 @@ SOURCES := \
 	$(SRC_DIR)/core/sd_core.c \
 	$(SRC_DIR)/core/volume.c \
 	$(SRC_DIR)/core/workbench.c \
+	$(SRC_DIR)/core/runstats.c \
 	$(SRC_DIR)/ui/ui.c \
 	$(SRC_DIR)/fat.c \
 	$(SRC_DIR)/core/lfn.c \
-	$(SRC_DIR)/ramdisk.c
+	$(SRC_DIR)/ramdisk.c \
+	$(SRC_DIR)/pipe.c
 
 TEST_SOURCES := $(wildcard test_*.c)
 # Shared support code (mocks). Not a test suite on its own.

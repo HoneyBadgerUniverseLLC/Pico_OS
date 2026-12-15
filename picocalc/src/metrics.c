@@ -3,13 +3,16 @@
 #include <malloc.h>
 #include <stddef.h>
 #include <stdint.h>
-#include <unistd.h>
 #include <string.h>
+#include <unistd.h>
 
+#include "core/runstats.h"
 #include "core1.h"
 #include "kbd.h"
-#include "ramdisk.h"
+#include "mapp.h"
 #include "pico/stdlib.h"
+#include "ramdisk.h"
+#include "syscall.h"
 
 static volatile uint32_t _sd_read_bytes;
 static volatile uint32_t _sd_write_bytes;
@@ -21,8 +24,13 @@ static volatile uint8_t _battery_count;
 static uint32_t _previous_read_bytes;
 static uint32_t _previous_write_bytes;
 static uint32_t _previous_sd_ms;
+static runstats_heap_low_water_t _heap_low_water;
+static uintptr_t _stack_painted_high;
+static uint32_t _last_heap_poll_ms;
 
 extern char __HeapLimit;
+extern uint32_t __StackBottom;
+extern uint32_t __StackTop;
 
 void metrics_sd_record(bool write, uint32_t bytes) {
     if (write)
@@ -46,20 +54,81 @@ void metrics_sample_battery(void) {
         __atomic_store_n(&_battery_count, (uint8_t)(count + 1u), __ATOMIC_RELEASE);
 }
 
-static void _heap_snapshot(runtime_metrics_t *out) {
+typedef struct {
+    uint32_t used_bytes;
+    uint32_t free_bytes;
+    uint8_t fragmentation_percent;
+} _heap_measure_t;
+
+static void _heap_measure(_heap_measure_t *out) {
     struct mallinfo info = mallinfo();
     intptr_t remaining = (intptr_t)((uintptr_t)&__HeapLimit - (uintptr_t)sbrk(0));
     if (remaining < 0) remaining = 0;
-    out->heap_used_bytes = info.uordblks > 0 ? (uint32_t)info.uordblks : 0;
-    out->heap_free_bytes = (info.fordblks > 0 ? (uint32_t)info.fordblks : 0) +
-                           (uint32_t)remaining;
+    out->used_bytes = info.uordblks > 0 ? (uint32_t)info.uordblks : 0;
+    out->free_bytes = (info.fordblks > 0 ? (uint32_t)info.fordblks : 0) +
+                      (uint32_t)remaining;
     if (info.fordblks > 0 && info.keepcost < info.fordblks) {
         uint32_t fragmented = (uint32_t)(info.fordblks - info.keepcost);
-        out->heap_fragmentation_percent =
+        out->fragmentation_percent =
             (uint8_t)((fragmented * 100u) / (uint32_t)info.fordblks);
     } else {
-        out->heap_fragmentation_percent = 0;
+        out->fragmentation_percent = 0;
     }
+}
+
+static uintptr_t _current_stack_pointer(void) {
+    uintptr_t sp;
+    __asm__ volatile("mov %0, sp" : "=r"(sp));
+    return sp;
+}
+
+static uint32_t _stack_high_water_bytes(void) {
+    if (!_stack_painted_high) return 0;
+    uintptr_t top = (uintptr_t)&__StackTop;
+    if (_stack_painted_high > top) return 0;
+    uint32_t in_painted = runstats_stack_used_bytes(
+        (const uint32_t *)(uintptr_t)&__StackBottom,
+        (const uint32_t *)_stack_painted_high);
+    return (uint32_t)(top - _stack_painted_high) + in_painted;
+}
+
+void metrics_init(void) {
+    runstats_heap_reset(&_heap_low_water);
+    _last_heap_poll_ms = 0;
+
+    uintptr_t bottom = (uintptr_t)&__StackBottom;
+    uintptr_t top = (uintptr_t)&__StackTop;
+    uintptr_t ceiling = (_current_stack_pointer() - 64u) & ~(uintptr_t)3u;
+    if (ceiling > top) ceiling = top;
+    _stack_painted_high = 0;
+    if (top > bottom && ceiling > bottom + 64u) {
+        runstats_stack_paint((uint32_t *)bottom, (uint32_t *)ceiling);
+        _stack_painted_high = ceiling;
+    }
+    metrics_heap_sample();
+}
+
+void metrics_heap_sample(void) {
+    _heap_measure_t heap;
+    _heap_measure(&heap);
+    runstats_heap_sample(&_heap_low_water, heap.free_bytes);
+}
+
+void metrics_heap_poll(void) {
+    uint32_t now = to_ms_since_boot(get_absolute_time());
+    if (_last_heap_poll_ms != 0 && (uint32_t)(now - _last_heap_poll_ms) < 10u) return;
+    _last_heap_poll_ms = now;
+    metrics_heap_sample();
+}
+
+static void _heap_snapshot(runtime_metrics_t *out) {
+    _heap_measure_t heap;
+    _heap_measure(&heap);
+    runstats_heap_sample(&_heap_low_water, heap.free_bytes);
+    out->heap_used_bytes = heap.used_bytes;
+    out->heap_free_bytes = heap.free_bytes;
+    out->heap_min_free_bytes = runstats_heap_min_free_bytes(&_heap_low_water);
+    out->heap_fragmentation_percent = heap.fragmentation_percent;
 }
 
 static void _sd_throughput_snapshot(runtime_metrics_t *out, uint32_t now_ms) {
@@ -97,6 +166,10 @@ void metrics_snapshot(runtime_metrics_t *out) {
     uint32_t now = to_ms_since_boot(get_absolute_time());
     core1_metrics_get_load(&out->core0_load_percent, &out->core1_load_percent);
     _heap_snapshot(out);
+    out->stack_high_water_bytes = _stack_high_water_bytes();
+    out->stack_total_bytes = (uint32_t)((uintptr_t)&__StackTop - (uintptr_t)&__StackBottom);
+    out->sys_open_handles = (uint32_t)sys_open_fd_count();
+    out->mapp_open_handles = mapp_open_file_count();
     out->ramdisk_used_bytes = ramdisk_used();
     out->ramdisk_capacity_bytes = ramdisk_capacity();
     out->battery_percent = __atomic_load_n(&_battery_percent, __ATOMIC_ACQUIRE);

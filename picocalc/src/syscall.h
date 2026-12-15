@@ -301,6 +301,13 @@ static inline int sys_close(int fd) {
     return 0;
 }
 
+static inline int sys_open_fd_count(void) {
+    int count = 0;
+    for (int i = 0; i < SYSCALL_MAX_FD; i++)
+        if (_sys_fds[i].open) count++;
+    return count;
+}
+
 static inline int sys_read(int fd, void *buf, uint32_t len) {
     if (fd < 0 || fd >= SYSCALL_MAX_FD || !_sys_fds[fd].open) return -1;
     int32_t n = fat_read(&_sys_fds[fd].fat_f, buf, len);

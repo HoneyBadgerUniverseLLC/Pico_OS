@@ -6,6 +6,7 @@
  */
 
 #include "kbd.h"
+#include "metrics.h"
 #include "picocalc_hw.h"
 #include "core1.h"
 #include "core/kbd_core.h"
@@ -167,6 +168,7 @@ static const kbd_io_t _kbd_io = {
 
 static int read_key(bool terminal) {
     if (!_inited) return -1;
+    metrics_heap_poll();
     if (!mutex_enter_timeout_ms(&_kbd_i2c_mtx, KBD_MUTEX_TIMEOUT_MS)) return -1;
     int result = kbd_core_poll(&_kbd, &_kbd_io, _kbd_now_ms(), terminal);
     mutex_exit(&_kbd_i2c_mtx);

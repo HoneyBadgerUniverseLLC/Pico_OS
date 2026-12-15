@@ -1207,10 +1207,18 @@ void sys_show_info(void) {
     out_fmt("  Core 0 load (estimated): %u%%\n", stats.core0_load_percent);
     if (core1_is_running()) out_fmt("  Core 1 load (estimated): %u%%\n", stats.core1_load_percent);
     else out_str("  Core 1: disabled\n");
-    out_fmt("  Heap: %lu used, %lu free, %u%% fragmented\n",
+    out_fmt("  Heap: %lu used, %lu free (min %lu), %u%% fragmented\n",
             (unsigned long)stats.heap_used_bytes,
             (unsigned long)stats.heap_free_bytes,
+            (unsigned long)stats.heap_min_free_bytes,
             stats.heap_fragmentation_percent);
+    out_fmt("  Stack: %lu / %lu bytes high-water\n",
+            (unsigned long)stats.stack_high_water_bytes,
+            (unsigned long)stats.stack_total_bytes);
+    out_fmt("  Open handles: %lu (sys %lu, mapp %lu)\n",
+            (unsigned long)stats.sys_open_handles + (unsigned long)stats.mapp_open_handles,
+            (unsigned long)stats.sys_open_handles,
+            (unsigned long)stats.mapp_open_handles);
     out_fmt("  RAM disk: %lu / %lu bytes, %lu files\n",
             (unsigned long)stats.ramdisk_used_bytes,
             (unsigned long)stats.ramdisk_capacity_bytes,
@@ -3021,6 +3029,7 @@ static void dispatch_single_no_glob(char *line) {
     /* Default to success for the chained-operator (&&, ||) bookkeeping.
        Commands that detect a real error are free to overwrite _last_exit. */
     _last_exit = 0;
+    metrics_heap_sample();
 
     if      (!strcmp(line, "help"))      cmd_help(arg);
     else if (!strcmp(line, "man"))       cmd_man(arg);
@@ -3098,11 +3107,13 @@ static void dispatch_single_no_glob(char *line) {
     else if (!strcmp(line, "telnet"))     net_app_telnet(arg);
 #endif
     else if (app_run(line, arg)) {
+        metrics_heap_sample();
         strncpy(_cwd, _sys_cwd, CWD_MAX - 1);
         _cwd[CWD_MAX - 1] = '\0';
         _last_exit = 0;
     }
     else if (mapp_run(line)) {
+        metrics_heap_sample();
         _last_exit = 0;
     }
     else {
@@ -3416,6 +3427,8 @@ int main(void) {
     char line[LINE_BUF];
     int idx = 0;
 
+    metrics_init();
+
     /* RP2350 can safely run faster than RP2040 */
 #if defined(PICO_RP2350A) || defined(PICO_RP2350)
     set_sys_clock_khz(150000, true);
@@ -3621,6 +3634,7 @@ int main(void) {
 
     for (;;) {
         watchdog_update();
+        metrics_heap_poll();
         audio_service_poll();
 #ifdef PICO_CYW43_SUPPORTED
         if (!core1_is_running()) net_poll();

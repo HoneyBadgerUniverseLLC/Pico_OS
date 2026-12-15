@@ -329,6 +329,13 @@ static int32_t _file_close(int32_t handle) {
     return 0;
 }
 
+uint32_t mapp_open_file_count(void) {
+    uint32_t count = 0;
+    for (uint32_t i = 0; i < MAPP_FILE_HANDLES; i++)
+        if (_file_slots[i].open) count++;
+    return count;
+}
+
 static int32_t _file_list(const char *path, mapp_dir_entry_fn callback, void *context) {
     if (!path || !callback) return -1;
     char abs[256];

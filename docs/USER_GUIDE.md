@@ -47,6 +47,7 @@ Advanced shell features:
 | `unalias` | Remove a saved alias |
 | `uname` | Show platform details |
 | `uptime` | Show time since boot |
+| `sysinfo` | Show heap, stack high-water, open-handle, SD and battery diagnostics |
 | `battery` | Report battery state when available |
 | `backlight N` | Set keyboard backlight from 0 to 255 |
 | `clear` | Clear the display and console |

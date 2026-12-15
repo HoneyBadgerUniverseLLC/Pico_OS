@@ -9,6 +9,7 @@
 #include "lcd.h"
 #include "mock_apps.h"
 #include "mock_lcd.h"
+#include "pipe.h"
 #include "syscall.h"
 #include "test_sd.h"
 #include "test_util.h"
@@ -16,7 +17,31 @@
 
 #include <string.h>
 
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define LIFECYCLE_ASAN 1
+#endif
+#endif
+#ifdef __SANITIZE_ADDRESS__
+#ifndef LIFECYCLE_ASAN
+#define LIFECYCLE_ASAN 1
+#endif
+#endif
+#ifdef LIFECYCLE_ASAN
+#include <sanitizer/allocator_interface.h>
+#endif
+
 #define LIFECYCLE_CYCLES 25
+
+static size_t _cycle_baseline_bytes;
+
+static size_t live_allocated_bytes(void) {
+#ifdef LIFECYCLE_ASAN
+    return __sanitizer_get_current_allocated_bytes();
+#else
+    return 0;
+#endif
+}
 
 static void reset_env(void) {
     test_sd_format();
@@ -26,6 +51,7 @@ static void reset_env(void) {
     ui_set_fullscreen(false);
     _sys_more_enabled = false;
     _sys_more_abort = false;
+    _cycle_baseline_bytes = live_allocated_bytes();
 }
 
 static void check_clean_ownership(void) {
@@ -33,6 +59,12 @@ static void check_clean_ownership(void) {
     CHECK(!ui_fullscreen());
     CHECK(!_sys_more_enabled);
     CHECK(!_sys_more_abort);
+    CHECK_EQ(sys_open_fd_count(), 0);
+    CHECK(!pipe_input_active());
+    CHECK(!pipe_capture_active());
+#ifdef LIFECYCLE_ASAN
+    CHECK_EQ(live_allocated_bytes(), _cycle_baseline_bytes);
+#endif
 }
 
 static bool printed(const char *needle) {
@@ -189,9 +221,32 @@ static void test_terminal_editor_and_languages(void) {
     }
 }
 
+static void test_open_handle_accounting(void) {
+    reset_env();
+    const uint8_t byte = 'x';
+    CHECK_EQ(fat_create("/FD.TXT", &byte, 1), FAT_OK);
+    CHECK_EQ(sys_open_fd_count(), 0);
+
+    int fd1 = sys_open("/FD.TXT", O_RDONLY);
+    CHECK(fd1 >= 0);
+    int fd2 = sys_open("/FD.TXT", O_RDONLY);
+    CHECK(fd2 >= 0);
+    CHECK(fd1 != fd2);
+    CHECK_EQ(sys_open_fd_count(), 2);
+
+    CHECK_EQ(sys_close(fd1), 0);
+    CHECK_EQ(sys_open_fd_count(), 1);
+    CHECK_EQ(sys_close(fd2), 0);
+    CHECK_EQ(sys_open_fd_count(), 0);
+    CHECK_EQ(sys_close(fd2), 0);
+
+    check_clean_ownership();
+}
+
 void test_app_lifecycle(void) {
     test_dashboard_home_cycles();
     test_timed_app_cycles();
     test_paint_and_sprite_cycles();
     test_terminal_editor_and_languages();
+    test_open_handle_accounting();
 }

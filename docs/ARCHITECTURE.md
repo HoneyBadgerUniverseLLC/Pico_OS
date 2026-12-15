@@ -21,6 +21,7 @@ runtime0 (pico-sdk) -- vector table, .data copy, .bss zero
    |
    v
 main()  [src/main.c]
+   |- metrics_init()                  # paint unused stack, start heap low-water
    |- set_sys_clock_khz()             # 133 MHz on RP2040, 150 MHz on RP2350
    |- stdio_init_all()                # USB-CDC + UART
    |- select board pin map; drive GP23 high only on non-wireless boards
@@ -69,6 +70,7 @@ shell loop:
 | `core/kbd_core.c/.h` | Keyboard events, key/battery/backlight retries, recovery gating, resync and repeat |
 | `core/sd_core.c/.h` | Portable SD command state machine, bounded initialization and block I/O |
 | `core/volume.c/.h` | SD/RAM mount status, capacity, error mapping and cancellable cross-volume copy |
+| `core/runstats.c/.h` | Stack high-water painting/scanning and heap low-water tracking |
 | `lcd.c/.h`     | ILI9488 SPI driver; software framebuffer; ANSI parser          |
 | `sd.c/.h`      | SPI SD-card transport and metrics adapter for `core/sd_core.c` |
 | `fat.c/.h`     | FAT16/FAT32 read/write (ls, mkdir, open, write, unlink)        |
@@ -106,6 +108,16 @@ Memory-backed RAM disk capacity is allocated from the runtime heap: up to
 the current heap cannot satisfy the preferred size. The linker supplies the
 target-specific heap limit, so RP2350's larger SRAM also increases available
 heap without changing the allocator.
+
+Runtime diagnostics use the linker's Core 0 stack bounds (`__StackBottom` and
+`__StackTop`). Early boot paints the unused stack region below the current
+stack pointer and later scans it for the lowest overwritten word, so
+`sysinfo` reports a stack high-water mark. Heap free bytes are sampled at
+boot, around command dispatch and at bounded intervals while polling input;
+`sysinfo` reports the minimum free heap seen along with current usage and
+fragmentation. Open-handle counts cover the syscall descriptor table and the
+four `.mapp` file slots. Core 1 is not launched, so its stack is not
+measured.
 
 ## Pipelines
 

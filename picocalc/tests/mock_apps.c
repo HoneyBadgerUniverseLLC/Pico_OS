@@ -17,6 +17,7 @@
 #include "ui/ui.h"
 
 uint8_t g_app_io_buf[APP_READ_MAX + 1];
+_sys_fd_t _sys_fds[SYSCALL_MAX_FD];
 char _sys_cwd[256] = "/";
 int64_t _sys_epoch_offset_ms = 1;
 
@@ -231,16 +232,6 @@ void kbd_clear_repeat(void) {}
 
 /* Ignore the menu selection key until release or a different key. */
 void kbd_suppress_held(void) {}
-
-bool pipe_input_active(void) {
-    return false;
-}
-
-int pipe_input_read(void *dst, size_t cap) {
-    (void)dst;
-    (void)cap;
-    return -1;
-}
 
 bool shell_run_command(const char *cmdline) {
     (void)cmdline;

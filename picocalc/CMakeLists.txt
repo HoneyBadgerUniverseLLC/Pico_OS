@@ -103,6 +103,7 @@ set(PICOOS_SOURCES
     src/core/sd_core.c
     src/core/volume.c
     src/core/workbench.c
+    src/core/runstats.c
     src/net.c
     src/netapps.c
     src/credential_vault.c
