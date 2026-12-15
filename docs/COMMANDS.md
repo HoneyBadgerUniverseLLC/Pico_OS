@@ -25,6 +25,9 @@ For the user-friendly tour, see [USER_GUIDE.md](USER_GUIDE.md).
 
 | Command                    | Description                                            |
 |----------------------------|--------------------------------------------------------|
+| `services` | Inspect SD, copy, reminder and network availability. |
+| `bg ntp IPv4` | Start one five-second sync on connected Pico 2 W. `fg ntp` waits and `kill ntp` cancels. |
+| `hbdir HOST:PORT/h/ROOM PEER` | Show an incoming HB Link offer and its verification details. |
 | `startx` | Open Burrows Micro. Tab reopens recent apps. Esc returns to RASH. |
 | `bg cp SOURCE NEWFILE` | Queue one new SD file up to 16 KiB. Any write or remount invalidates the pending copy. |
 | `fg copy` | Follow the copy. Esc pauses, Ctrl-C cancels. |

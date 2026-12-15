@@ -43,7 +43,25 @@ static void reset(const char *s, bool keypad) {
     use_keypad = keypad;
 }
 
+#include "core/ntp_reply.h"
 void test_net_readline(void) {
+    uint8_t reply[48] = {0x24, 1}, token[8] = {42};
+    reply[24] = 42;
+    reply[40] = 0xed;
+    CHECK(ntp_reply_seconds(reply, 48, token) > 0);
+    CHECK(!ntp_reply_seconds(reply, 47, token));
+    reply[24] = 0;
+    CHECK(!ntp_reply_seconds(reply, 48, token));
+    reply[24] = 42;
+    reply[1] = 0;
+    CHECK(!ntp_reply_seconds(reply, 48, token));
+    reply[1] = 16;
+    CHECK(!ntp_reply_seconds(reply, 48, token));
+    reply[1] = 1;
+    reply[0] = 0xe4;
+    CHECK(!ntp_reply_seconds(reply, 48, token));
+    reply[0] = 0x23;
+    CHECK(!ntp_reply_seconds(reply, 48, token));
     char b[5];
     reset("abcd\nxy\n", false);
     CHECK_EQ(_net_readline("SSID: ", b, sizeof b, false), 4);

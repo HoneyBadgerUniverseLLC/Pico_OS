@@ -526,62 +526,82 @@ static int _net_ping_impl(uint32_t ip, int count, int timeout_ms) {
 #define NTP_PACKET_LEN  48
 #define NTP_UNIX_OFFSET 2208988800ULL
 
-static volatile bool _ntp_done;
+#include "core/ntp_reply.h"
+#include "pico/rand.h"
+static struct udp_pcb *clock_request;
+static uint8_t request_token[8];
+static absolute_time_t clock_deadline;
+static volatile bool reply_ready;
 
-static void _ntp_recv_cb(void *arg, struct udp_pcb *pcb, struct pbuf *p,
-                          const ip_addr_t *addr, u16_t port) {
-    (void)arg; (void)pcb; (void)addr; (void)port;
-    if (p && p->tot_len >= NTP_PACKET_LEN) {
-        uint8_t *d = (uint8_t *)p->payload;
-        /* Transmit timestamp starts at byte 40 (4 bytes seconds) */
-        uint32_t secs = ((uint32_t)d[40] << 24) | ((uint32_t)d[41] << 16) |
-                        ((uint32_t)d[42] << 8) | d[43];
-        if (secs > NTP_UNIX_OFFSET) {
-            _ntp_epoch_sec = secs - NTP_UNIX_OFFSET;
-            _ntp_sync_us = time_us_64();
-            _ntp_valid = true;
+static void _ntp_recv_cb(void *arg,struct udp_pcb *pcb,struct pbuf *p,
+                         const ip_addr_t *addr,u16_t port) {
+    (void)arg;
+    if (!p) return;
+    uint8_t d[NTP_PACKET_LEN];
+    if (pcb==clock_request && port==NTP_PORT && ip_addr_cmp(addr,&pcb->remote_ip) &&
+        pbuf_copy_partial(p,d,sizeof d,0)==sizeof d) {
+        uint32_t secs=ntp_reply_seconds(d,sizeof d,request_token);
+        if (secs && !reply_ready) {
+            _ntp_epoch_sec=secs;
+            _ntp_sync_us=time_us_64();
+            _ntp_valid=true;
+            reply_ready=true;
         }
     }
-    if (p) pbuf_free(p);
-    _ntp_done = true;
+    pbuf_free(p);
 }
-
-static int _net_ntp_sync_impl(const char *server, int timeout_ms) {
-    if (!server) server = "pool.ntp.org";
-
-    uint32_t ntp_ip;
-    if (net_dns_resolve(server, &ntp_ip, 5000) < 0) return -1;
-
-    struct udp_pcb *pcb = udp_new();
-    if (!pcb) return -1;
-
-    udp_recv(pcb, _ntp_recv_cb, NULL);
-
-    /* Build NTP request */
-    struct pbuf *pb = pbuf_alloc(PBUF_TRANSPORT, NTP_PACKET_LEN, PBUF_RAM);
-    if (!pb) { udp_remove(pcb); return -1; }
-    uint8_t *ntp = (uint8_t *)pb->payload;
-    memset(ntp, 0, NTP_PACKET_LEN);
-    ntp[0] = 0x23; /* LI=0, VN=4, Mode=3 (client) */
-
-    ip_addr_t dest;
-    ip4_addr_set_u32(ip_2_ip4(&dest), ntp_ip);
-    IP_SET_TYPE(&dest, IPADDR_TYPE_V4);
-
-    _ntp_done = false;
-    udp_sendto(pcb, pb, &dest, NTP_PORT);
+bool net_time_busy(void){return clock_request!=NULL;}
+void net_time_cancel(void){
+    if(clock_request)udp_remove(clock_request);
+    clock_request=NULL;
+}
+static bool start_clock_request(const ip_addr_t *dest,int timeout_ms) {
+    if(clock_request || timeout_ms<=0)return false;
+    clock_request=udp_new();
+    if(!clock_request)return false;
+    reply_ready=false;
+    clock_deadline=make_timeout_time_ms(timeout_ms);
+    if(udp_connect(clock_request,dest,NTP_PORT)!=ERR_OK){net_time_cancel();return false;}
+    struct pbuf *pb=pbuf_alloc(PBUF_TRANSPORT,NTP_PACKET_LEN,PBUF_RAM);
+    if(!pb){net_time_cancel();return false;}
+    uint8_t data[NTP_PACKET_LEN]={0x23};
+    uint64_t token=get_rand_64();
+    memcpy(request_token,&token,8);
+    memcpy(data+40,request_token,8);
+    udp_recv(clock_request,_ntp_recv_cb,NULL);
+    bool ok=pbuf_take(pb,data,sizeof data)==ERR_OK && udp_send(clock_request,pb)==ERR_OK;
     pbuf_free(pb);
-
-    absolute_time_t deadline = make_timeout_time_ms(timeout_ms);
-    while (!_ntp_done) {
-        if (absolute_time_diff_us(get_absolute_time(), deadline) < 0) break;
+    if(!ok)net_time_cancel();
+    return ok;
+}
+bool net_time_begin(const char *ip){
+    ip_addr_t dest;
+    return net_is_connected() && ipaddr_aton(ip,&dest) && IP_IS_V4(&dest) &&
+           !ip_addr_isany(&dest) && !ip_addr_ismulticast(&dest) && start_clock_request(&dest,5000);
+}
+int net_time_poll(bool apply){
+    if(!clock_request)return -1;
+    if(!reply_ready && !time_reached(clock_deadline))return 0;
+    bool success=reply_ready;
+    net_time_cancel();
+    if(success && apply)sys_set_epoch_ms((int64_t)_ntp_epoch_sec*1000+
+                                         (int64_t)(time_us_64()-_ntp_sync_us)/1000);
+    return success?1:-1;
+}
+static int _net_ntp_sync_impl(const char *server,int timeout_ms) {
+    uint32_t ip;
+    if(clock_request || net_dns_resolve(server?server:"pool.ntp.org",&ip,5000)<0)return -1;
+    ip_addr_t dest;
+    ip4_addr_set_u32(ip_2_ip4(&dest),ip);
+    IP_SET_TYPE(&dest,IPADDR_TYPE_V4);
+    if(!start_clock_request(&dest,timeout_ms))return -1;
+    int result;
+    while((result=net_time_poll(false))==0){
         watchdog_update();
         net_poll();
         sleep_ms(10);
     }
-
-    udp_remove(pcb);
-    return _ntp_valid ? 0 : -1;
+    return result==1?0:-1;
 }
 
 static bool _net_ntp_valid_impl(void) { return _ntp_valid; }

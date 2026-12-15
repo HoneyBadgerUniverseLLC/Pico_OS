@@ -15,6 +15,7 @@ void net_app_ntp(const char *arg);
 void net_app_dns(const char *arg);
 void net_app_fetch(const char *arg);
 void net_app_hblink(const char *arg);
+void net_app_hbdir(const char *arg);
 void net_app_hbget(const char *arg);
 void net_app_hbput(const char *arg);
 void net_app_hblife(const char *arg);

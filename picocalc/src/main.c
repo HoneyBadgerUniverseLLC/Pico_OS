@@ -903,6 +903,7 @@ static void cmd_help(const char *arg) {
 
         out_role(UI_ACCENT, "[apps]");
         out_str("    notes journal todo planner habits bookmarks\n");
+        out_str("          startx services jobs ps fg bg kill remind\n");
         out_str("          calc basic tcc forth pilot home dashboard sysmon samples\n");
         out_str("          head tail grep sort wc cut rev tr sed md find hexdump\n");
         out_str("          games snake tetris galaga life piano mandelbrot paint sprite\n");
@@ -1026,6 +1027,7 @@ static void cmd_help(const char *arg) {
         out_str("  hblifework HOST:PORT/h/ROOM  Wi-Fi Life work unit\n");
         out_str("  hblife HEXROWS           Local packed Life stripe\n");
         out_str("  hbput HOST:PORT/h/ROOM TO ROOTFILE\n");
+        out_str("  hbdir HOST:PORT/h/ROOM mac|gizmo\n");
         out_str("  hbget HOST:PORT/h/ROOM FROM ID SIZE SHA256 NEWNAME\n");
         out_str("  hblink HOST:PORT/h/ROOM PATH  Shared LAN applications\n");
         out_str("  fetch URL                HTTP GET to display\n");
@@ -1112,10 +1114,21 @@ static void service_copy(void) {
     }
 }
 
+#ifdef PICO_CYW43_SUPPORTED
+static void service_clock(void) {
+    if (!net_time_busy()) return;
+    int status=net_time_poll(true);
+    if(status) ui_notify(status>0?"RTC synchronized":"Time sync failed");
+}
+#endif
+
 static void cmd_jobs(const char *name, const char *arg) {
     const char *p = skip_ws(arg ? arg : "");
     if (!strcmp(name, "jobs") || !strcmp(name, "ps")) {
         unsigned count = 0;
+#ifdef PICO_CYW43_SUPPORTED
+        if(net_time_busy()){out_str("ntp pending\n");++count;}
+#endif
         if (transfer.data) {
             out_fmt("copy %s %lu/%lu %s\n",transfer.paused?"paused":"active",
                     (unsigned long)transfer.offset,(unsigned long)transfer.file.size,transfer.dest);
@@ -1132,6 +1145,24 @@ static void cmd_jobs(const char *name, const char *arg) {
             ++count;
         }
         if (!count) out_str("No pending reminders.\n");
+        return;
+    }
+    if ((!strcmp(name,"bg") && !strncmp(p,"ntp ",4)) ||
+        ((!strcmp(name,"kill") || !strcmp(name,"fg")) && !strcmp(p,"ntp"))) {
+#ifdef PICO_CYW43_SUPPORTED
+        if (!strcmp(name,"bg")) {
+            if (!net_time_begin(skip_ws(p+4))) {out_str("ntp: connect first, use IPv4 and check jobs\n"); _last_exit=1;}
+        } else if (!net_time_busy()) {out_str("No NTP job.\n");_last_exit=1;}
+        else if (!strcmp(name,"kill")) net_time_cancel();
+        else while(net_time_busy()) {
+            watchdog_update();
+            int k=read_input();
+            if(k==3 || k==27) {net_time_cancel();break;}
+            net_poll();service_clock();service_copy();sleep_ms(1);
+        }
+#else
+        out_str("NTP requires Pico 2 W.\n");
+#endif
         return;
     }
     if (!strcmp(name,"bg") && !strncmp(p,"cp ",3)) {
@@ -2263,7 +2294,7 @@ bool sys_output_captured(void) {
     X("plan", "apps") X("samples", "apps") X("demos", "apps") X("clock", "time") X("cal", "time") \
     X("calendar", "time") X("basic", "apps") X("tcc", "apps") X("tinyc", "apps") X("script", "shell") \
     X("paint", "apps") X("sleep", "system") X("id", "system") X("true", "system") X("false", "system") \
-    X("fg", "system") X("bg", "system") X("startx", "apps") X("remind", "system") X("jobs", "system") X("ps", "system") X("kill", "system") \
+    X("fg", "system") X("bg", "system") X("services", "system") X("startx", "apps") X("remind", "system") X("jobs", "system") X("ps", "system") X("kill", "system") \
     X("shutdown", "system") X("halt", "system") X("poweroff", "system") X("version", "system") \
     X("stopwatch", "apps") X("timer", "apps") X("pomodoro", "apps") X("screenshot", "system") \
     X("unset", "shell") X("watch", "apps") X("diff", "apps") X("env", "shell") X("lock", "apps") \
@@ -2284,7 +2315,7 @@ bool sys_output_captured(void) {
     X("wifi", "net") X("ping", "net") X("ifconfig", "net") X("ntp", "net") X("dns", "net") \
     X("fetch", "net") X("wget", "net") X("weather", "net") X("irc", "net") X("netstat", "net") \
     X("telnet", "net") X("mpkg", "net") \
-    X("hblink", "net") X("hbget", "net") X("hbput", "net") \
+    X("hbdir", "net") X("hblink", "net") X("hbget", "net") X("hbput", "net") \
     X("hblife", "net") X("hblifework", "net")
 #else
 #define NET_COMMAND_LIST(X)
@@ -3238,7 +3269,7 @@ static bool _lazy_link_attempted;
 static bool _command_needs_link(const char *cmd) {
     static const char *const names[] = {
         "ping", "ntp", "dns", "fetch", "wget", "weather", "irc", "telnet",
-        "hbget", "hbput", "hblife", "hblifework", "hblink", "mpkg",
+        "hbdir", "hbget", "hbput", "hblife", "hblifework", "hblink", "mpkg",
     };
     if (!cmd) return false;
     for (size_t i = 0; i < sizeof names / sizeof names[0]; i++)
@@ -3314,6 +3345,16 @@ static void dispatch_single_no_glob(char *line) {
     else if (!strcmp(line, "set") && arg && strchr(arg, '=')) cmd_setvar(arg);
     else if (!strcmp(line, "unset"))     cmd_unsetvar(arg);
     else if (!strcmp(line, "uname"))     cmd_uname(arg);
+    else if (!strcmp(line,"services")) {
+        out_fmt("SD %s  copy %s  reminders on\n",_fat_mounted?"mounted":"offline",
+                transfer.data?(transfer.paused?"paused":"running"):"idle");
+#ifdef PICO_CYW43_SUPPORTED
+        out_fmt("WiFi %s  ntp %s  HB Link on request\n",
+                net_is_connected()?"connected":"offline",net_time_busy()?"pending":"idle");
+#else
+        out_str("WiFi, NTP and HB Link need Pico 2 W.\n");
+#endif
+    }
     else if (!strcmp(line, "startx")) app_run("dashboard", "burrows");
     else if (!strcmp(line,"fg") || !strcmp(line,"bg") || !strcmp(line, "remind") || !strcmp(line, "jobs") ||
              !strcmp(line, "ps") || !strcmp(line, "kill")) cmd_jobs(line, arg);
@@ -3371,6 +3412,7 @@ static void dispatch_single_no_glob(char *line) {
     else if (!strcmp(line, "hblifework")) net_app_hblifework(arg);
     else if (!strcmp(line, "hblife"))     net_app_hblife(arg);
     else if (!strcmp(line, "hbput"))      net_app_hbput(arg);
+    else if (!strcmp(line, "hbdir"))      net_app_hbdir(arg);
     else if (!strcmp(line, "hbget"))      net_app_hbget(arg);
     else if (!strcmp(line, "hblink"))     net_app_hblink(arg);
     else if (!strcmp(line, "fetch"))      net_app_fetch(arg);
@@ -3910,6 +3952,9 @@ int main(void) {
     for (;;) {
         watchdog_update();
         metrics_heap_poll();
+#ifdef PICO_CYW43_SUPPORTED
+        service_clock();
+#endif
         if (!_screensaver_active) service_copy();
         reminder_t due;
         if (!ui_notice() && job_take_due(&reminders, sys_time_ms(), &due)) {

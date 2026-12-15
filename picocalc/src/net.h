@@ -48,6 +48,10 @@ int  net_dns_resolve(const char *hostname, uint32_t *ip_out, int timeout_ms);
 int  net_ping(uint32_t ip, int count, int timeout_ms);
 
 /* ---- NTP time sync ---- */
+bool net_time_busy(void);
+bool net_time_begin(const char *ip);
+void net_time_cancel(void);
+int net_time_poll(bool apply);
 int  net_ntp_sync(const char *server, int timeout_ms);
 bool net_ntp_valid(void);
 void net_ntp_time(int *hour, int *min, int *sec);

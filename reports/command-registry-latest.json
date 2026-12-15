@@ -260,6 +260,10 @@
     "source": "shell completion"
   },
   {
+    "name": "hbdir",
+    "source": "shell completion"
+  },
+  {
     "name": "hbget",
     "source": "shell completion"
   },
@@ -621,6 +625,10 @@
   },
   {
     "name": "serial",
+    "source": "shell completion"
+  },
+  {
+    "name": "services",
     "source": "shell completion"
   },
   {

@@ -704,6 +704,26 @@ void net_app_hblink(const char *arg) {
     int n=snprintf(full,sizeof full,"http://%s/%s",base,path);
     if(n>0 && (size_t)n<sizeof full)net_app_fetch(full);
 }
+/* Only enumerate offers explicitly addressed to this Pico. */
+void net_app_hbdir(const char *arg) {
+    char base[96], peer[8], extra, path[40], reply[768];
+    _http_url_t room;
+    if (!arg || sscanf(arg,"%95s %7s %c",base,peer,&extra)!=2 ||
+        !hb_room(base,&room) || !hb_peer(peer) || !net_is_connected()) {
+        sys_print("hbdir HOST:PORT/h/ROOM mac|gizmo (connect first)\n");
+        return;
+    }
+    snprintf(path,sizeof path,"f/status/%s/pico",peer);
+    int got=hb_request(&room,path,reply,sizeof reply);
+    if (got<5 || (size_t)got>=sizeof reply || memcmp(reply,"FILE ",5)) {
+        sys_print("hbdir: no valid reply. Check WiFi and retry.\n");return;
+    }
+    for (int i=0;i<got;++i) {
+        unsigned char c=(unsigned char)reply[i];
+        if (c>=32 && c<127) sys_putchar((char)c);
+    }
+    sys_putchar('\n');
+}
 void net_app_hbget(const char *arg) {
     char base[96],peer[8],name[13],expected[65],extra,path[96],local[16];
     unsigned id,size;
