@@ -2,7 +2,9 @@
 
 # Satchel/OS
 
-Formerly Pico/OS. Independent of ClockworkPi and Raspberry Pi.
+**Officially Awesome!** Satchel/OS is listed under its former name, Pico/OS, in [Awesome PicoCalc’s Community Projects](https://github.com/jblanked/awesome-pico-calc#community-projects).
+
+Independent of ClockworkPi and Raspberry Pi.
 
 Satchel/OS turns the Clockwork PicoCalc into a small, self-contained computer. You can write a BASIC program, edit notes, manage files and play games directly on the handheld. It boots into RASH (Ratel Shell), with output on both the LCD and the USB serial console.
 
