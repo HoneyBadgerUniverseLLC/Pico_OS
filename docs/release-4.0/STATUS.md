@@ -707,3 +707,16 @@ full-screen editor. The optional editor service hook polls pending copy,
 reminder and network jobs at input waits. These changes supersede the
 corresponding earlier limitations. Recent apps still reopen from entry.
 Physical editor, keypad, network and other board checks remain open.
+
+## December 15, 2026 — owner acceptance of fresh Alpha
+
+Source HEAD 56b6bfc. Fresh host suite: 11,189 checks, zero failures;
+quality checks, all three firmware builds and size gates passed.
+Pico 2 W UF2 SHA-256:
+`a5c00a06afea0e5dcbe5ca1aa5498e6069f42454498c5516e1e98ae0dfafe723`.
+Picotool write and verification completed successfully, USB returned,
+and the four serial smoke checks passed. James reported all checklist
+items good (43 of 43 selected). This is owner-reported acceptance, not
+independent per-scenario instrumentation. Eight-hour endurance on this
+exact image remains independently unverified. Physical original Pico
+and Pico 2 qualification remains unavailable. No release tag yet.
