@@ -311,7 +311,7 @@ static void test_replacement_cuts(bool wide) {
     memset(after, 0xa2, sizeof after);
     const char *path = "/Interrupted document.txt";
     if (wide) {
-        uint8_t(*image)[512] = calloc(F32_SECTORS, 512);
+        uint8_t (*image)[512] = calloc(F32_SECTORS, 512);
         CHECK(image != NULL);
         if (!image) return;
         fake_disk = image;
