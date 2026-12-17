@@ -720,3 +720,15 @@ items good (43 of 43 selected). This is owner-reported acceptance, not
 independent per-scenario instrumentation. Eight-hour endurance on this
 exact image remains independently unverified. Physical original Pico
 and Pico 2 qualification remains unavailable. No release tag yet.
+
+
+## December 17, 2026 — exact Golden candidate
+
+The no-Alpha 4.0.0 Golden image was independently flash-verified and
+completed the eight-hour passive monitor. All 481 samples were
+unflagged; subsequent live diagnostics passed. The 3.2.1 rollback
+rehearsal and restoration of the Golden image passed with the spare
+card test file intact. Host/build checks and byte-identical UF2 rebuild
+were verified separately. See [Golden qualification](GOLDEN-QUALIFICATION.md)
+for exact checksums, distinctions and remaining limitations. Earlier
+Alpha notes are historical and are not asserted for the final binary.

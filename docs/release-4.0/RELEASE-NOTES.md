@@ -1,6 +1,12 @@
-# Satchel/OS 4.0.0 Alpha
+# Satchel/OS 4.0.0 Ultimate
 
-This development build is for testing. Version 3.2.1 remains the stable release. The firmware source is commit 7c957f3. The earlier physical media results belong to 299976e. Keep the two manifests separate.
+The final feature release of Satchel/OS. RASH remains the default shell.
+Future work is restricted to bug fixes and necessary reliability, security
+and compatibility corrections. This release is based on 7c64346 with
+the Golden version-label and packaging changes; the distributed UF2 files
+are the exact staged Golden images, not a tag-triggered rebuild.
+
+See [Golden qualification](GOLDEN-QUALIFICATION.md) for evidence and limitations.
 
 ## Getting started
 
@@ -16,9 +22,9 @@ The line editor runs the unsaved buffer with `run basic`, `run forth`, `run pilo
 
 | Board | Firmware text bytes | Static RAM bytes | Evidence |
 | --- | ---: | ---: | --- |
-| Pico | 444,708 | 185,832 | Build, size and UF2 checks |
-| Pico 2 | 451,116 | 248,956 | Build, size and UF2 checks |
-| Pico 2 W | 1,104,980 | 336,716 | Build, size and UF2 checks |
+| Pico | 444,676 | 185,832 | Build, size and UF2 checks |
+| Pico 2 | 451,084 | 248,956 | Build, size and UF2 checks |
+| Pico 2 W | 1,104,892 | 336,716 | Build, size, UF2, physical flash and eight-hour passive monitor |
 
 On Pico 2 and Pico 2 W, open a trusted MP3 or SMJ file from the browser or use `open /DEMO.MP3`. Space pauses or resumes and Esc stops. SMJ is silent 160 × 120 MJPEG at 10 frames per second. Convert a local video with `python3 tools/media/convert.py input.mp4 DEMO.SMJ` and FFmpeg. The converter uses temporary JPEG frames and refuses to overwrite an existing output. The player does not decode MP4 containers.
 
@@ -32,10 +38,27 @@ On Pico 2 W, connect to Wi-Fi before `bg ntp IPv4`. Use `fg ntp` or `kill ntp`. 
 4. Check `version`, `kbdtest`, `sysinfo` and `sdcheck`. Extract the optional starter pack separately and copy only wanted files. XMODEM and YMODEM receive now require an unused destination.
 5. To roll back, shut down, remove the test card and repeat BOOTSEL with the previous matching firmware. Restore the corresponding SD backup before testing the prior configuration. Firmware replacement cannot recover lost SD data.
 
-## Limits before release
+## Known limitations
 
-The FAT recovery log is a disposable-image prototype. Power loss during writes can still damage files. The quick SD check and scan cancellation passed. Whole-card integrity was not established. The Pico 2 W was offline during this run. The original Pico and Pico 2 were unavailable for physical testing.
+- Pico 2 W ran the exact Golden image for an eight-hour read-only monitored
+  session. The keyboard/battery issue did not recur in that session; its
+  original cause is not established. Save regularly and use USB serial
+  `kbdtest` if input stops.
+- Original Pico and Pico 2 firmware passed build, size and UF2 checks;
+  equivalent physical hardware testing was unavailable. These are not
+  hardware-qualified to the same degree as Pico 2 W.
+- The FAT recovery log is a disposable-image host prototype, not integrated
+  into firmware. Power loss during writes can still damage data. Back up
+  cards independently. Do not use irreplaceable data for fault tests.
+- Eight-hour monitoring was passive, not continuous physical typing or
+  repeated real-key wake. Cold/warm boot matrices were owner-observed on
+  the Alpha; exact Golden boot, flash, rollback and endurance were checked,
+  but a full repeated Golden boot matrix was not instrumented.
+- Extended media playback, physical keypad wake, absent-card startup,
+  wireless interruption and reconnect, and physical power-cut behavior
+  were not exhaustively qualified. The short synthetic media tests apply
+  to an earlier Alpha. Video is silent SMJ, not native MP4 playback.
+- Recent apps reopen from their entry points rather than suspending
+  arbitrary state. Core 1 remains disabled.
 
-A six-frame video and a short tone exercise the playback path only. Long playback, actual audio quality and physical display appearance need separate checks. The previous 4 h 24 min endurance observation applies to an earlier Alpha. USB-triggered wakes test a different input path from physical keys.
-
-The release ledger records the remaining engineering work. Keep the Alpha label until the final feature scope, recovery and hardware evidence have been reviewed. After 4.0, maintenance is limited to bug fixes and necessary corrections.
+Preserve the independent backup and previous matching 3.2.1 image.

@@ -10,6 +10,8 @@ on:
       - '!v3.1.0'
       # Preserve the Pico 2 W image verified on the handheld at f8f3033.
       - '!v3.2.0'
+      # 4.0.0 is packaged manually to preserve the exact qualified Golden UF2s.
+      - '!v4.0.0'
 
 jobs:
   release:
