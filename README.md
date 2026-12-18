@@ -40,4 +40,4 @@ Use `prefs` to change display and editor settings or enable [draft recovery](doc
 
 Listed under its former name, Pico/OS, in [Awesome PicoCalc](https://github.com/jblanked/awesome-pico-calc#community-projects).
 
-[GPL-3.0-only](LICENSE). Earlier MIT grants and third-party licenses remain in effect. See the [legacy license](LICENSE-MIT-LEGACY).
+Original Satchel/OS code is [GPL-3.0-only](LICENSE). Earlier MIT grants and third-party licenses remain in effect. See the [legacy license](LICENSE-MIT-LEGACY) and the separate [minimp3 CC0 notice](picocalc/src/media/LICENSE.minimp3). Firmware dependency terms remain applicable.
