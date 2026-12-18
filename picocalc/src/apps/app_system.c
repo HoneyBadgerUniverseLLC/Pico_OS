@@ -14,6 +14,7 @@
 #include "core/datetime.h"
 #ifdef PICO_CYW43_SUPPORTED
 #include "netapps.h"
+#include "net.h"
 #endif
 #include "core/launcher.h"
 #include "kbd.h"
@@ -233,22 +234,34 @@ static void dashboard_item(int index, bool selected) {
                  selected ? ui_color(UI_SELECT_BG) : ui_bg());
 }
 
-static int dashboard_choose(int sel) {
+static int dashboard_choose(int sel, bool desktop) {
     const app_settings_state_t *settings = app_settings_get();
     char battery[8], uptime[16], line[LCD_COLS + 1];
     clockface_battery(kbd_battery_percent(), battery, sizeof battery);
     clockface_hms(sys_time_ms(), uptime, sizeof uptime);
     snprintf(line, sizeof line, "Battery %-4.4s        Uptime %.11s", battery, uptime);
     ui_clear();
-    ui_header("Dashboard", *settings->device_name ? settings->device_name : "Satchel/OS");
+    if (desktop) {
+        const char *link = "No radio";
+#ifdef PICO_CYW43_SUPPORTED
+        link = net_is_connected() ? "Online" : "Offline";
+#endif
+        ui_header("Burrows Micro", link);
+        if (sys_rtc_is_set()) {
+            int y, mo, d, h, m, s;
+            datetime_epoch_ms_to_ymd(sys_now_epoch_ms(), &y, &mo, &d, &h, &m, &s);
+            snprintf(line, sizeof line, "Battery %.4s    %02d:%02d    Tab recent", battery,h,m);
+        } else snprintf(line,sizeof line,"%.4s   Up %.11s   Tab recent",battery,uptime);
+    } else ui_header("Dashboard", *settings->device_name ? settings->device_name : "Satchel/OS");
     system_row(1, line, UI_TEXT);
     system_row(3, "FILES & ORGANIZER   TOOLS & APPS", UI_ACCENT);
     for (int i = 0; i < DASH_COUNT; i++) dashboard_item(i, i == sel);
-    ui_footer("Arrows  Enter open  Esc/Ctrl-X back");
+    ui_footer(desktop ? "Arrows  Enter open  Esc RASH" : "Arrows  Enter open  Esc/Ctrl-X back");
 
     for (;;) {
         int ch = sys_getchar();
         if (ch == 0x1B || ch == 0x18 || ch == 3 || ch == 'q' || ch == 'Q') return -1;
+        if (desktop && ch == '\t') return DASH_COUNT;
         if (ch == '\r' || ch == '\n') return sel;
         if (ch >= 'a' && ch <= 'z') ch -= 'a' - 'A';
         for (int i = 0; i < DASH_COUNT; i++) {
@@ -321,11 +334,27 @@ static void dispatch_menu_item(const char *command) {
 }
 
 void app_dashboard(const char *arg) {
-    (void)arg;
-    int sel = 0;
+    bool desktop = arg && strcmp(arg,"burrows")==0;
+    int sel = 0, recent[DASH_COUNT], used = 0;
     for (;;) {
         ui_set_fullscreen(true);
-        sel = dashboard_choose(sel);
+        int pick = dashboard_choose(sel,desktop);
+        if (pick == DASH_COUNT) {
+            if (!used) { ui_notify("No recent apps"); continue; }
+            const char *names[DASH_COUNT];
+            for(int i=0;i<used;i++) names[i]=dashboard_items[recent[i]].label;
+            int hit=ui_menu("Recent apps","Enter reopen",names,used,0);
+            if (hit<0 || hit>=used) continue;
+            pick=recent[hit];
+        }
+        sel=pick;
+        if (desktop && sel>=0) {
+            int i=0;
+            while(i<used && recent[i]!=sel) ++i;
+            if(i==used) ++used;
+            while(i>0) { recent[i]=recent[i-1]; --i; }
+            recent[0]=sel;
+        }
         /* Clear all 20 rows before the status bar reserves the last row. */
         if (sel >= 0) ui_clear();
         ui_set_fullscreen(false);

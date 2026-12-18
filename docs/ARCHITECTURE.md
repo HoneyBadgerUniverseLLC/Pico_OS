@@ -1,9 +1,10 @@
 # Satchel/OS Architecture
 
-A single-image, bare-metal C11 firmware for the Clockwork PicoCalc. All builds
-use Core 1 for background services; RP2350 builds provide more SRAM for the
-heap and RAM disk. Hardware interfaces include the LCD, keyboard controller,
-SD card, and (on Pico 2 W) Wi-Fi.
+A single-image, bare-metal C11 firmware for the Clockwork PicoCalc. Current
+builds execute on Core 0; the Core 1 entry and synchronous request queue exist
+but Core 1 is not launched yet (`sysinfo` reports `Core 1: disabled`). RP2350
+builds provide more SRAM and a larger RAM disk. Hardware interfaces include the
+LCD, keyboard controller, SD card, and (on Pico 2 W) Wi-Fi.
 
 RASH (Ratel Shell) is the native, UNIX-inspired command interpreter. It runs within the bare-metal firmware, not a UNIX or POSIX process environment.
 
@@ -20,6 +21,7 @@ runtime0 (pico-sdk) -- vector table, .data copy, .bss zero
    |
    v
 main()  [src/main.c]
+   |- metrics_init()                  # paint unused stack, start heap low-water
    |- set_sys_clock_khz()             # 133 MHz on RP2040, 150 MHz on RP2350
    |- stdio_init_all()                # USB-CDC + UART
    |- select board pin map; drive GP23 high only on non-wireless boards
@@ -30,10 +32,9 @@ main()  [src/main.c]
    |- alias_load() / var_load()       # restore shell configuration
    |- app_init() / cwd_restore() / clock_restore() / hist_load()
    |- run /PROFILE.CFG and app startup hooks when storage is mounted
-   |- (Pico 2W) connect to saved Wi-Fi network; sync time if needed
    |- show today's planner entries once when the clock is valid
-   |- multicore_launch_core1(_core1_entry)   # status bar refresh every 2 s
-   |- watchdog_enable(8000, true)
+   |- (void)_core1_entry;             # compiled, but Core 1 is not launched
+   |- watchdog_enable(8000, true)     # saved Wi-Fi connects lazily on demand
    |
    v
 shell loop:
@@ -66,10 +67,12 @@ shell loop:
 | `console.c/.h` | Blocking line input shared by apps and the HAL                |
 | `audio.c/.h`   | PWM tone output on the stereo pins                            |
 | `kbd.c/.h`     | I2C1 transport for the STM32 co-processor; bus recovery; backlight and battery |
-| `core/kbd_core.c/.h` | Keyboard event decoding, bounded retries, recovery resync and repeat gating |
-| `core/volume.c/.h` | SD/RAM mount status, capacity, error mapping and cancellable cross-volume copy |
+| `core/kbd_core.c/.h` | Keyboard events, key/battery/backlight retries, recovery gating, resync and repeat |
+| `core/sd_core.c/.h` | Portable SD command state machine, bounded initialization and block I/O |
+| `core/volume.c/.h` | SD/RAM mount status, capacity, error mapping, cross-volume copy, trash and document snapshots |
+| `core/runstats.c/.h` | Stack high-water painting/scanning and heap low-water tracking |
 | `lcd.c/.h`     | ILI9488 SPI driver; software framebuffer; ANSI parser          |
-| `sd.c/.h`      | Raw SPI SD-card block driver (CMD0..CMD58)                     |
+| `sd.c/.h`      | SPI SD-card transport and metrics adapter for `core/sd_core.c` |
 | `fat.c/.h`     | FAT16/FAT32 read/write (ls, mkdir, open, write, unlink)        |
 | `net.c/.h`     | TCP/UDP/DNS/NTP/HTTP and verified HTTPS over lwIP (CYW43 only) |
 | `netapps.c/.h`| User-facing network commands (`wifi`, `ping`, `ntp`, ...)      |
@@ -82,25 +85,39 @@ shell loop:
 
 ## Cores
 
-- **Core 0**: shell, apps, keyboard input, and SD/FAT access.
-- **Core 1**: all board targets. A bounded lock-free SPSC request queue owns
-  synchronous CYW43/lwIP calls on Pico 2 W, services queued audio events,
-  polls Wi-Fi, and owns LCD rendering and status-bar composition after service
-  startup. LCD API calls are marshalled synchronously through the
-  queue, preserving call ordering and caller buffer lifetimes.
+- **Core 0**: runs the shell, apps, keyboard input, SD/FAT access, LCD
+  composition, status-bar refresh, audio polling and (Pico 2 W) lazy network
+  polling.
+- **Core 1**: not launched in current builds. `_core1_entry` and the bounded
+  lock-free SPSC request queue in `core1.c` are compiled, but `main()` does not
+  call `multicore_launch_core1()` or set the service running, so `sysinfo`
+  reports `Core 1: disabled`. `core1_call()` executes its callback inline on
+  Core 0 while the service is disabled; if Core 1 is enabled later, it waits
+  for Core 1 to run the request and signal completion.
 
-The Core 1 queue is single-producer/single-consumer: Core 0 submits a request
-and waits for completion while Core 1 runs it. Network APIs use this queue so
-the polling CYW43/lwIP stack is not concurrently accessed from both cores.
-Audio uses a separate asynchronous ring so note playback does not block shell
-work. Load figures shown by `sysinfo` are activity estimates based on timed
-work and measured idle sleeps, not hardware performance counters.
+LCD and network APIs already dispatch through `core1_call()`, preserving call
+ordering and caller buffer lifetimes in both modes. The network path uses the
+queue so a future Core 1 service can own CYW43/lwIP polling without concurrent
+access from both cores. Audio uses a separate asynchronous ring so note
+playback does not block shell work. Load figures shown by `sysinfo` are
+activity estimates based on timed work and measured idle sleeps, not hardware
+performance counters.
 
 Memory-backed RAM disk capacity is allocated from the runtime heap: up to
 8 KiB on RP2040 and 64 KiB on RP2350, with smaller fallback allocations when
 the current heap cannot satisfy the preferred size. The linker supplies the
 target-specific heap limit, so RP2350's larger SRAM also increases available
 heap without changing the allocator.
+
+Runtime diagnostics use the linker's Core 0 stack bounds (`__StackBottom` and
+`__StackTop`). Early boot paints the unused stack region below the current
+stack pointer and later scans it for the lowest overwritten word, so
+`sysinfo` reports a stack high-water mark. Heap free bytes are sampled at
+boot, around command dispatch and at bounded intervals while polling input;
+`sysinfo` reports the minimum free heap seen along with current usage and
+fragmentation. Open-handle counts cover the syscall descriptor table and the
+four `.mapp` file slots. Core 1 is not launched, so its stack is not
+measured.
 
 ## Pipelines
 
@@ -131,9 +148,11 @@ STM32 MCU -> I2C1 reg 0x09 -> kbd.c transport (bounded retry, bus recovery)
 
 A successful zero read means no key is held, so a lost release event stops
 repeat instead of typing forever. Repeat also requires the controller to have
-confirmed the same key within the hold window. A failed transfer is retried,
-then the bus is reset at most once per interval; the key that was down across
-the reset is swallowed so recovery cannot replay a keystroke.
+confirmed the same key within the hold window. A failed key, battery or
+backlight transfer is retried, then the bus is reset at most once per interval
+shared by all three paths; the key that was down across the reset is swallowed
+so recovery cannot replay a keystroke. The last LCD backlight brightness the
+panel accepted remains the reported value when a later write fails.
 
 ### SD / FAT pipeline
 
@@ -144,8 +163,16 @@ fat_*  -> resolve_path -> read_sector / write_sector
          dirent walk      sd_read_block / sd_write_block
                                   |
                                   v
-                         bit-banged SPI signals to SD card (CS toggled)
+                         core/sd_core.c command state machine
+                                  |
+                                  v
+                         sd.c transport + metrics (SPI/bit-bang)
 ```
+
+`core/sd_core.c` is shared by the firmware and host tests. It bounds CMD55
+failures, reinitializes the card a limited number of times, distinguishes a
+busy wait from a withheld reply, detects removal during init and block I/O,
+and feeds the watchdog during long polling loops.
 
 VFAT long-name entries are accumulated during the directory walk and
 validated against the 8.3 checksum; `resolve_path` prefers a long-name
@@ -156,6 +183,11 @@ same alias/LFN pair is removed together on unlink and rename.
 A single 512-byte `_sector_buf` is shared across reads, so callbacks invoked
 from inside `fat_ls` MUST NOT call back into `fat_*`. Helpers like `cp -r`
 and `rm -r` snapshot the directory listing first, then iterate.
+
+`core/recovery_log.c/.h` is a host-tested bounded before-image recovery-log
+prototype with explicit CLEAR/ACTIVE/COMMITTED states, volume identity and
+CRC32 validation. It is not compiled into the firmware while placement in
+reserved sectors, torn-sector policy and mount-time integration remain open.
 
 ### Shell pipeline
 
@@ -235,6 +267,7 @@ Persistent shell and app state is stored on the SD card when it is mounted:
 | `/themes/NAME.thm` | User palettes loaded at boot              |
 | `/CA.CRT`        | PEM certificate authority for HTTPS         |
 | `/RECENTS.TXT`   | Recently launched apps, newest first        |
+| `/SNAPSHOTS/<path>/NNNN.SNP` | Per-document snapshots mirrored by source path |
 
 The shell can run without an SD card, but persistence and storage-backed
 apps are unavailable until a card is mounted. Saved networks use AES-256-GCM authenticated encryption in onboard flash, with the key stored on the same device. This reduces exposure through the SD card but does not protect against full flash extraction or untrusted native code. Legacy /WIFI.CFG is migrated when possible; old cards, deleted sectors and backups may still contain readable passwords. Backups preserve any remaining legacy file. Backup snapshots use a `FORMAT.TXT` version marker
@@ -281,8 +314,8 @@ specific diagnostic before execution.
   tracking. It is host-tested and knows nothing about the panel.
 - `gfx_lcd.c` bridges surfaces to the panel: `lcd_blit_region()` opens one
   SPI window for the whole region and expands each row through the palette,
-  so a present is a single Core 1 request that streams only the dirty
-  rectangle. A full 320x320 present would be ~307 KiB of SPI traffic; the
+  so a present is a single synchronous `core1_call()` request (inline on
+  Core 0 while Core 1 is disabled) that streams only the dirty rectangle. A full 320x320 present would be ~307 KiB of SPI traffic; the
   160x160 mode is 25.6 KiB per surface and is the recommended default.
 - `core/mixer.c` is a host-tested 4-voice mixer (square/triangle/noise, AD
   envelopes, per-voice seeds). `audio.c` runs the two PWM slices as an 8-bit
@@ -330,9 +363,10 @@ launches it through the `/apps` catalogue (`mapp_run`).
   `#if defined(PICO_CYW43_SUPPORTED)`; the RP2040 and Pico 2 images link
   only a short stub, and `mpkg` is not advertised in their help registry.
 
-Downloads reuse `net_https_get`, which already runs on the Core 1 network
-queue. Buffers are heap allocated per command (arena, index, artifact), so
-the package manager adds no permanent SRAM.
+Downloads reuse `net_https_get`, which dispatches through `core1_call()`
+(inline on Core 0 while Core 1 is disabled). Buffers are heap allocated per
+command (arena, index, artifact), so the package manager adds no permanent
+SRAM.
 
 User themes are data, not code. `core/theme_file.c` parses
 `/themes/NAME.thm` (`role = RRGGBB` lines) and `ui_theme_register()`

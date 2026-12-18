@@ -8,6 +8,15 @@
  */
 
 #include <stdint.h>
+#ifdef SATCHEL_MEDIA
+#include <stdbool.h>
+bool audio_stream_start(uint8_t *buffer);
+bool audio_stream_push(uint8_t sample);
+bool audio_stream_empty(void);
+void audio_stream_pause(bool paused);
+uint32_t audio_stream_stop(void);
+#define STREAM_CAPACITY 4096u
+#endif
 
 typedef enum {
     AUDIO_WAVE_SQUARE = 0,

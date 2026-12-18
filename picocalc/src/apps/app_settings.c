@@ -60,9 +60,14 @@ static void settings_apply_pair(const char *key, const char *value) {
     } else if (ci_eq(key, "numbers")) {
         if (ci_eq(v, "on") || ci_eq(v, "off")) g_settings.editor_numbers = ci_eq(v, "on");
     } else if (ci_eq(key, "backlight")) {
-        int level = atoi(v);
-        if (level < 0) level = 0;
-        if (level > 255) level = 255;
+        /* A damaged preference must not turn off the display on boot. */
+        if (!*v) return;
+        int level = 0;
+        for (const char *p = v; *p; ++p) {
+            if (*p < '0' || *p > '9') return;
+            level = level * 10 + (*p - '0');
+            if (level > 255) return;
+        }
         g_settings.backlight = level;
     } else if (ci_eq(key, "notes")) {
         settings_set_path(g_settings.notes_path, sizeof g_settings.notes_path, v, "/NOTES.TXT");
@@ -145,6 +150,7 @@ static bool settings_load(bool verbose) {
     return true;
 }
 
+#ifndef SATCHEL_PROFILE_FIXTURE
 static bool settings_write(const app_settings_state_t *st, bool verbose) {
     char *buf = (char *)g_app_io_buf;
     if (settings_read_failed) {
@@ -445,3 +451,5 @@ bool app_settings_apply_onboarding(const char *name, const char *theme, int back
     (void)settings_load(false);
     return true;
 }
+
+#endif /* SATCHEL_PROFILE_FIXTURE */

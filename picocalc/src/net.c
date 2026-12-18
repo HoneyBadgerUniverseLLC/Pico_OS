@@ -43,6 +43,15 @@
  * ============================================================ */
 static bool _net_inited = false;
 static bool _wifi_connected = false;
+static bool _net_diag = false;
+
+#define NET_TRACE(...)                                                                             \
+    do {                                                                                           \
+        if (_net_diag) printf(__VA_ARGS__);                                                        \
+    } while (0)
+
+void net_set_diag(bool enabled) { _net_diag = enabled; }
+bool net_diag_enabled(void) { return _net_diag; }
 
 static mbedtls_time_t _net_wall_time(mbedtls_time_t *out) {
     mbedtls_time_t now = (mbedtls_time_t)(sys_now_epoch_ms() / 1000);
@@ -69,7 +78,7 @@ static int _net_init_impl(void) {
     /* Pico 2 W routes the SMPS mode pin to a CYW43 GPIO. High forces PWM mode,
      * which keeps 3V3 ripple low enough to avoid brownouts during Wi-Fi TX. */
     int smps_rc = cyw43_gpio_set(&cyw43_state, CYW43_WL_GPIO_SMPS_PIN, true);
-    printf("NETDIAG: smps rc=%d\n", smps_rc);
+    NET_TRACE("NETDIAG: smps rc=%d\n", smps_rc);
 #endif
     cyw43_arch_enable_sta_mode();
     /* Keep the CYW43 bus awake. The driver sleeps it at the end of every poll,
@@ -116,11 +125,11 @@ static long _net_elapsed_ms(absolute_time_t start) {
 /* Temporary bring-up marker: raw UART bytes trace which call stalls the join
  * loop when the watchdog resets the board. */
 static void _net_poll_marked(void) {
-    uart_putc_raw(uart0, 'a');
+    if (_net_diag) uart_putc_raw(uart0, 'a');
     cyw43_arch_poll();
-    uart_putc_raw(uart0, 'b');
+    if (_net_diag) uart_putc_raw(uart0, 'b');
     sys_check_timeouts();
-    uart_putc_raw(uart0, 'c');
+    if (_net_diag) uart_putc_raw(uart0, 'c');
 }
 
 static bool _net_is_connected_impl(void) {
@@ -154,29 +163,29 @@ static int _net_wifi_join_once(const char *ssid, const char *password,
     if (dhcp_started) *dhcp_started = false;
 
     int rc = cyw43_arch_wifi_connect_async(ssid, password, auth);
-    printf("NETDIAG: +%ldms join auth=0x%08lx rc=%d\n", _net_elapsed_ms(start),
+    NET_TRACE("NETDIAG: +%ldms join auth=0x%08lx rc=%d\n", _net_elapsed_ms(start),
            (unsigned long)auth, rc);
     if (!rc) {
         for (;;) {
-            uart_putc_raw(uart0, 'W');
+            if (_net_diag) uart_putc_raw(uart0, 'W');
             watchdog_update();
             _net_poll_marked();
-            uart_putc_raw(uart0, 'S');
+            if (_net_diag) uart_putc_raw(uart0, 'S');
 
             int now = cyw43_tcpip_link_status(&cyw43_state, CYW43_ITF_STA);
-            uart_putc_raw(uart0, 'T');
+            if (_net_diag) uart_putc_raw(uart0, 'T');
             if (now == CYW43_LINK_NONET && time_reached(retry_at)) {
                 /* AP not heard yet: re-issue the join, but only every 2 s so
                  * the driver is not restarted on every poll. */
                 rc = cyw43_arch_wifi_connect_async(ssid, password, auth);
-                printf("NETDIAG: +%ldms retry rc=%d\n", _net_elapsed_ms(start), rc);
+                NET_TRACE("NETDIAG: +%ldms retry rc=%d\n", _net_elapsed_ms(start), rc);
                 if (rc) break;
                 retry_at = make_timeout_time_ms(2000);
                 now = CYW43_LINK_JOIN;
             }
 
             if (now != status) {
-                printf("NETDIAG: +%ldms %s(%d)\n", _net_elapsed_ms(start),
+                NET_TRACE("NETDIAG: +%ldms %s(%d)\n", _net_elapsed_ms(start),
                        _net_link_status_name(now), now);
                 status = now;
             }
@@ -188,13 +197,13 @@ static int _net_wifi_join_once(const char *ssid, const char *password,
                 if (!dhcp_armed) {
                     dhcp_armed = true;
                     dhcp_due = make_timeout_time_ms(1000);
-                    printf("NETDIAG: +%ldms link up, DHCP scheduled\n",
+                    NET_TRACE("NETDIAG: +%ldms link up, DHCP scheduled\n",
                            _net_elapsed_ms(start));
                 } else if (time_reached(dhcp_due)) {
-                    printf("NETDIAG: +%ldms starting DHCP outside poll\n",
+                    NET_TRACE("NETDIAG: +%ldms starting DHCP outside poll\n",
                            _net_elapsed_ms(start));
                     int dhcp_rc = dhcp_start(nif);
-                    printf("NETDIAG: dhcp_start rc=%d\n", dhcp_rc);
+                    NET_TRACE("NETDIAG: dhcp_start rc=%d\n", dhcp_rc);
                     if (dhcp_rc != ERR_OK) {
                         /* No DHCP client was started. Let the outer failure
                          * path clean up the join instead of waiting for a lease
@@ -212,7 +221,7 @@ static int _net_wifi_join_once(const char *ssid, const char *password,
         }
     }
 
-    printf("NETDIAG: +%ldms result rc=%d status=%s(%d)\n", _net_elapsed_ms(start),
+    NET_TRACE("NETDIAG: +%ldms result rc=%d status=%s(%d)\n", _net_elapsed_ms(start),
            rc, _net_link_status_name(status), status);
     if (final_status) *final_status = status;
     return rc;
@@ -228,8 +237,8 @@ static int _net_wifi_connect_impl(const char *ssid, const char *password, int ti
 
     /* Default is PM2, which can sleep through the EAPOL exchange. */
     int pm_rc = cyw43_wifi_pm(&cyw43_state, CYW43_NONE_PM);
-    printf("NETDIAG: ssid=%s pw=%s pm_rc=%d timeout=%dms\n",
-           ssid, has_password ? "set" : "none", pm_rc, timeout_ms);
+    NET_TRACE("NETDIAG: ssid_len=%u pw=%s pm_rc=%d timeout=%dms\n",
+           (unsigned)strlen(ssid), has_password ? "set" : "none", pm_rc, timeout_ms);
 
     absolute_time_t start = get_absolute_time();
     absolute_time_t deadline = make_timeout_time_ms((uint32_t)timeout_ms);
@@ -247,7 +256,7 @@ static int _net_wifi_connect_impl(const char *ssid, const char *password, int ti
         if (rc == PICO_ERROR_BADAUTH && !time_reached(deadline)) {
             /* The scan only reports "RSN present", so a WPA3-only AP looks
              * like WPA2. The transition bitmask keeps both modes available. */
-            printf("NETDIAG: bad auth on WPA2, retrying WPA2/WPA3\n");
+            NET_TRACE("NETDIAG: bad auth on WPA2, retrying WPA2/WPA3\n");
             cyw43_wifi_leave(&cyw43_state, CYW43_ITF_STA);
             rc = _net_wifi_join_once(ssid, password,
                                      CYW43_AUTH_WPA3_WPA2_AES_PSK, deadline,
@@ -255,7 +264,7 @@ static int _net_wifi_connect_impl(const char *ssid, const char *password, int ti
         }
     }
 
-    printf("NETDIAG: +%ldms done rc=%d status=%s(%d)\n", _net_elapsed_ms(start),
+    NET_TRACE("NETDIAG: +%ldms done rc=%d status=%s(%d)\n", _net_elapsed_ms(start),
            rc, _net_link_status_name(status), status);
 
     if (rc == 0) {
@@ -267,7 +276,7 @@ static int _net_wifi_connect_impl(const char *ssid, const char *password, int ti
             net_ip_to_str(info.netmask, mask, sizeof mask);
             net_ip_to_str(info.gateway, gw, sizeof gw);
             net_ip_to_str(info.dns, dns, sizeof dns);
-            printf("NETDIAG: ip=%s mask=%s gw=%s dns=%s\n", ip, mask, gw, dns);
+            NET_TRACE("NETDIAG: ip=%s mask=%s gw=%s dns=%s\n", ip, mask, gw, dns);
         }
         return 0;
     }
@@ -517,62 +526,82 @@ static int _net_ping_impl(uint32_t ip, int count, int timeout_ms) {
 #define NTP_PACKET_LEN  48
 #define NTP_UNIX_OFFSET 2208988800ULL
 
-static volatile bool _ntp_done;
+#include "core/ntp_reply.h"
+#include "pico/rand.h"
+static struct udp_pcb *clock_request;
+static uint8_t request_token[8];
+static absolute_time_t clock_deadline;
+static volatile bool reply_ready;
 
-static void _ntp_recv_cb(void *arg, struct udp_pcb *pcb, struct pbuf *p,
-                          const ip_addr_t *addr, u16_t port) {
-    (void)arg; (void)pcb; (void)addr; (void)port;
-    if (p && p->tot_len >= NTP_PACKET_LEN) {
-        uint8_t *d = (uint8_t *)p->payload;
-        /* Transmit timestamp starts at byte 40 (4 bytes seconds) */
-        uint32_t secs = ((uint32_t)d[40] << 24) | ((uint32_t)d[41] << 16) |
-                        ((uint32_t)d[42] << 8) | d[43];
-        if (secs > NTP_UNIX_OFFSET) {
-            _ntp_epoch_sec = secs - NTP_UNIX_OFFSET;
-            _ntp_sync_us = time_us_64();
-            _ntp_valid = true;
+static void _ntp_recv_cb(void *arg,struct udp_pcb *pcb,struct pbuf *p,
+                         const ip_addr_t *addr,u16_t port) {
+    (void)arg;
+    if (!p) return;
+    uint8_t d[NTP_PACKET_LEN];
+    if (pcb==clock_request && port==NTP_PORT && ip_addr_cmp(addr,&pcb->remote_ip) &&
+        pbuf_copy_partial(p,d,sizeof d,0)==sizeof d) {
+        uint32_t secs=ntp_reply_seconds(d,sizeof d,request_token);
+        if (secs && !reply_ready) {
+            _ntp_epoch_sec=secs;
+            _ntp_sync_us=time_us_64();
+            _ntp_valid=true;
+            reply_ready=true;
         }
     }
-    if (p) pbuf_free(p);
-    _ntp_done = true;
+    pbuf_free(p);
 }
-
-static int _net_ntp_sync_impl(const char *server, int timeout_ms) {
-    if (!server) server = "pool.ntp.org";
-
-    uint32_t ntp_ip;
-    if (net_dns_resolve(server, &ntp_ip, 5000) < 0) return -1;
-
-    struct udp_pcb *pcb = udp_new();
-    if (!pcb) return -1;
-
-    udp_recv(pcb, _ntp_recv_cb, NULL);
-
-    /* Build NTP request */
-    struct pbuf *pb = pbuf_alloc(PBUF_TRANSPORT, NTP_PACKET_LEN, PBUF_RAM);
-    if (!pb) { udp_remove(pcb); return -1; }
-    uint8_t *ntp = (uint8_t *)pb->payload;
-    memset(ntp, 0, NTP_PACKET_LEN);
-    ntp[0] = 0x23; /* LI=0, VN=4, Mode=3 (client) */
-
-    ip_addr_t dest;
-    ip4_addr_set_u32(ip_2_ip4(&dest), ntp_ip);
-    IP_SET_TYPE(&dest, IPADDR_TYPE_V4);
-
-    _ntp_done = false;
-    udp_sendto(pcb, pb, &dest, NTP_PORT);
+bool net_time_busy(void){return clock_request!=NULL;}
+void net_time_cancel(void){
+    if(clock_request)udp_remove(clock_request);
+    clock_request=NULL;
+}
+static bool start_clock_request(const ip_addr_t *dest,int timeout_ms) {
+    if(clock_request || timeout_ms<=0)return false;
+    clock_request=udp_new();
+    if(!clock_request)return false;
+    reply_ready=false;
+    clock_deadline=make_timeout_time_ms(timeout_ms);
+    if(udp_connect(clock_request,dest,NTP_PORT)!=ERR_OK){net_time_cancel();return false;}
+    struct pbuf *pb=pbuf_alloc(PBUF_TRANSPORT,NTP_PACKET_LEN,PBUF_RAM);
+    if(!pb){net_time_cancel();return false;}
+    uint8_t data[NTP_PACKET_LEN]={0x23};
+    uint64_t token=get_rand_64();
+    memcpy(request_token,&token,8);
+    memcpy(data+40,request_token,8);
+    udp_recv(clock_request,_ntp_recv_cb,NULL);
+    bool ok=pbuf_take(pb,data,sizeof data)==ERR_OK && udp_send(clock_request,pb)==ERR_OK;
     pbuf_free(pb);
-
-    absolute_time_t deadline = make_timeout_time_ms(timeout_ms);
-    while (!_ntp_done) {
-        if (absolute_time_diff_us(get_absolute_time(), deadline) < 0) break;
+    if(!ok)net_time_cancel();
+    return ok;
+}
+bool net_time_begin(const char *ip){
+    ip_addr_t dest;
+    return net_is_connected() && ipaddr_aton(ip,&dest) && IP_IS_V4(&dest) &&
+           !ip_addr_isany(&dest) && !ip_addr_ismulticast(&dest) && start_clock_request(&dest,5000);
+}
+int net_time_poll(bool apply){
+    if(!clock_request)return -1;
+    if(!reply_ready && !time_reached(clock_deadline))return 0;
+    bool success=reply_ready;
+    net_time_cancel();
+    if(success && apply)sys_set_epoch_ms((int64_t)_ntp_epoch_sec*1000+
+                                         (int64_t)(time_us_64()-_ntp_sync_us)/1000);
+    return success?1:-1;
+}
+static int _net_ntp_sync_impl(const char *server,int timeout_ms) {
+    uint32_t ip;
+    if(clock_request || net_dns_resolve(server?server:"pool.ntp.org",&ip,5000)<0)return -1;
+    ip_addr_t dest;
+    ip4_addr_set_u32(ip_2_ip4(&dest),ip);
+    IP_SET_TYPE(&dest,IPADDR_TYPE_V4);
+    if(!start_clock_request(&dest,timeout_ms))return -1;
+    int result;
+    while((result=net_time_poll(false))==0){
         watchdog_update();
         net_poll();
         sleep_ms(10);
     }
-
-    udp_remove(pcb);
-    return _ntp_valid ? 0 : -1;
+    return result==1?0:-1;
 }
 
 static bool _net_ntp_valid_impl(void) { return _ntp_valid; }

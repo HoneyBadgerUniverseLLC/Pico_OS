@@ -497,7 +497,12 @@ static void app_xfer(const char *arg, bool ymodem) {
             copy_cstr(scratch, sizeof scratch, "/RECV.TMP");
         }
         xfer.path = scratch;
-        (void)fat_unlink(scratch);
+        /* Never truncate a prior file when negotiation fails. Reserve a new file
+           before accepting data. The receiver owns only this new entry. */
+        if (fat_create(scratch, NULL, 0) != FAT_OK) {
+            ui_error("xfer", "choose a new writable destination");
+            goto done;
+        }
         ui_line(UI_TEXT, "Waiting for the sender...");
         result = xm_receive(&io, &xfer, &cfg);
         if (result < 0) {

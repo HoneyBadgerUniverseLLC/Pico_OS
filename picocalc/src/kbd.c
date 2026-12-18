@@ -6,6 +6,7 @@
  */
 
 #include "kbd.h"
+#include "metrics.h"
 #include "picocalc_hw.h"
 #include "core1.h"
 #include "core/kbd_core.h"
@@ -95,46 +96,6 @@ static bool _kbd_bus_recover(void) {
                                KBD_I2C_TIMEOUT_US) == 2;
 }
 
-/* Throttle resets so a dead controller is probed at most once per interval. */
-static bool _kbd_recover_throttled(void) {
-    if (!kbd_core_should_recover(&_kbd, _kbd_now_ms())) return false;
-    kbd_core_prepare_recovery(&_kbd);
-    if (!_kbd_bus_recover()) return false;
-    if (_kbd.recoveries != UINT32_MAX) _kbd.recoveries++;
-    return true;
-}
-
-static bool _kbd_write_reg(uint8_t reg, uint8_t value) {
-    if (!_inited) return false;
-    uint8_t msg[2] = { reg, value };
-    if (i2c_write_timeout_us(KBD_I2C_PORT, KBD_I2C_ADDR, msg, 2, false, KBD_I2C_TIMEOUT_US) == 2)
-        return true;
-    if (_kbd_recover_throttled() &&
-        i2c_write_timeout_us(KBD_I2C_PORT, KBD_I2C_ADDR, msg, 2, false, KBD_I2C_TIMEOUT_US) == 2)
-        return true;
-    return false;
-}
-
-static int _kbd_read_reg16(uint8_t reg, uint16_t *out) {
-    if (!_inited) return -1;
-    if (i2c_write_timeout_us(KBD_I2C_PORT, KBD_I2C_ADDR, &reg, 1, false, KBD_I2C_TIMEOUT_US) != 1)
-        return -1;
-    sleep_ms(KBD_READY_MS);
-    uint16_t value = 0;
-    if (i2c_read_timeout_us(KBD_I2C_PORT, KBD_I2C_ADDR, (uint8_t *)&value, 2, false,
-                            KBD_I2C_TIMEOUT_US) != 2)
-        return -1;
-    *out = value;
-    return 0;
-}
-
-static int _kbd_battery_decode(uint16_t raw, bool *charging) {
-    uint8_t pct = (uint8_t)(raw >> 8);
-    if (charging) *charging = (pct & 0x80) != 0;
-    pct &= 0x7F;
-    return pct > 100 ? 100 : (int)pct;
-}
-
 void kbd_init(void) {
     mutex_init(&_kbd_i2c_mtx);
     kbd_core_reset(&_kbd);
@@ -167,6 +128,31 @@ static int _kbd_transport_read(void *ctx, uint16_t *raw) {
     return 0;
 }
 
+static int _kbd_transport_read_battery(void *ctx, uint16_t *raw) {
+    (void)ctx;
+    if (!_inited) return -1;
+
+    uint8_t reg = KBD_REG_BAT;
+    int ret = i2c_write_timeout_us(KBD_I2C_PORT, KBD_I2C_ADDR, &reg, 1, false, KBD_I2C_TIMEOUT_US);
+    if (ret != 1) return -1;
+    sleep_ms(KBD_READY_MS);
+    uint16_t buf = 0;
+    ret = i2c_read_timeout_us(KBD_I2C_PORT, KBD_I2C_ADDR, (uint8_t *)&buf, 2, false,
+                              KBD_I2C_TIMEOUT_US);
+    if (ret != 2) return -1;
+    *raw = buf;
+    return 0;
+}
+
+static int _kbd_transport_write_reg(void *ctx, uint8_t reg, uint8_t value) {
+    (void)ctx;
+    if (!_inited) return -1;
+    uint8_t msg[2] = { reg, value };
+    return i2c_write_timeout_us(KBD_I2C_PORT, KBD_I2C_ADDR, msg, 2, false, KBD_I2C_TIMEOUT_US) == 2
+               ? 0
+               : -1;
+}
+
 static bool _kbd_transport_recover(void *ctx) {
     (void)ctx;
     return _kbd_bus_recover();
@@ -174,12 +160,15 @@ static bool _kbd_transport_recover(void *ctx) {
 
 static const kbd_io_t _kbd_io = {
     .read = _kbd_transport_read,
+    .read_battery = _kbd_transport_read_battery,
+    .write_reg = _kbd_transport_write_reg,
     .recover = _kbd_transport_recover,
     .ctx = NULL,
 };
 
 static int read_key(bool terminal) {
     if (!_inited) return -1;
+    metrics_heap_poll();
     if (!mutex_enter_timeout_ms(&_kbd_i2c_mtx, KBD_MUTEX_TIMEOUT_MS)) return -1;
     int result = kbd_core_poll(&_kbd, &_kbd_io, _kbd_now_ms(), terminal);
     mutex_exit(&_kbd_i2c_mtx);
@@ -206,50 +195,22 @@ uint8_t kbd_backlight(void) { return applied_level; }
 
 void kbd_set_backlight(uint8_t level) {
     if (!_inited) return;
-
+    if (!mutex_enter_timeout_ms(&_kbd_i2c_mtx, KBD_MUTEX_TIMEOUT_MS)) return;
     /* PicoCalc exposes two distinct backlights over I2C:
        0x85 -> LCD panel backlight, 0x8A -> keyboard backlight. */
-    uint8_t lcd_level = level;
-    if (lcd_level > 240) lcd_level = 240;
-    if (lcd_level > 0 && lcd_level < 16) lcd_level = 16;
-
-    if (!mutex_enter_timeout_ms(&_kbd_i2c_mtx, KBD_MUTEX_TIMEOUT_MS)) return;
-    bool lcd_ok = _kbd_write_reg(KBD_REG_LCD_BKLT, lcd_level);
-    (void)_kbd_write_reg(KBD_REG_KBD_BKLT, level);
-    /* Keep reporting the last brightness the panel actually accepted. */
-    if (lcd_ok) applied_level = level;
+    (void)kbd_core_set_backlight(&_kbd, &_kbd_io, _kbd_now_ms(), level, &applied_level);
     mutex_exit(&_kbd_i2c_mtx);
 }
 
 int kbd_battery_percent(void) {
-    int result = -1;
     if (!_inited) return -1;
-
-    if (!mutex_enter_timeout_ms(&_kbd_i2c_mtx, KBD_MUTEX_TIMEOUT_MS)) return -1;
-
-    uint8_t reg = KBD_REG_BAT;
-    int ret = i2c_write_timeout_us(KBD_I2C_PORT, KBD_I2C_ADDR, &reg, 1, false, KBD_I2C_TIMEOUT_US);
-    if (ret != 1) {
+    if (!mutex_enter_timeout_ms(&_kbd_i2c_mtx, KBD_MUTEX_TIMEOUT_MS)) {
         _last_charging = false;
-        (void)_kbd_recover_throttled();
-        goto kbd_bat_done;
+        return -1;
     }
-
-    sleep_ms(KBD_READY_MS);
-
-    uint16_t buf = 0;
-    ret = i2c_read_timeout_us(KBD_I2C_PORT, KBD_I2C_ADDR, (uint8_t *)&buf, 2, false,
-                              KBD_I2C_TIMEOUT_US);
-    if (ret != 2) {
-        _last_charging = false;
-        (void)_kbd_recover_throttled();
-        goto kbd_bat_done;
-    }
-
-    _last_charging = false;
-    result = _kbd_battery_decode(buf, &_last_charging);
-
-kbd_bat_done:
+    bool charging = false;
+    int result = kbd_core_read_battery(&_kbd, &_kbd_io, _kbd_now_ms(), &charging);
+    _last_charging = result >= 0 ? charging : false;
     mutex_exit(&_kbd_i2c_mtx);
     return result;
 }
@@ -262,37 +223,10 @@ bool kbd_selftest(kbd_diagnostic_t *out) {
     out->battery_percent = -1;
     out->initialized = _inited != 0;
     if (!_inited) return false;
-
     if (!mutex_enter_timeout_ms(&_kbd_i2c_mtx, 100)) return false;
 
-    uint16_t raw = 0;
-    bool key_ok = _kbd_read_reg16(KBD_REG_KEY, &raw) == 0;
-    if (key_ok) out->key_raw = (int)raw;
-
-    bool bat_ok = _kbd_read_reg16(KBD_REG_BAT, &raw) == 0;
-    if (bat_ok) {
-        out->battery_raw = (int)raw;
-        out->battery_percent = _kbd_battery_decode(raw, &out->charging);
-    }
-
-    if ((!key_ok || !bat_ok) && _kbd_recover_throttled()) {
-        if (!key_ok && _kbd_read_reg16(KBD_REG_KEY, &raw) == 0) {
-            out->key_raw = (int)raw;
-            key_ok = true;
-        }
-        if (!bat_ok && _kbd_read_reg16(KBD_REG_BAT, &raw) == 0) {
-            out->battery_raw = (int)raw;
-            out->battery_percent = _kbd_battery_decode(raw, &out->charging);
-            bat_ok = true;
-        }
-    }
-
-    bool ok = key_ok && bat_ok;
-    kbd_core_note_transport(&_kbd, ok);
-    _last_charging = bat_ok ? out->charging : false;
-    out->controller_ok = kbd_core_controller_ok(&_kbd);
-    out->failed_polls = kbd_core_transport_errors(&_kbd);
-    out->recoveries = kbd_core_recoveries(&_kbd);
+    bool ok = kbd_core_selftest(&_kbd, &_kbd_io, _kbd_now_ms(), _inited != 0, out);
+    _last_charging = out->battery_percent >= 0 ? out->charging : false;
     mutex_exit(&_kbd_i2c_mtx);
     return ok;
 }

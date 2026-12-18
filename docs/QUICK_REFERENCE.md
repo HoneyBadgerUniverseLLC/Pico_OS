@@ -68,7 +68,10 @@ Use this page for command syntax at a glance. The
 | `write` | `write FILE TEXT` |
 | `mkdir` | `mkdir DIR` |
 | `rm` | `rm [-rRf] PATH` |
-| `cp` | `cp [-r] SRC DST` (directories supported; `ram:NAME` selects the RAM disk) |
+| `trash` | `trash PATH` (move a file to `/TRASH` with verification) |
+| `restore` | `restore NAME DEST` (restore a `/TRASH` file) |
+| `snapshot` | `snapshot save\|list FILE`, `snapshot restore FILE ID DEST`, `snapshot delete FILE ID` |
+| `cp` | `cp [-r] SRC DST` (recursive directories, refuses existing destinations; `ram:NAME` selects the RAM disk) |
 | `mv` | `mv SRC DST` (streams across directories and RAM/SD) |
 | `rename` | `rename OLD NEW` |
 | `stat` | `stat PATH` |
@@ -170,6 +173,7 @@ Use this page for command syntax at a glance. The
 | `wifi connect` | Connect to a WiFi network |
 | `wifi status` | Show WiFi connection status |
 | `wifi disconnect` | Disconnect from WiFi |
+| `wifi diag [on\|off]` | Verbose connection trace (off by default) |
 | `ping HOST` | ICMP echo to a host |
 | `ifconfig` | Show IP, gateway, and DNS |
 | `dns HOSTNAME` | Resolve hostname to IP |

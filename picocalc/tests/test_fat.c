@@ -12,31 +12,156 @@
 #include <string.h>
 
 #define FAKE_SECTOR_COUNT 6000
+#define FAKE_SECTOR_MAX 67000
 #define FAT_SIZE_SECTORS 24
 #define ROOT_ENTRY_COUNT 512
 #define ROOT_DIR_LBA (1 + 2 * FAT_SIZE_SECTORS)
+#define SD_WRITE_HISTORY 512
+#define UNDO_CAPACITY 8
 
-static uint8_t fake_disk[FAKE_SECTOR_COUNT][512];
+typedef struct {
+    uint32_t lba[UNDO_CAPACITY];
+    uint8_t data[UNDO_CAPACITY][512];
+    unsigned count;
+} undo_log_t;
+
+static uint8_t fake_disk_small[FAKE_SECTOR_COUNT][512];
+static uint8_t fake_disk_large[FAKE_SECTOR_MAX][512];
+static uint8_t (*fake_disk)[512] = fake_disk_small;
+static uint8_t (*base_disk)[512] = fake_disk_small;
+static uint32_t disk_sectors = FAKE_SECTOR_COUNT;
 static sd_result_t fake_init_result = SD_OK;
-static int32_t writes_left = -1;
+static int64_t writes_left = -1;
 static int32_t fake_read_error_lba = -1;
+static uint32_t fake_write_attempts;
+static uint32_t fake_writes_done;
+static uint32_t fake_write_history[SD_WRITE_HISTORY];
+static undo_log_t *recording;
+static uint32_t sector_writes;
+
+static bool remember_sector(undo_log_t *log, uint32_t lba) {
+    if (!log || lba >= disk_sectors || log->count > UNDO_CAPACITY) return false;
+    for (unsigned i = 0; i < log->count && i < UNDO_CAPACITY; i++)
+        if (log->lba[i] == lba) return true;
+    if (log->count >= UNDO_CAPACITY) return false;
+    log->lba[log->count] = lba;
+    memcpy(log->data[log->count], fake_disk[lba], 512);
+    log->count++;
+    return true;
+}
+
+static bool disk_write_raw(uint32_t lba, const uint8_t *data) {
+    if (lba >= disk_sectors) return false;
+    if (writes_left == 0) return false;
+    if (writes_left > 0) writes_left--;
+    memcpy(fake_disk[lba], data, 512);
+    sector_writes++;
+    return true;
+}
+
+static bool replay_undo(undo_log_t *log) {
+    if (!log || log->count > UNDO_CAPACITY) return false;
+    for (unsigned i = 0; i < log->count; i++) {
+        if (log->lba[i] >= disk_sectors) return false;
+        for (unsigned j = 0; j < i; j++)
+            if (log->lba[j] == log->lba[i]) return false;
+    }
+    for (unsigned i = 0; i < log->count; i++)
+        if (!disk_write_raw(log->lba[i], log->data[i])) return false;
+    log->count = 0;
+    return true;
+}
 
 sd_result_t sd_init(void) {
     return fake_init_result;
 }
 
+static bool card_offline;
+void test_sd_offline(bool offline) {
+    card_offline = offline;
+}
 sd_result_t sd_read_block(uint32_t lba, uint8_t *buf) {
-    if (lba >= FAKE_SECTOR_COUNT || (int32_t)lba == fake_read_error_lba) return SD_ERROR;
+    if (card_offline) return SD_ERROR;
+    if (lba >= disk_sectors || (int32_t)lba == fake_read_error_lba) return SD_ERROR;
     memcpy(buf, fake_disk[lba], 512);
     return SD_OK;
 }
 
 sd_result_t sd_write_block(uint32_t lba, const uint8_t *buf) {
-    if (lba >= FAKE_SECTOR_COUNT) return SD_ERROR;
+    if (lba >= disk_sectors) return SD_ERROR;
+    fake_write_attempts++;
     if (writes_left == 0) return SD_ERROR;
+    if (recording && !remember_sector(recording, lba)) return SD_ERROR;
     if (writes_left > 0) writes_left--;
+    if (fake_writes_done < SD_WRITE_HISTORY) fake_write_history[fake_writes_done] = lba;
+    fake_writes_done++;
+    sector_writes++;
     memcpy(fake_disk[lba], buf, 512);
     return SD_OK;
+}
+
+void test_sd_reset_counters(void) {
+    fake_write_attempts = 0;
+    fake_writes_done = 0;
+    sector_writes = 0;
+    memset(fake_write_history, 0, sizeof fake_write_history);
+}
+
+void test_sd_budget(int64_t successful_writes) {
+    writes_left = successful_writes;
+}
+
+uint32_t test_sd_writes_done(void) {
+    return fake_writes_done;
+}
+
+uint32_t test_sd_write_attempts(void) {
+    return fake_write_attempts;
+}
+
+bool test_sd_write_lba(uint32_t index, uint32_t *lba) {
+    if (index >= fake_writes_done || index >= SD_WRITE_HISTORY || !lba) return false;
+    *lba = fake_write_history[index];
+    return true;
+}
+
+uint32_t test_sd_sectors(void) {
+    return disk_sectors;
+}
+
+uint32_t test_sd_size_bytes(void) {
+    return disk_sectors * 512u;
+}
+
+uint8_t *test_sd_resize(uint32_t sectors) {
+    if (sectors == 0) return NULL;
+    if (sectors <= FAKE_SECTOR_COUNT) {
+        fake_disk = fake_disk_small;
+    } else if (sectors <= FAKE_SECTOR_MAX) {
+        fake_disk = fake_disk_large;
+    } else {
+        return NULL;
+    }
+    disk_sectors = sectors;
+    fake_init_result = SD_OK;
+    fake_read_error_lba = -1;
+    writes_left = -1;
+    test_sd_reset_counters();
+    memset(fake_disk, 0, (size_t)disk_sectors * 512u);
+    return (uint8_t *)fake_disk;
+}
+
+void test_sd_copy_out(uint8_t *dst) {
+    memcpy(dst, fake_disk, (size_t)disk_sectors * 512u);
+}
+
+void test_sd_copy_in(const uint8_t *src) {
+    memcpy(fake_disk, src, (size_t)disk_sectors * 512u);
+}
+
+uint8_t *test_sd_sector(uint32_t lba) {
+    if (lba >= disk_sectors) return NULL;
+    return (uint8_t *)fake_disk[lba];
 }
 
 static void set_u16(uint8_t *buf, size_t offset, uint16_t value) {
@@ -47,9 +172,12 @@ static void set_u16(uint8_t *buf, size_t offset, uint16_t value) {
 static void format_fake_fat16(void);
 
 void test_sd_format(void) {
+    fake_disk = fake_disk_small;
+    disk_sectors = FAKE_SECTOR_COUNT;
     fake_init_result = SD_OK;
     fake_read_error_lba = -1;
     writes_left = -1;
+    test_sd_reset_counters();
     format_fake_fat16();
 }
 
@@ -62,7 +190,7 @@ void test_sd_fail_writes(bool enabled) {
 }
 
 static void format_fake_fat16(void) {
-    memset(fake_disk, 0, sizeof fake_disk);
+    memset(fake_disk, 0, (size_t)disk_sectors * 512u);
     uint8_t *boot = fake_disk[0];
     set_u16(boot, 11, 512);
     boot[13] = 1;
@@ -126,6 +254,138 @@ static bool stop_scan(uint32_t sector, uint32_t count, void *ctx) {
     return sector < 2;
 }
 
+/* FAT32 needs at least 65525 clusters. Keep its larger image out of the
+   usual FAT16 setup and out of firmware entirely. */
+enum { F32_RESERVED = 32, F32_FAT = 512, F32_SECTORS = F32_RESERVED + 2 * F32_FAT + 65526 };
+
+static void format_fake_fat32(void) {
+    memset(fake_disk, 0, F32_SECTORS * 512u);
+    uint8_t *boot = fake_disk[0];
+    set_u16(boot, 11, 512);
+    boot[13] = 1;
+    set_u16(boot, 14, F32_RESERVED);
+    boot[16] = 2;
+    boot[21] = 0xF8;
+    set_u16(boot, 32, F32_SECTORS & 0xffff);
+    set_u16(boot, 34, F32_SECTORS >> 16);
+    set_u16(boot, 36, F32_FAT);
+    set_u16(boot, 44, 2);
+    set_u16(boot, 48, 0xffff);
+    set_u16(boot, 510, 0xaa55);
+    for (unsigned i = 0; i < 2; i++) {
+        uint8_t *fat = fake_disk[F32_RESERVED + i * F32_FAT];
+        memset(fat, 0xff, 12);
+        fat[0] = 0xf8;
+        fat[3] = fat[7] = fat[11] = 0x0f;
+    }
+}
+
+static void test_undo_bounds(void) {
+    undo_log_t log = {0};
+    uint8_t buf[512] = {0};
+    format_fake_fat16();
+    for (unsigned i = 0; i < UNDO_CAPACITY; i++)
+        CHECK(remember_sector(&log, i));
+    CHECK(remember_sector(&log, 1));
+    recording = &log;
+    buf[0] = 1;
+    CHECK_EQ(sd_write_block(UNDO_CAPACITY, buf), SD_ERROR);
+    CHECK_EQ(fake_disk[UNDO_CAPACITY][0], 0);
+    recording = NULL;
+    CHECK(!remember_sector(&log, disk_sectors));
+    log.count++;
+    CHECK(!remember_sector(&log, 0));
+    CHECK(!replay_undo(&log));
+    log.count--;
+    log.lba[0] = disk_sectors;
+    sector_writes = 0;
+    CHECK(!replay_undo(&log));
+    log.lba[0] = 1;
+    CHECK(!replay_undo(&log));
+    CHECK_EQ(sector_writes, 0);
+}
+
+static void test_replacement_cuts(bool wide) {
+    uint8_t before[513], after[1025], received[1025];
+    memset(before, 0x57, sizeof before);
+    memset(after, 0xa2, sizeof after);
+    const char *path = "/Interrupted document.txt";
+    if (wide) {
+        uint8_t (*image)[512] = calloc(F32_SECTORS, 512);
+        CHECK(image != NULL);
+        if (!image) return;
+        fake_disk = image;
+        disk_sectors = F32_SECTORS;
+    }
+    unsigned end = 0, mismatches = 0;
+    for (int limit = -1; limit <= (int)end; limit++) {
+        if (wide) format_fake_fat32();
+        else
+            format_fake_fat16();
+        CHECK_EQ(fat_mount(), FAT_OK);
+        CHECK_EQ(fat_create(path, before, sizeof before), FAT_OK);
+        fat_usage_t baseline = {0};
+        CHECK_EQ(fat_get_usage(&baseline), FAT_OK);
+        sector_writes = 0;
+        undo_log_t log = {0};
+        recording = &log;
+        writes_left = limit;
+        fat_result_t rc = fat_write_atomic(path, after, sizeof after);
+        writes_left = -1;
+        recording = NULL;
+        if (limit == -1) {
+            CHECK_EQ(rc, FAT_OK);
+            end = sector_writes;
+            CHECK(end > 0 && end < 128);
+            if (end >= 128) break;
+        }
+        const unsigned start = wide ? F32_RESERVED : 1;
+        const unsigned span = wide ? F32_FAT : FAT_SIZE_SECTORS;
+        if (memcmp(fake_disk[start], fake_disk[start + span], span * 512u)) mismatches++;
+        /* First check the real driver without relying on the prototype:
+           publication may precede old-chain reclamation. */
+        CHECK_EQ(fat_mount(), FAT_OK);
+        fat_file_t visible = {0};
+        CHECK_EQ(fat_open(path, &visible), FAT_OK);
+        const uint32_t visible_size = rc == FAT_OK ? sizeof after : sizeof before;
+        CHECK_EQ(visible.size, visible_size);
+        CHECK_EQ(fat_read(&visible, received, sizeof received), visible_size);
+        CHECK(memcmp(received, rc == FAT_OK ? after : before, visible_size) == 0);
+        const bool complete = limit < 0 || limit == (int)end;
+        if (complete) {
+            CHECK_EQ(rc, FAT_OK);
+            log.count = 0; /* Model a durable commit after the last media write. */
+        } else if (log.count) {
+            /* Interrupt rollback itself, then retry from the same before-images. */
+            writes_left = (int32_t)log.count / 2;
+            CHECK(!replay_undo(&log));
+            writes_left = -1;
+        }
+        for (unsigned pass = 0; pass < 2; pass++) {
+            CHECK(replay_undo(&log));
+            CHECK_EQ(log.count, 0);
+            CHECK_EQ(fat_mount(), FAT_OK);
+            fat_file_t file = {0};
+            CHECK_EQ(fat_open(path, &file), FAT_OK);
+            const uint32_t size = complete ? sizeof after : sizeof before;
+            CHECK_EQ(file.size, size);
+            CHECK_EQ(fat_read(&file, received, sizeof received), size);
+            CHECK(memcmp(received, complete ? after : before, size) == 0);
+            fat_usage_t usage = {0};
+            CHECK_EQ(fat_get_usage(&usage), FAT_OK);
+            CHECK_EQ(usage.free_bytes, baseline.free_bytes - (complete ? 512u : 0u));
+            CHECK(memcmp(fake_disk[start], fake_disk[start + span], span * 512u) == 0);
+        }
+    }
+    printf("FAT%u: %u writes, %u mirrored FAT discrepancies before recovery\n", wide ? 32 : 16, end,
+           mismatches);
+    if (wide) {
+        free(fake_disk);
+        fake_disk = base_disk;
+        disk_sectors = FAKE_SECTOR_COUNT;
+    }
+}
+
 void test_fat(void) {
     uint8_t contents[900];
     const uint8_t extra[] = {0xA1, 0xB2, 0xC3, 0xD4};
@@ -139,6 +399,9 @@ void test_fat(void) {
     fake_init_result = SD_NOCARD;
     CHECK_EQ(fat_mount(), FAT_ERR_IO);
     fake_init_result = SD_OK;
+    test_undo_bounds();
+    test_replacement_cuts(false);
+    test_replacement_cuts(true);
     /* MBR partition table must survive the boot sector read. */
     format_fake_fat16();
     memmove(fake_disk[32], fake_disk[0], (FAKE_SECTOR_COUNT - 32) * 512u);

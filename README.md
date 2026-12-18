@@ -10,14 +10,19 @@ Satchel/OS turns the Clockwork PicoCalc into a small, self-contained computer. Y
 
 [Download Satchel/OS](https://github.com/HoneyBadgerUniverseLLC/Satchel_OS/releases/latest) · [Installation](docs/INSTALL.md) · [User guide](docs/USER_GUIDE.md) · [Programming guide](docs/PROGRAMMING_GUIDE.md)
 
-[3.2.1 release notes and known issues](docs/release-3.2/3.2.1.md)
+[4.0.0 release notes and known limitations](docs/release-4.0/RELEASE-NOTES.md) · [3.2.1 notes](docs/release-3.2/3.2.1.md)
+
+Version 4.0 is the final feature release. Future updates are limited to necessary corrections, reliability, compatibility and security fixes.
 
 ## What's included
 
 - **Programming** — BASIC, Tiny C, Forth and HB PILOT, plus support for native applications.
 - **Files and editing** — A full-screen text editor, a file browser that opens documents by type, and a list of the six most recent documents.
-- **Shell** — Command history, tab completion for commands and paths, and built-in help.
-- **Pico 2 W networking** — Wi-Fi, network time and a remote shell.
+- **Shell** — Command history, tab completion, built-in help, cooperative jobs and reminders.
+- **Burrows Micro** — Keyboard-operated desktop, launcher and file browser; type `startx` to open it.
+- **Storage** — Cancellable directory copies and integrity checks, verified trash/restore and document snapshots.
+- **Pico 2 W networking** — Wi-Fi, network time, HB Link and a remote shell.
+- **RP2350 media** — MP3 audio and silent SMJ video playback on Pico 2 and Pico 2 W.
 
 ## Getting started
 

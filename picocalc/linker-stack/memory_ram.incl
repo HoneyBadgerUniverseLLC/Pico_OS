@@ -1,0 +1,6 @@
+/* Reserve the upper 16 KiB of main SRAM for the shell and FAT call stack.
+ * The SDK derives both heap limits from the shortened RAM region. */
+MEMORY
+{
+    RAM(rwx) : ORIGIN = RAM_ORIGIN, LENGTH = RAM_LENGTH - 16K
+}

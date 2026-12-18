@@ -168,7 +168,11 @@ static fat_result_t read_sector(uint32_t lba) {
     return FAT_ERR_IO;
 }
 
+// Invalidate suspended readers on remount or any attempted mutation.
+static uint32_t generation;
+uint32_t fat_generation(void) { return generation; }
 static fat_result_t write_sector(uint32_t lba) {
+    generation++;
     watchdog_update();
     if (sd_write_block(lba, _sector_buf) != SD_OK) return FAT_ERR_IO;
     return FAT_OK;
@@ -468,6 +472,7 @@ static fat_result_t resolve_path(const char *path, dirent_t *out) {
  * ------------------------------------------------------------------ */
 
 fat_result_t fat_mount(void) {
+    generation++;
     _mounted = false;
     fat_cache_invalidate();
 
@@ -794,7 +799,7 @@ static uint32_t alloc_cluster(void) {
         uint32_t entries = _fat32 ? 512 / 4 : 512 / 2;
         for (uint32_t i = 0; i < entries; i++) {
             uint32_t cluster = (sector - _fat_lba) * entries + i;
-            if (cluster < 2) continue;
+            if (cluster < 2 || cluster >= _cluster_count + 2) continue;
             uint32_t val = 0;
             if (_fat32) {
                 memcpy(&val, _sector_buf + i * 4, 4);
@@ -1524,7 +1529,9 @@ fat_result_t fat_rename(const char *old_path, const char *new_path) {
 
     /* Destination must not exist */
     dirent_t dup;
-    if (resolve_path(new_path, &dup) == FAT_OK) return FAT_ERR_EXISTS;
+    fat_result_t collision = resolve_path(new_path, &dup);
+    if (collision == FAT_OK) return FAT_ERR_EXISTS;
+    if (collision != FAT_ERR_NOTFOUND) return collision;
 
     /* Both must share the same parent directory */
     uint32_t src_parent, dst_parent;

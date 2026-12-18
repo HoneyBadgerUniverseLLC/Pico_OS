@@ -10,6 +10,8 @@ on:
       - '!v3.1.0'
       # Preserve the Pico 2 W image verified on the handheld at f8f3033.
       - '!v3.2.0'
+      # 4.0.0 is packaged manually to preserve the exact qualified Golden UF2s.
+      - '!v4.0.0'
 
 jobs:
   release:
@@ -36,7 +38,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-              cmake gcc-arm-none-eabi build-essential \
+              clang libclang-rt-dev cmake gcc-arm-none-eabi build-essential \
               libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib \
               python3 git
 
@@ -47,7 +49,7 @@ jobs:
         run: make size-gate
 
       - name: Run release quality gates
-        run: make quality-check
+        run: make quality-check CC=clang
 
       - name: Build SD card starter pack
         run: make starter-pack

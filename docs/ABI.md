@@ -255,9 +255,11 @@ matching function pointer before calling an optional service.
   call and must not re-enter the API recursively beyond the documented
   services.
 - **Interrupts and concurrency**: applications run on Core 0. Firmware
-  services may marshal work to Core 1 synchronously (LCD, network); the call
-  does not return until the work is complete, so caller buffer lifetimes are
-  honoured. Applications must not assume a service is re-entrant.
+  services dispatch through `core1_call()`, which executes inline on Core 0
+  while Core 1 is disabled and marshals synchronously to Core 1 only if the
+  service is enabled; the call does not return until the work is complete, so
+  caller buffer lifetimes are honoured. Applications must not assume a service
+  is re-entrant.
 - **RP2040 vs RP2350**: both targets use the same ABI and format, but the
   available heap and therefore the practical arena/surface sizes differ.
   Binary compatibility across the two processors is not promised.

@@ -19,6 +19,7 @@ endif
 
 SRC_DIR := ../src
 SOURCES := \
+	$(SRC_DIR)/apps/app_documents.c \
 	$(SRC_DIR)/apps/app_shared.c \
 	$(SRC_DIR)/apps/app_productivity.c \
 	$(SRC_DIR)/apps/app_editor.c \
@@ -26,6 +27,7 @@ SOURCES := \
 	$(SRC_DIR)/apps/app_pilot.c \
 	$(SRC_DIR)/apps/app_langs.c \
 	$(SRC_DIR)/apps/app_tools.c \
+	$(SRC_DIR)/apps/app_games.c \
 	$(SRC_DIR)/core/expr.c \
 	$(SRC_DIR)/core/shell_parse.c \
 	$(SRC_DIR)/core/path_util.c \
@@ -55,12 +57,17 @@ SOURCES := \
 	$(SRC_DIR)/core/xmodem.c \
 	$(SRC_DIR)/core/i2cdetect.c \
 	$(SRC_DIR)/core/kbd_core.c \
+	$(SRC_DIR)/core/sd_core.c \
 	$(SRC_DIR)/core/volume.c \
 	$(SRC_DIR)/core/workbench.c \
+	$(SRC_DIR)/core/runstats.c \
+	$(SRC_DIR)/core/jobs.c \
+	$(SRC_DIR)/core/recovery_log.c \
 	$(SRC_DIR)/ui/ui.c \
 	$(SRC_DIR)/fat.c \
 	$(SRC_DIR)/core/lfn.c \
-	$(SRC_DIR)/ramdisk.c
+	$(SRC_DIR)/ramdisk.c \
+	$(SRC_DIR)/pipe.c
 
 TEST_SOURCES := $(wildcard test_*.c)
 # Shared support code (mocks). Not a test suite on its own.

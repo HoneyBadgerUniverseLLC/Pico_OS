@@ -40,6 +40,10 @@
     "source": "shell completion"
   },
   {
+    "name": "bg",
+    "source": "shell completion"
+  },
+  {
     "name": "bookmark",
     "source": "shell completion"
   },
@@ -188,6 +192,10 @@
     "source": "shell completion"
   },
   {
+    "name": "fg",
+    "source": "shell completion"
+  },
+  {
     "name": "files",
     "source": "shell completion"
   },
@@ -249,6 +257,10 @@
   },
   {
     "name": "halt",
+    "source": "shell completion"
+  },
+  {
+    "name": "hbdir",
     "source": "shell completion"
   },
   {
@@ -328,6 +340,10 @@
     "source": "shell completion"
   },
   {
+    "name": "jobs",
+    "source": "shell completion"
+  },
+  {
     "name": "journal",
     "source": "shell completion"
   },
@@ -337,6 +353,10 @@
   },
   {
     "name": "kbdtest",
+    "source": "shell completion"
+  },
+  {
+    "name": "kill",
     "source": "shell completion"
   },
   {
@@ -512,6 +532,10 @@
     "source": "shell completion"
   },
   {
+    "name": "ps",
+    "source": "shell completion"
+  },
+  {
     "name": "pwd",
     "source": "shell completion"
   },
@@ -540,11 +564,19 @@
     "source": "shell completion"
   },
   {
+    "name": "remind",
+    "source": "shell completion"
+  },
+  {
     "name": "rename",
     "source": "shell completion"
   },
   {
     "name": "repeat",
+    "source": "shell completion"
+  },
+  {
+    "name": "restore",
     "source": "shell completion"
   },
   {
@@ -596,6 +628,10 @@
     "source": "shell completion"
   },
   {
+    "name": "services",
+    "source": "shell completion"
+  },
+  {
     "name": "set",
     "source": "shell completion"
   },
@@ -620,6 +656,10 @@
     "source": "shell completion"
   },
   {
+    "name": "snapshot",
+    "source": "shell completion"
+  },
+  {
     "name": "sort",
     "source": "shell completion"
   },
@@ -629,6 +669,10 @@
   },
   {
     "name": "sprite",
+    "source": "shell completion"
+  },
+  {
+    "name": "startx",
     "source": "shell completion"
   },
   {
@@ -717,6 +761,10 @@
   },
   {
     "name": "tr",
+    "source": "shell completion"
+  },
+  {
+    "name": "trash",
     "source": "shell completion"
   },
   {

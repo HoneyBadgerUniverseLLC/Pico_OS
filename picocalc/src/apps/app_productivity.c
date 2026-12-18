@@ -589,7 +589,7 @@ static void bookmarks_open_target(const char *target, const char *saved_cwd) {
 
     fat_file_t f;
     if (fat_open(abs, &f) == FAT_OK) {
-        app_edit(abs);
+        documents_open(abs, abs, false);
         if (restored) copy_cstr(_sys_cwd, sizeof _sys_cwd, old_cwd);
         return;
     }

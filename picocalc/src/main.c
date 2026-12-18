@@ -1,3 +1,5 @@
+#include "core/jobs.h"
+#include "console.h"
 #include "core/textutil.h"
 /*
  * main.c — Mellivora OS PicoCalc runtime
@@ -53,6 +55,7 @@
 #include "core/history.h"
 #include "core/datetime.h"
 #include "core/path_util.h"
+#include "core/volume.h"
 #include "core/shell_parse.h"
 #include "core/lfn.h"
 #include "core/pinmap.h"
@@ -901,6 +904,7 @@ static void cmd_help(const char *arg) {
 
         out_role(UI_ACCENT, "[apps]");
         out_str("    notes journal todo planner habits bookmarks\n");
+        out_str("          startx services jobs ps fg bg kill remind\n");
         out_str("          calc basic tcc forth pilot home dashboard sysmon samples\n");
         out_str("          head tail grep sort wc cut rev tr sed md find hexdump\n");
         out_str("          games snake tetris galaga life piano mandelbrot paint sprite\n");
@@ -940,7 +944,12 @@ static void cmd_help(const char *arg) {
         out_str("  write <f> <text>    Replace file with text\n");
         out_str("  mkdir <path>        Create directory\n");
         out_str("  rm [-rf] <path>     Remove file or directory\n");
-        out_str("  cp SRC DST          Copy file or directory\n");
+        out_str("  trash <path>        Move a file to /TRASH safely\n");
+        out_str("  restore <name> DST  Restore a /TRASH file to DST\n");
+        out_str("  snapshot save|list <file>                Save/list document snapshots\n");
+        out_str("  snapshot restore <file> <id> <dest>      Restore a snapshot copy\n");
+        out_str("  snapshot delete <file> <id>              Delete a snapshot\n");
+        out_str("  cp [-r] SRC DST     Copy file or directory recursively\n");
         out_str("  mv SRC DST          Move or rename\n");
         out_str("  stat <path>         File info\n");
         out_str("  tree [path]         Recursive directory tree\n");
@@ -1011,6 +1020,7 @@ static void cmd_help(const char *arg) {
         out_str("  wifi scan                Scan for networks\n");
         out_str("  wifi connect             Connect (hidden password prompt)\n  wifi reconnect           Retry saved networks\n");
         out_str("  wifi status              Connection status\n");
+        out_str("  wifi diag [on|off]       Verbose connection trace (off by default)\n");
         out_str("  ping HOST                ICMP echo\n");
         out_str("  ifconfig                 IP/gateway/DNS info\n");
         out_str("  dns HOST                 Resolve hostname\n");
@@ -1018,6 +1028,7 @@ static void cmd_help(const char *arg) {
         out_str("  hblifework HOST:PORT/h/ROOM  Wi-Fi Life work unit\n");
         out_str("  hblife HEXROWS           Local packed Life stripe\n");
         out_str("  hbput HOST:PORT/h/ROOM TO ROOTFILE\n");
+        out_str("  hbdir HOST:PORT/h/ROOM mac|gizmo\n");
         out_str("  hbget HOST:PORT/h/ROOM FROM ID SIZE SHA256 NEWNAME\n");
         out_str("  hblink HOST:PORT/h/ROOM PATH  Shared LAN applications\n");
         out_str("  fetch URL                HTTP GET to display\n");
@@ -1086,6 +1097,151 @@ static void cmd_uname(const char *arg) {
     out_str("  WLAN: CYW43439 802.11n\n");
 #endif
     out_str("  Built: " __DATE__ " " __TIME__ "\n");
+}
+
+static job_queue_t reminders;
+
+static copy_job_t transfer;
+static int read_input(void);
+
+static void service_copy(bool announce) {
+    if (!transfer.data || transfer.paused) return;
+    fat_result_t r = copy_tick(&transfer);
+    if (!transfer.data) {
+        const char *msg = r == FAT_OK ? "Copy complete" : "Copy failed: check SD";
+        ui_notify(msg);
+        if(announce) printf("\r\n%s\r\n",msg);
+        if (r != FAT_OK) _last_exit = 1;
+    }
+}
+
+#ifdef PICO_CYW43_SUPPORTED
+static void service_clock(void) {
+    if (!net_time_busy()) return;
+    int status=net_time_poll(true);
+    if(status) ui_notify(status>0?"RTC synchronized":"Time sync failed");
+}
+#endif
+
+// Editor input remains the only key consumer. Services post notices, never prompts.
+static void editor_services(void) {
+    static uint32_t refreshed;
+#ifdef PICO_CYW43_SUPPORTED
+    net_poll();
+    service_clock();
+#endif
+    service_copy(false);
+    reminder_t due;
+    uint32_t now=sys_time_ms();
+    if(!ui_notice() && job_take_due(&reminders,now,&due))ui_notify(due.message);
+    if(!ui_fullscreen() && now-refreshed>=1000) {
+        refreshed=now;
+        _draw_status_bar();
+    }
+}
+
+static void cmd_jobs(const char *name, const char *arg) {
+    const char *p = skip_ws(arg ? arg : "");
+    if (!strcmp(name, "jobs") || !strcmp(name, "ps")) {
+        unsigned count = 0;
+#ifdef PICO_CYW43_SUPPORTED
+        if(net_time_busy()){out_str("ntp pending\n");++count;}
+#endif
+        if (transfer.data) {
+            out_fmt("copy %s %lu/%lu %s\n",transfer.paused?"paused":"active",
+                    (unsigned long)transfer.offset,(unsigned long)transfer.file.size,transfer.dest);
+            ++count;
+        }
+        uint32_t now = sys_time_ms();
+        for (unsigned i = 0; i < JOB_CAPACITY; ++i) {
+            const reminder_t *r = &reminders.slots[i];
+            if (!r->id) continue;
+            uint32_t left = r->due - now;
+            if (left > INT32_MAX) left = 0;
+            out_fmt("%lu reminder %lus %s\n", (unsigned long)r->id,
+                    (unsigned long)((left + 999u) / 1000u), r->message);
+            ++count;
+        }
+        if (!count) out_str("No pending reminders.\n");
+        return;
+    }
+    if ((!strcmp(name,"bg") && !strncmp(p,"ntp ",4)) ||
+        ((!strcmp(name,"kill") || !strcmp(name,"fg")) && !strcmp(p,"ntp"))) {
+#ifdef PICO_CYW43_SUPPORTED
+        if (!strcmp(name,"bg")) {
+            if (!net_time_begin(skip_ws(p+4))) {out_str("ntp: connect first, use IPv4 and check jobs\n"); _last_exit=1;}
+        } else if (!net_time_busy()) {out_str("No NTP job.\n");_last_exit=1;}
+        else if (!strcmp(name,"kill")) net_time_cancel();
+        else while(net_time_busy()) {
+            watchdog_update();
+            int k=read_input();
+            if(k==3 || k==27) {net_time_cancel();break;}
+            net_poll();service_clock();service_copy(true);sleep_ms(1);
+        }
+#else
+        out_str("NTP requires Pico 2 W.\n");
+#endif
+        return;
+    }
+    if (!strcmp(name,"bg") && !strncmp(p,"cp ",3)) {
+        char src[CWD_MAX],dest[CWD_MAX],a[CWD_MAX],b[CWD_MAX];
+        const char *rest = next_token(p+3,a,sizeof a);
+        rest = next_token(rest,b,sizeof b);
+        if (!*a || !*b || *skip_ws(rest) || strlen(p+3)+strlen(_cwd)+2>=CWD_MAX) {
+            out_str("usage: bg cp SOURCE NEWFILE (short paths)\n"); _last_exit=1; return;
+        }
+        resolve_abs(a,src); resolve_abs(b,dest);
+        fat_result_t r = copy_begin(&transfer,src,dest);
+        if (r!=FAT_OK) { out_fmt("bg: %s (one copy, 16 KiB max)\n",fat_result_str(r)); _last_exit=1; }
+        else out_str("Copy queued. jobs | fg copy | kill copy\n");
+        return;
+    }
+    if (!strcmp(p,"copy") && (!strcmp(name,"bg") || !strcmp(name,"fg") || !strcmp(name,"kill"))) {
+        if (!transfer.data) {out_str("No copy job.\n"); _last_exit=1; return;}
+        if (!strcmp(name,"kill")) {copy_cancel(&transfer); out_str("Copy cancelled.\n"); return;}
+        transfer.paused=false;
+        if (!strcmp(name,"fg")) {
+            out_str("Ctrl-C cancels, Esc pauses.\n");
+            while (transfer.data) {
+                watchdog_update();
+                int key=read_input();
+                if (key==3 || _interrupted) {copy_cancel(&transfer);out_str("Copy cancelled.\n");return;}
+                if (key==27) {transfer.paused=true;out_str("Paused. bg copy resumes.\n");return;}
+                service_copy(true);
+                audio_service_poll();
+            }
+        }
+        return;
+    }
+    if (!strcmp(name,"fg") || !strcmp(name,"bg")) {
+        out_str("bg cp SOURCE NEWFILE | fg copy | bg copy\n");_last_exit=1;return;
+    }
+    uint32_t n = 0;
+    while (*p >= '0' && *p <= '9') {
+        unsigned digit = (unsigned)(*p++ - '0');
+        if (n > (UINT32_MAX - digit) / 10u) {
+            n = 0;
+            break;
+        }
+        n = n * 10u + digit;
+    }
+    if (!strcmp(name, "kill")) {
+        if (n && !*skip_ws(p) && job_cancel(&reminders, n)) {
+            out_str("Reminder cancelled.\n");
+            return;
+        }
+        out_str("kill: expected a pending reminder ID.\n");
+    } else {
+        if (n && (*p == ' ' || *p == '\t')) {
+            uint32_t id = job_remind(&reminders, sys_time_ms(), n, skip_ws(p));
+            if (id) {
+                out_fmt("Reminder %lu scheduled.\n", (unsigned long)id);
+                return;
+            }
+        }
+        out_str("remind: use 1-86400 seconds, 1-47 bytes of text, up to 8 jobs.\n");
+    }
+    _last_exit = 1;
 }
 
 static void cmd_version(void) {
@@ -1203,10 +1359,18 @@ void sys_show_info(void) {
     out_fmt("  Core 0 load (estimated): %u%%\n", stats.core0_load_percent);
     if (core1_is_running()) out_fmt("  Core 1 load (estimated): %u%%\n", stats.core1_load_percent);
     else out_str("  Core 1: disabled\n");
-    out_fmt("  Heap: %lu used, %lu free, %u%% fragmented\n",
+    out_fmt("  Heap: %lu used, %lu free (min %lu), %u%% fragmented\n",
             (unsigned long)stats.heap_used_bytes,
             (unsigned long)stats.heap_free_bytes,
+            (unsigned long)stats.heap_min_free_bytes,
             stats.heap_fragmentation_percent);
+    out_fmt("  Stack: %lu / %lu bytes high-water\n",
+            (unsigned long)stats.stack_high_water_bytes,
+            (unsigned long)stats.stack_total_bytes);
+    out_fmt("  Open handles: %lu (sys %lu, mapp %lu)\n",
+            (unsigned long)stats.sys_open_handles + (unsigned long)stats.mapp_open_handles,
+            (unsigned long)stats.sys_open_handles,
+            (unsigned long)stats.mapp_open_handles);
     out_fmt("  RAM disk: %lu / %lu bytes, %lu files\n",
             (unsigned long)stats.ramdisk_used_bytes,
             (unsigned long)stats.ramdisk_capacity_bytes,
@@ -1377,6 +1541,181 @@ static void cmd_backlight(const char *arg) {
 }
 
 /* ---- FAT filesystem commands ---- */
+
+static bool _shell_cancelled(void *ctx) {
+    (void)ctx;
+    return _interrupted;
+}
+
+static void cmd_trash(const char *arg) {
+    if (!_fat_mounted) { out_str("Not mounted. Run 'mount' first.\n"); _last_exit = 1; return; }
+    const char *path = skip_ws(arg ? arg : "");
+    if (!*path) { out_str("usage: trash <path>\n"); return; }
+    char abs_path[CWD_MAX];
+    resolve_abs(path, abs_path);
+    volume_copy_opts_t opts = {.cancelled = _shell_cancelled, .cancelled_ctx = NULL};
+    char name[256];
+    volume_result_t vr = volume_trash(VOLUME_SD, abs_path, &opts, name, sizeof name);
+    if (vr != VOLUME_OK) {
+        out_fmt("trash: %s\n", volume_result_str(vr));
+        _last_exit = 1;
+        return;
+    }
+    out_fmt("trash: %s -> /TRASH/%s\n", abs_path, name);
+    out_fmt("restore with: restore %s <destination>\n", name);
+}
+
+static void cmd_restore(const char *arg) {
+    if (!_fat_mounted) { out_str("Not mounted. Run 'mount' first.\n"); _last_exit = 1; return; }
+    const char *p = skip_ws(arg ? arg : "");
+    if (!*p) { out_str("usage: restore <trash-name> <destination>\n"); return; }
+    const char *sep = p;
+    while (*sep && *sep != ' ') sep++;
+    if ((size_t)(sep - p) >= 256) {
+        out_str("restore: trash name too long\n");
+        _last_exit = 1;
+        return;
+    }
+    char name[256];
+    memcpy(name, p, (size_t)(sep - p));
+    name[sep - p] = '\0';
+    const char *dest_arg = skip_ws(sep);
+    if (!*dest_arg) { out_str("usage: restore <trash-name> <destination>\n"); return; }
+    char destination[CWD_MAX];
+    resolve_abs(dest_arg, destination);
+    volume_copy_opts_t opts = {.cancelled = _shell_cancelled, .cancelled_ctx = NULL};
+    volume_result_t vr = volume_restore(VOLUME_SD, name, destination, &opts);
+    if (vr != VOLUME_OK) {
+        out_fmt("restore: %s\n", volume_result_str(vr));
+        _last_exit = 1;
+        return;
+    }
+    out_fmt("restore: /TRASH/%s -> %s\n", name, destination);
+}
+
+static bool _parse_snapshot_id(const char *text, uint16_t *out) {
+    if (!text || !*text) return false;
+    unsigned value = 0;
+    for (const char *p = text; *p; p++) {
+        if (!isdigit((unsigned char)*p)) return false;
+        value = value * 10u + (unsigned)(*p - '0');
+        if (value > 9999u) return false;
+    }
+    if (value == 0) return false;
+    *out = (uint16_t)value;
+    return true;
+}
+
+static void _snapshot_usage(void) {
+    out_str("usage: snapshot save|list <file>\n");
+    out_str("       snapshot restore <file> <id> <dest>\n");
+    out_str("       snapshot delete <file> <id>\n");
+}
+
+static void cmd_snapshot(const char *arg) {
+    if (!_fat_mounted) { out_str("Not mounted. Run 'mount' first.\n"); _last_exit = 1; return; }
+    char action[16];
+    char file_tok[CWD_MAX];
+    const char *rest = next_token(arg, action, sizeof action);
+    rest = next_token(rest, file_tok, sizeof file_tok);
+    if (!*action || !*file_tok) {
+        _snapshot_usage();
+        return;
+    }
+    volume_copy_opts_t opts = {.cancelled = _shell_cancelled, .cancelled_ctx = NULL};
+    char abs_src[CWD_MAX];
+    resolve_abs(file_tok, abs_src);
+
+    if (!strcmp(action, "save")) {
+        char extra[8];
+        if (*next_token(rest, extra, sizeof extra)) {
+            _snapshot_usage();
+            return;
+        }
+        uint16_t id = 0;
+        uint32_t size = 0;
+        volume_result_t vr = volume_snapshot_save(VOLUME_SD, abs_src, &opts, &id, &size);
+        if (vr != VOLUME_OK) {
+            out_fmt("snapshot: %s\n", volume_result_str(vr));
+            _last_exit = 1;
+            return;
+        }
+        out_fmt("snapshot: %s saved as #%04u (%lu bytes)\n", abs_src, (unsigned)id,
+                (unsigned long)size);
+        return;
+    }
+
+    if (!strcmp(action, "list")) {
+        char extra[8];
+        if (*next_token(rest, extra, sizeof extra)) {
+            _snapshot_usage();
+            return;
+        }
+        volume_snapshot_info_t list[VOLUME_SNAPSHOT_LIMIT];
+        size_t count = 0;
+        volume_result_t vr =
+            volume_snapshot_list(VOLUME_SD, abs_src, &opts, list, VOLUME_SNAPSHOT_LIMIT, &count);
+        if (vr != VOLUME_OK) {
+            out_fmt("snapshot: %s\n", volume_result_str(vr));
+            _last_exit = 1;
+            return;
+        }
+        if (count == 0) {
+            out_fmt("snapshot: no snapshots for %s\n", abs_src);
+            return;
+        }
+        out_fmt("snapshot: %s (%lu)\n", abs_src, (unsigned long)count);
+        for (size_t i = 0; i < count; i++)
+            out_fmt("  #%04u  %lu bytes\n", (unsigned)list[i].id, (unsigned long)list[i].size);
+        return;
+    }
+
+    if (strcmp(action, "restore") != 0 && strcmp(action, "delete") != 0) {
+        _snapshot_usage();
+        return;
+    }
+
+    char id_tok[16];
+    rest = next_token(rest, id_tok, sizeof id_tok);
+    uint16_t id = 0;
+    if (!_parse_snapshot_id(id_tok, &id)) {
+        _snapshot_usage();
+        return;
+    }
+
+    if (!strcmp(action, "delete")) {
+        char extra[8];
+        if (*next_token(rest, extra, sizeof extra)) {
+            _snapshot_usage();
+            return;
+        }
+        volume_result_t vr = volume_snapshot_delete(VOLUME_SD, abs_src, id, &opts);
+        if (vr != VOLUME_OK) {
+            out_fmt("snapshot: %s\n", volume_result_str(vr));
+            _last_exit = 1;
+            return;
+        }
+        out_fmt("snapshot: deleted %s #%04u\n", abs_src, (unsigned)id);
+        return;
+    }
+
+    char dest_tok[CWD_MAX];
+    rest = next_token(rest, dest_tok, sizeof dest_tok);
+    char extra[8];
+    if (!*dest_tok || *next_token(rest, extra, sizeof extra)) {
+        _snapshot_usage();
+        return;
+    }
+    char abs_dest[CWD_MAX];
+    resolve_abs(dest_tok, abs_dest);
+    volume_result_t vr = volume_snapshot_restore(VOLUME_SD, abs_src, id, abs_dest, &opts);
+    if (vr != VOLUME_OK) {
+        out_fmt("snapshot: %s\n", volume_result_str(vr));
+        _last_exit = 1;
+        return;
+    }
+    out_fmt("snapshot: %s #%04u -> %s\n", abs_src, (unsigned)id, abs_dest);
+}
 
 static void cmd_mount(void) {
     fat_result_t r = fat_mount();
@@ -1687,7 +2026,36 @@ static void cmd_sdinfo(void) {
     }
 }
 
-static void cmd_sdcheck(void) {
+typedef struct {
+    uint32_t last_poll;
+    uint32_t last_progress;
+} sdcheck_poll_t;
+
+/* Called between directory entries and file chunks. Never feed the watchdog
+ * inside a blocked device read. Poll input at most every 50 ms. */
+static bool _sdcheck_cancelled(void *ctx) {
+    sdcheck_poll_t *poll = ctx;
+    uint32_t now = sys_time_ms();
+    if (now - poll->last_poll < 50u) return _interrupted;
+    poll->last_poll = now;
+    watchdog_update();
+    int key = getchar_timeout_us(0);
+    if (key < 0) key = kbd_getc();
+    if (key == 3 || key == 27 || _interrupted) return true;
+    if (now - poll->last_progress >= 5000u) {
+        poll->last_progress = now;
+        out_str(".");
+    }
+    return false;
+}
+
+static void cmd_sdcheck(const char *arg) {
+    const char *mode = skip_ws(arg ? arg : "");
+    if (*mode && strcmp(mode, "full") != 0) {
+        out_str("usage: sdcheck [full]\n");
+        _last_exit = 1;
+        return;
+    }
     uint8_t sector[512];
     sd_result_t sr = sd_init();
     if (sr != SD_OK) {
@@ -1717,6 +2085,29 @@ static void cmd_sdcheck(void) {
             return;
         }
         out_str("sdcheck: mounted FAT geometry available\n");
+        if (!*mode) {
+            out_str("Quick check only. Use sdcheck full to read all files.\n");
+            return;
+        }
+        out_str("Reading all files (Esc or Ctrl-C to cancel)\n");
+        sdcheck_poll_t poll = {sys_time_ms(), sys_time_ms()};
+        volume_check_stats_t stats = {0};
+        volume_copy_opts_t opts = {.cancelled = _sdcheck_cancelled, .cancelled_ctx = &poll};
+        volume_result_t vr = volume_integrity_check(VOLUME_SD, &opts, &stats);
+        out_str("\n");
+        if (vr == VOLUME_ERR_CANCELLED) {
+            out_str("sdcheck: cancelled, scan incomplete\n");
+            _last_exit = 1;
+            return;
+        }
+        if (vr != VOLUME_OK) {
+            out_fmt("sdcheck: filesystem integrity failed: %s\n",
+                    vr == VOLUME_ERR_LIMIT ? "directory depth exceeds 16" : volume_result_str(vr));
+            _last_exit = 1;
+            return;
+        }
+        out_fmt("sdcheck: %lu files, %llu bytes readable\n", (unsigned long)stats.files,
+                (unsigned long long)stats.bytes);
     } else {
         out_str("sdcheck: filesystem not mounted; run 'mount' for FAT checks\n");
     }
@@ -1898,6 +2289,7 @@ bool sys_output_captured(void) {
     X("mount", "fs") X("ls", "fs") \
     X("dir", "fs") X("cd", "fs") X("pwd", "fs") X("cat", "fs") X("echo", "system") \
     X("touch", "fs") X("write", "fs") X("mkdir", "fs") X("rm", "fs") X("rename", "fs") \
+    X("trash", "fs") X("restore", "fs") X("snapshot", "fs") \
     X("sdinfo", "fs") X("sdread", "fs") X("sdcheck", "fs") X("backup", "fs") \
     X("reboot", "system") X("date", "time") \
     X("dmesg", "system") X("hello", "apps") X("basename", "apps") X("dirname", "apps") \
@@ -1920,6 +2312,7 @@ bool sys_output_captured(void) {
     X("plan", "apps") X("samples", "apps") X("demos", "apps") X("clock", "time") X("cal", "time") \
     X("calendar", "time") X("basic", "apps") X("tcc", "apps") X("tinyc", "apps") X("script", "shell") \
     X("paint", "apps") X("sleep", "system") X("id", "system") X("true", "system") X("false", "system") \
+    X("fg", "system") X("bg", "system") X("services", "system") X("startx", "apps") X("remind", "system") X("jobs", "system") X("ps", "system") X("kill", "system") \
     X("shutdown", "system") X("halt", "system") X("poweroff", "system") X("version", "system") \
     X("stopwatch", "apps") X("timer", "apps") X("pomodoro", "apps") X("screenshot", "system") \
     X("unset", "shell") X("watch", "apps") X("diff", "apps") X("env", "shell") X("lock", "apps") \
@@ -1940,7 +2333,7 @@ bool sys_output_captured(void) {
     X("wifi", "net") X("ping", "net") X("ifconfig", "net") X("ntp", "net") X("dns", "net") \
     X("fetch", "net") X("wget", "net") X("weather", "net") X("irc", "net") X("netstat", "net") \
     X("telnet", "net") X("mpkg", "net") \
-    X("hblink", "net") X("hbget", "net") X("hbput", "net") \
+    X("hbdir", "net") X("hblink", "net") X("hbget", "net") X("hbput", "net") \
     X("hblife", "net") X("hblifework", "net")
 #else
 #define NET_COMMAND_LIST(X)
@@ -2894,7 +3287,7 @@ static bool _lazy_link_attempted;
 static bool _command_needs_link(const char *cmd) {
     static const char *const names[] = {
         "ping", "ntp", "dns", "fetch", "wget", "weather", "irc", "telnet",
-        "hbget", "hbput", "hblife", "hblifework", "hblink", "mpkg",
+        "hbdir", "hbget", "hbput", "hblife", "hblifework", "hblink", "mpkg",
     };
     if (!cmd) return false;
     for (size_t i = 0; i < sizeof names / sizeof names[0]; i++)
@@ -2955,6 +3348,7 @@ static void dispatch_single_no_glob(char *line) {
     /* Default to success for the chained-operator (&&, ||) bookkeeping.
        Commands that detect a real error are free to overwrite _last_exit. */
     _last_exit = 0;
+    metrics_heap_sample();
 
     if      (!strcmp(line, "help"))      cmd_help(arg);
     else if (!strcmp(line, "man"))       cmd_man(arg);
@@ -2969,6 +3363,25 @@ static void dispatch_single_no_glob(char *line) {
     else if (!strcmp(line, "set") && arg && strchr(arg, '=')) cmd_setvar(arg);
     else if (!strcmp(line, "unset"))     cmd_unsetvar(arg);
     else if (!strcmp(line, "uname"))     cmd_uname(arg);
+    else if (!strcmp(line,"services")) {
+        if (arg && *arg) {
+            if(!strcmp(arg,"on")) console_editor_idle=editor_services;
+            else if(!strcmp(arg,"off")) console_editor_idle=NULL;
+            else {out_str("services [on|off]\n");_last_exit=1;return;}
+        }
+        out_fmt("Editor services %s\n",console_editor_idle?"on":"off");
+        out_fmt("SD %s  copy %s  reminders on\n",_fat_mounted?"mounted":"offline",
+                transfer.data?(transfer.paused?"paused":"running"):"idle");
+#ifdef PICO_CYW43_SUPPORTED
+        out_fmt("WiFi %s  ntp %s  HB Link on request\n",
+                net_is_connected()?"connected":"offline",net_time_busy()?"pending":"idle");
+#else
+        out_str("WiFi, NTP and HB Link need Pico 2 W.\n");
+#endif
+    }
+    else if (!strcmp(line, "startx")) app_run("dashboard", "burrows");
+    else if (!strcmp(line,"fg") || !strcmp(line,"bg") || !strcmp(line, "remind") || !strcmp(line, "jobs") ||
+             !strcmp(line, "ps") || !strcmp(line, "kill")) cmd_jobs(line, arg);
     else if (!strcmp(line, "version"))   cmd_version();
     else if (!strcmp(line, "uptime"))    cmd_uptime();
     else if (!strcmp(line, "date"))      cmd_date(arg);
@@ -3001,10 +3414,13 @@ static void dispatch_single_no_glob(char *line) {
     else if (!strcmp(line, "write"))     cmd_write(arg);
     else if (!strcmp(line, "mkdir"))     cmd_mkdir(arg);
     else if (!strcmp(line, "rm"))        cmd_rm(arg);
+    else if (!strcmp(line, "trash"))     cmd_trash(arg);
+    else if (!strcmp(line, "restore"))   cmd_restore(arg);
+    else if (!strcmp(line, "snapshot"))  cmd_snapshot(arg);
     else if (!strcmp(line, "rename"))   cmd_rename(arg);
     else if (!strcmp(line, "sdinfo"))    cmd_sdinfo();
     else if (!strcmp(line, "sdread"))    cmd_sdread(arg);
-    else if (!strcmp(line, "sdcheck"))   cmd_sdcheck();
+    else if (!strcmp(line, "sdcheck"))   cmd_sdcheck(arg);
     else if (!strcmp(line, "reboot"))    cmd_reboot(arg);
     else if (!strcmp(line, "shutdown") ||
              !strcmp(line, "halt") ||
@@ -3020,6 +3436,7 @@ static void dispatch_single_no_glob(char *line) {
     else if (!strcmp(line, "hblifework")) net_app_hblifework(arg);
     else if (!strcmp(line, "hblife"))     net_app_hblife(arg);
     else if (!strcmp(line, "hbput"))      net_app_hbput(arg);
+    else if (!strcmp(line, "hbdir"))      net_app_hbdir(arg);
     else if (!strcmp(line, "hbget"))      net_app_hbget(arg);
     else if (!strcmp(line, "hblink"))     net_app_hblink(arg);
     else if (!strcmp(line, "fetch"))      net_app_fetch(arg);
@@ -3030,11 +3447,13 @@ static void dispatch_single_no_glob(char *line) {
     else if (!strcmp(line, "telnet"))     net_app_telnet(arg);
 #endif
     else if (app_run(line, arg)) {
+        metrics_heap_sample();
         strncpy(_cwd, _sys_cwd, CWD_MAX - 1);
         _cwd[CWD_MAX - 1] = '\0';
         _last_exit = 0;
     }
     else if (mapp_run(line)) {
+        metrics_heap_sample();
         _last_exit = 0;
     }
     else {
@@ -3348,6 +3767,8 @@ int main(void) {
     char line[LINE_BUF];
     int idx = 0;
 
+    metrics_init();
+
     /* RP2350 can safely run faster than RP2040 */
 #if defined(PICO_RP2350A) || defined(PICO_RP2350)
     set_sys_clock_khz(150000, true);
@@ -3405,6 +3826,7 @@ int main(void) {
 
     kbd_init();
     sys_sleep(20);
+    metrics_sample_battery();
     lcd_init();
     _lcd_ready = true;
     (void)ramdisk_init();
@@ -3553,6 +3975,16 @@ int main(void) {
 
     for (;;) {
         watchdog_update();
+        metrics_heap_poll();
+#ifdef PICO_CYW43_SUPPORTED
+        service_clock();
+#endif
+        if (!_screensaver_active) service_copy(true);
+        reminder_t due;
+        if (!ui_notice() && job_take_due(&reminders, sys_time_ms(), &due)) {
+            ui_notify(due.message);
+            printf("\r\nReminder %lu: %s\r\n", (unsigned long)due.id, due.message);
+        }
         audio_service_poll();
 #ifdef PICO_CYW43_SUPPORTED
         if (!core1_is_running()) net_poll();

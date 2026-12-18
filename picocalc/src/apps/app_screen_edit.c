@@ -1,4 +1,5 @@
 #include "apps.h"
+#include "console.h"
 #include "apps/app_internal.h"
 #include "core/text_buffer.h"
 #include "core/workspace.h"
@@ -129,7 +130,9 @@ void app_resume(const char *arg) {
     free(r);
 }
 
-static int read_key(screen_t *s) {
+static void row(screen_t *,int,const char *,int,int);
+static int read_key(screen_t *s,bool editing) {
+    bool had_notice=false;
     uint32_t since = sys_time_ms();
     for (;;) {
         watchdog_update();
@@ -140,6 +143,13 @@ static int read_key(screen_t *s) {
         if (c < 0) c = kbd_getc();
         if (c < 0) c = kbd_get_repeat();
         if (c >= 0) return c;
+        if(editing && console_editor_idle){
+            console_editor_idle();
+            const char *note=ui_notice();
+            if(!*s->message && (note || had_notice))
+                row(s,LCD_ROWS-2,note?note:"^K Cut  ^U Paste  ^Z Undo  ^L Numbers",-1,0);
+            had_notice=note!=NULL;
+        }
         if (s->tracking && s->pending && sys_time_ms()-since >= 5000u) return -2;
         sleep_ms(2);
     }
@@ -219,7 +229,7 @@ static void edit_loop(screen_t *s) {
     bool confirm = false, searching = false;
     for (;;) {
         paint(s);
-        int k = read_key(s);
+        int k = read_key(s,true);
         if (k == -2) {
             s->pending = false;
             bool saved = checkpoint_write(s, b->dirty);
@@ -286,10 +296,15 @@ static void edit_loop(screen_t *s) {
             g_app_io_buf[b->len] = 0;
             ui_clear();
             print_line(s->path);
-            app_tinyc_source((char *)g_app_io_buf);
+            const char *ext=strrchr(s->path,'.');
+            char *source=(char *)g_app_io_buf;
+            if(ext && ci_eq(ext,".bas"))app_basic_source(source);
+            else if(ext && (ci_eq(ext,".fth") || ci_eq(ext,".forth")))app_forth_source(source);
+            else if(ext && (ci_eq(ext,".pil") || ci_eq(ext,".pilot")))app_pilot_source(source);
+            else app_tinyc_source(source);
             print_line("");
             print_line("any key returns to the editor");
-            (void)read_key(s);
+            (void)read_key(s,false);
             memset(s->cache, 0, sizeof s->cache);
             break;
         }

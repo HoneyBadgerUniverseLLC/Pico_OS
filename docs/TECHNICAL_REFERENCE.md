@@ -29,6 +29,7 @@ Key modules:
 - `apps/app_shared.c` and `apps/app_util.c` — shared app helpers
 - `core/` — portable, host-tested parsing, path, text, filename, history, and date logic
 - `core/clockface.c` — bounded uptime, stopwatch, countdown and battery readouts
+- `core/runstats.c` — stack high-water painting/scanning and heap low-water tracking
 - `fat.c` and `fat.h` — FAT16/FAT32 filesystem operations
 - `syscall.c` and syscall headers — app-facing portability and I/O helpers
 - `sd.c` — SD-card block transport
@@ -43,15 +44,16 @@ Key modules:
 
 The normal runtime sequence is:
 
-1. set the board clock and initialize stdio, HAL, keyboard, and display
-2. initialize and mount the SD card when present; storage failure does not
+1. paint the unused Core 0 stack region and initialize heap low-water tracking
+2. set the board clock and initialize stdio, HAL, keyboard, and display
+3. initialize and mount the SD card when present; storage failure does not
    prevent the shell from starting
-3. restore shell aliases, variables, settings, working directory, clock, and
+4. restore shell aliases, variables, settings, working directory, clock, and
    history when the filesystem is mounted
-4. run `/PROFILE.CFG` and configured startup hooks
-5. on Pico 2 W, attempt a saved Wi-Fi connection and synchronize time when
+5. run `/PROFILE.CFG` and configured startup hooks
+6. on Pico 2 W, attempt a saved Wi-Fi connection and synchronize time when
    the software clock is not yet valid
-6. start the RP2350 status-bar refresh task, enable the watchdog, and enter
+7. start the RP2350 status-bar refresh task, enable the watchdog, and enter
    the interactive shell
 
 ## 4. Shell Core Characteristics
@@ -109,6 +111,7 @@ Important paths include:
 - `TODO.TXT` — task list
 - `PLANNER.TXT` — dated agenda items
 - `BOOKMARKS.CFG` — saved bookmarks with CWD context
+- `/SNAPSHOTS/<path>/NNNN.SNP` — per-document snapshots (up to 32 per file)
 - `JOURNAL.TXT` — dated journal entries
 - `HABITS.CFG` — habit tracking with streak data
 - `WIFI.CFG` — legacy Pico 2 W credential migration file
@@ -157,6 +160,7 @@ Text-based formats make user data accessible from another computer. Saved networ
 - sdread
 - sdcheck
 - backup
+- snapshot save | list | restore | delete
 
 ### App-layer and utility surface
 

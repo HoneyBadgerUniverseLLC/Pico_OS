@@ -208,6 +208,23 @@ static inline int sys_getchar(void) {
     return c;
 }
 
+/* Decode a serial ANSI arrow sequence after an ESC byte without waiting.
+   Returns the mapped arrow key, 0 for an unknown sequence, or -1 when no
+   serial continuation is pending (standalone Esc). The keypad already sends
+   arrows as single 0xB4..0xB7 codes, so this never consumes a keypad key. */
+static inline int sys_escape_key(void) {
+    int seq = getchar_timeout_us(0);
+    if (seq < 0) return -1;
+    if (seq != '[') return 0;
+    int dir = getchar_timeout_us(0);
+    if (dir < 0) return 0;
+    if (dir == 'A') return 0xB5;
+    if (dir == 'B') return 0xB4;
+    if (dir == 'D') return 0xB6;
+    if (dir == 'C') return 0xB7;
+    return 0;
+}
+
 static inline int sys_read_key(void) {
     return sys_getchar();
 }
@@ -282,6 +299,13 @@ static inline int sys_close(int fd) {
     _sys_fds[fd].open = false;
     _sys_fds[fd].path[0] = '\0';
     return 0;
+}
+
+static inline int sys_open_fd_count(void) {
+    int count = 0;
+    for (int i = 0; i < SYSCALL_MAX_FD; i++)
+        if (_sys_fds[i].open) count++;
+    return count;
 }
 
 static inline int sys_read(int fd, void *buf, uint32_t len) {

@@ -15,6 +15,8 @@ static uint32_t _fg = LCD_WHITE;
 static uint32_t _bg = LCD_BLACK;
 static int _cur_col;
 static int _cur_row;
+static bool _cursor_enabled;
+static bool _cursor_block;
 
 void mock_lcd_reset(void) {
     memset(_cells, ' ', sizeof _cells);
@@ -24,6 +26,8 @@ void mock_lcd_reset(void) {
     _bg = LCD_BLACK;
     _cur_col = 0;
     _cur_row = 0;
+    _cursor_enabled = false;
+    _cursor_block = false;
 }
 
 static void copy_row(char *buf, const char *cells, int row) {
@@ -156,6 +160,20 @@ void lcd_draw_rect(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint32_t colo
     (void)color;
 }
 
+void lcd_draw_hline(uint16_t x, uint16_t y, uint16_t w, uint32_t color) {
+    (void)x;
+    (void)y;
+    (void)w;
+    (void)color;
+}
+
+void lcd_draw_vline(uint16_t x, uint16_t y, uint16_t h, uint32_t color) {
+    (void)x;
+    (void)y;
+    (void)h;
+    (void)color;
+}
+
 void lcd_blit_row(uint16_t x, uint16_t y, uint16_t w, const uint8_t *rgb888) {
     (void)x;
     (void)y;
@@ -164,13 +182,20 @@ void lcd_blit_row(uint16_t x, uint16_t y, uint16_t w, const uint8_t *rgb888) {
 }
 
 void lcd_cursor_enable(bool enable, bool block) {
-    (void)enable;
-    (void)block;
+    _cursor_enabled = enable;
+    _cursor_block = block;
 }
 
 bool lcd_cursor_enabled(void) {
-    return false;
+    return _cursor_enabled;
 }
 bool lcd_cursor_is_block(void) {
-    return false;
+    return _cursor_block;
+}
+
+bool mock_lcd_cursor_enabled(void) {
+    return _cursor_enabled;
+}
+bool mock_lcd_cursor_block(void) {
+    return _cursor_block;
 }

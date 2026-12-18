@@ -76,6 +76,7 @@ typedef void (*fat_ls_cb)(const char *name, uint32_t size,
 typedef void (*fat_ls_ex_cb)(const char *short_name, const char *long_name,
                              uint32_t size, bool is_dir, void *ctx);
 
+uint32_t fat_generation(void);
 fat_result_t fat_mount(void);
 fat_result_t fat_is_dir(const char *path);
 fat_result_t fat_ls(const char *path, fat_ls_cb cb, void *ctx);

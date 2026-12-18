@@ -12,7 +12,12 @@ typedef struct {
     bool battery_charging;
     uint32_t heap_used_bytes;
     uint32_t heap_free_bytes;
+    uint32_t heap_min_free_bytes;
     uint8_t heap_fragmentation_percent;
+    uint32_t stack_high_water_bytes;
+    uint32_t stack_total_bytes;
+    uint32_t sys_open_handles;
+    uint32_t mapp_open_handles;
     uint32_t ramdisk_used_bytes;
     uint32_t ramdisk_capacity_bytes;
     uint32_t sd_read_kib_per_second;
@@ -21,6 +26,9 @@ typedef struct {
     uint8_t battery_history_count;
 } runtime_metrics_t;
 
+void metrics_init(void);
+void metrics_heap_sample(void);
+void metrics_heap_poll(void);
 void metrics_sd_record(bool write, uint32_t bytes);
 void metrics_sample_battery(void);
 void metrics_snapshot(runtime_metrics_t *out);

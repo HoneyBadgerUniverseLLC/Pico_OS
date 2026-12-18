@@ -15,10 +15,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Install host sanitizer toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang libclang-rt-dev
+
       - name: Run quality checks
         run: |
           chmod +x tools/quality/baseline_report.sh tools/quality/doc_consistency_check.sh tools/quality/command_registry_check.sh tools/quality/size_baseline.sh
-          make quality-check
+          make quality-check CC=clang
 
       - name: Validate the browser installer page
         run: make flasher-check
@@ -51,14 +56,14 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            clang-format clang-tidy cmake gcc-arm-none-eabi build-essential \
+            clang clang-format clang-tidy libclang-rt-dev cmake gcc-arm-none-eabi build-essential \
             libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib python3 git
 
       - name: Build firmware for compile database
         run: make picocalc
 
       - name: Host unit tests
-        run: make test
+        run: make test CC=clang
 
       - name: Formatting
         run: make format-check

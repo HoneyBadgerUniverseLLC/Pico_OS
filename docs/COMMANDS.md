@@ -25,9 +25,20 @@ For the user-friendly tour, see [USER_GUIDE.md](USER_GUIDE.md).
 
 | Command                    | Description                                            |
 |----------------------------|--------------------------------------------------------|
+| `services` | Inspect SD, copy, reminder and network availability. Use services on or off to enable or disable job polling at editor input prompts. |
+| `bg ntp IPv4` | Start one five-second sync on connected Pico 2 W. `fg ntp` waits and `kill ntp` cancels. |
+| `hbdir HOST:PORT/h/ROOM PEER` | Show an incoming HB Link offer and its verification details. |
+| `startx` | Open Burrows Micro. Tab reopens recent apps. Esc returns to RASH. |
+| `bg cp SOURCE NEWFILE` | Queue one new SD file up to 16 KiB. Any write or remount invalidates the pending copy. |
+| `fg copy` | Follow the copy. Esc pauses, Ctrl-C cancels. |
+| `bg copy` | Resume a paused copy. Use `kill copy` to cancel. |
+| `remind SECONDS TEXT` | Schedule a shell reminder (1–86400 seconds, 47 bytes maximum) |
+| `jobs` | List pending reminders and seconds remaining |
+| `ps` | Alias for jobs |
+| `kill ID` | Cancel a pending reminder by number |
 | `version`                  | Print firmware version, build timestamp, project URL   |
 | `uname [-a]`               | OS name; with `-a` adds hardware/build details         |
-| `sysinfo`                  | Live core, heap, SD throughput, and battery-gauge diagnostics |
+| `sysinfo`                  | Live core, heap minimum/fragmentation, stack high-water, open handles, SD throughput, and battery-gauge diagnostics |
 | `gfxbench [-n N] [-big] [-quiet]` | Measure full-surface and dirty-rect panel throughput |
 | `plot EXPR` / `graph EXPR` | Graph an integer expression of `x` over -80..79 |
 | `setup` | Re-run the first-boot wizard (name, palette, backlight, Wi-Fi) |
@@ -60,13 +71,19 @@ For the user-friendly tour, see [USER_GUIDE.md](USER_GUIDE.md).
 | `touch <file>`               | Create empty file                                    |
 | `mkdir <path>`               | Create directory                                     |
 | `rm [-rRf] <path>`           | Remove file (or recursively for directories)         |
-| `cp [-r] <src> <dst>`        | Copy a file or directory; use `ram:NAME` for the RAM disk |
+| `trash <path>`               | Move an SD file safely into `/TRASH` with byte verification |
+| `restore <name> <dest>`      | Restore `/TRASH/<name>` to a new destination         |
+| `snapshot save <file>`       | Save a byte-verified copy under `/SNAPSHOTS` mirroring the file path |
+| `snapshot list <file>`       | List snapshots for an SD file                        |
+| `snapshot restore <file> <id> <dest>` | Restore a snapshot to a new destination without overwriting |
+| `snapshot delete <file> <id>` | Delete one snapshot without modifying the source file |
+| `cp [-r] <src> <dst>`        | Copy a file or directory recursively; refuses existing destinations; `ram:NAME` for RAM |
 | `mv <src> <dst>`             | Move a file; works across SD and `ram:NAME` disks     |
 | `rename <old> <new>`         | Rename within the same directory                     |
 | `cat <file>`                 | Display file contents                                |
 | `sdinfo`                     | Show SD-card status and geometry                     |
 | `sdread LBA`                 | Read and inspect a raw SD block                      |
-| `sdcheck`                    | Read-only check of SD initialization and sector 0    |
+| `sdcheck`                    | Check card and FAT geometry. Use `sdcheck full` for file reads |
 | `backup create [DIR]`        | Copy known shell and app data into a versioned directory |
 | `backup list [DIR]`          | List a backup directory                              |
 | `backup restore [DIR]`       | Restore only missing files; existing files are skipped |
@@ -153,6 +170,7 @@ For the user-friendly tour, see [USER_GUIDE.md](USER_GUIDE.md).
 |----------------------------------|----------------------------------------------|
 | `wifi scan` / `wifi connect` | Manage WiFi                            |
 | `wifi status` / `wifi forget`    | Connection state / saved-network management  |
+| `wifi diag [on\|off]`            | Verbose connection trace (off by default)    |
 | `ifconfig`                       | Show IP / netmask / gateway / DNS            |
 | `ping HOST`                      | ICMP ping                                    |
 | `dns HOST`                       | Resolve hostname                             |

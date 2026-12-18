@@ -5,6 +5,9 @@
 
 #include <stddef.h>
 
+/* NULL by default. Called only at editor input safe points. */
+extern void (*console_editor_idle)(void);
+
 /*
  * Prompt and read one line, echoing printable characters and handling
  * backspace. Returns the number of characters read, or -1 on Ctrl-C.

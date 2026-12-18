@@ -147,9 +147,9 @@ mandatory before closing it.
 | BASIC / Tiny C / Forth / PILOT | A | PASS | inherited host suites |
 | Program editing and save | A/P | PARTIAL | host tests; physical editor smoke only |
 | FAT16 / LFN / in-memory card | A | PASS | host suites |
-| SD removal, full card, power-loss recovery | A/P | PARTIAL | failure injection only; no power-cut fixture run |
+| SD removal, full card, power-loss recovery | A/P | PARTIAL | Host: FAT16/FAT32 cut fixtures at every write boundary, allocation integrity, full-card refusal, malformed/stale log cases and isolated before-image log recovery; no physical power-cut run |
 | SD/RAM volume query and copy | A | PASS | `test_volume.c` |
-| File associations, trash, snapshots, recovery log | A/P | N | not implemented |
+| File associations, trash, snapshots, recovery log | A/P | PARTIAL | Associations, verified trash/restore, and verified per-document snapshots in `test_volume.c`; host-only bounded recovery-log prototype tested in `test_fat_recovery.c`; firmware recovery integration open |
 | Wi-Fi association / DHCP | P | PASS | lazy connect on first link command, link up +11.3 s |
 | Network reconnection and loss recovery | P | N | not qualified in 4.0 |
 | HB Link interoperability | A/P | N | inherited code only; no 4.0 peer run |
@@ -168,7 +168,8 @@ mandatory before closing it.
    runs. Reconcile or enable with evidence.
 4. `i2cdetect --bus 1` reaches the free GP2/GP3 mapping, not the keyboard GP6/GP7. `kbdtest` provides a safe keyboard-bus read and has been verified on hardware.
 5. NETDIAG/DHCP trace output is release-noisy.
-6. Storage recovery, trash/snapshots and metadata recovery are incomplete.
+6. Recovery-log prototype is not integrated into firmware mount/write paths;
+   physical power-cut behavior remains unqualified.
 7. No full physical application launch/exit matrix, stack high-water or heap-fragmentation
    evidence for 4.0.
 8. Pico and Pico 2 physical qualification is absent.

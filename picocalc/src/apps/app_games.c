@@ -319,7 +319,7 @@ static void sprite_render(const sprite_t *s, int cx, int cy, int ink, const char
     lcd_draw_str(0, 254, "ARROWS/WASD move   SPACE paint", LCD_WHITE, LCD_BLACK);
     lcd_draw_str(0, 270, "X erase  0-9 color  [ ] cycle", LCD_WHITE, LCD_BLACK);
     lcd_draw_str(0, 286, "U undo  Y redo  C clear", LCD_WHITE, LCD_BLACK);
-    lcd_draw_str(0, 302, "P save  L load  E export  Q quit", LCD_WHITE, LCD_BLACK);
+    lcd_draw_str(0, 302, "P save  L load  E export  Q/Esc quit", LCD_WHITE, LCD_BLACK);
 }
 
 static int sprite_ask(const char *prompt, char *buf, size_t cap) {
@@ -422,14 +422,9 @@ void app_sprite(const char *arg) {
         int ch = sys_getchar();
         if (ch == 'q' || ch == 'Q' || ch == 0x03) break;
         if (ch == 27) {
-            int seq = sys_getchar();
-            if (seq == '[') {
-                int dir = sys_getchar();
-                ch = dir == 'A' ? 0xB5 : dir == 'B' ? 0xB4 : dir == 'D' ? 0xB6
-                     : dir == 'C' ? 0xB7 : 0;
-            } else {
-                ch = 0;
-            }
+            int arrow = sys_escape_key();
+            if (arrow < 0) break;
+            ch = arrow;
         }
 
         if ((ch == 'w' || ch == 'W' || ch == 0xB5) && cur_y > 0) cur_y--;

@@ -21,6 +21,11 @@ bool net_is_connected(void);
 int  net_wifi_connect(const char *ssid, const char *password, int timeout_ms);
 void net_wifi_disconnect(void);
 
+/* Opt-in connection trace on the UART console. Off by default; enable with
+   `wifi diag on`. Credentials and SSID are never printed. */
+void net_set_diag(bool enabled);
+bool net_diag_enabled(void);
+
 /* Scan callback: called once per AP found */
 typedef void (*net_scan_cb_t)(const char *ssid, int rssi, int auth, void *ctx);
 int  net_wifi_scan(net_scan_cb_t cb, void *ctx);
@@ -43,6 +48,10 @@ int  net_dns_resolve(const char *hostname, uint32_t *ip_out, int timeout_ms);
 int  net_ping(uint32_t ip, int count, int timeout_ms);
 
 /* ---- NTP time sync ---- */
+bool net_time_busy(void);
+bool net_time_begin(const char *ip);
+void net_time_cancel(void);
+int net_time_poll(bool apply);
 int  net_ntp_sync(const char *server, int timeout_ms);
 bool net_ntp_valid(void);
 void net_ntp_time(int *hour, int *min, int *sec);

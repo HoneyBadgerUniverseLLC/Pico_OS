@@ -47,6 +47,7 @@ Advanced shell features:
 | `unalias` | Remove a saved alias |
 | `uname` | Show platform details |
 | `uptime` | Show time since boot |
+| `sysinfo` | Show heap, stack high-water, open-handle, SD and battery diagnostics |
 | `battery` | Report battery state when available |
 | `backlight N` | Set keyboard backlight from 0 to 255 |
 | `clear` | Clear the display and console |
@@ -64,9 +65,12 @@ inserted after startup or the automatic mount failed, run:
 mount
 ```
 
-`sdcheck` performs a read-only card initialization and sector-0 check.
-`sdinfo` shows mounted filesystem geometry and capacity. Neither command
-repairs or writes to the card.
+`sdcheck` checks card initialization, sector 0 and mounted FAT geometry.
+Use `sdcheck full` to read every file to its recorded size. A dot marks
+progress every five seconds. Esc or Ctrl-C cancels the scan. Directories
+deeper than 16 levels stop the scan with an error. `sdinfo`
+shows mounted filesystem geometry and capacity. Neither command repairs or
+writes to the card.
 
 ### Back up and restore user data
 
@@ -82,6 +86,22 @@ the backup version. Restore adds only files missing from the root and never
 replaces existing files. Copy the backup directory to another device for
 protection against SD-card failure. Any legacy `/WIFI.CFG` is included and may contain readable credentials. The onboard vault is not included.
 
+### Keep document snapshots
+
+```text
+snapshot save NOTES.TXT
+snapshot list NOTES.TXT
+snapshot restore NOTES.TXT 1 /NOTES-COPY.TXT
+snapshot delete NOTES.TXT 1
+```
+
+Snapshots are kept under `/SNAPSHOTS` using the document path, for example
+`/NOTES.TXT` versions live in `/SNAPSHOTS/NOTES.TXT/0001.SNP`. Each save is
+compared byte-for-byte before it is kept. Restore copies a snapshot to a new
+destination and refuses an existing destination; the snapshot itself stays
+available. Up to 32 snapshots are kept per file. Directories, RAM files and
+paths too long for the snapshot directory are refused.
+
 Common file commands:
 
 - `ls` or `dir` to list files
@@ -92,7 +112,18 @@ Common file commands:
 - `write FILE TEXT` to replace a file with text
 - `mkdir DIR` to create a directory
 - `rm PATH` to remove a file or empty directory
-- `cp SRC DST` to copy files (also copies directories one level deep)
+- `cp [-r] SRC DST` to copy files or recursively copy directories. Long names
+  are preserved, existing destinations are refused, and cancelling or failing
+  a copy removes the partial destination.
+- `trash FILE` moves one SD file into `/TRASH` with a free name (adding `~N`
+  when needed), verifies the copy byte-for-byte, and only then removes the
+  source. `restore NAME DEST` copies the trash entry to a new destination and
+  removes the trash entry only after verification. Directories and the RAM
+  volume are not supported; `ls /TRASH` shows stored entries.
+- `snapshot save FILE`, `snapshot list FILE`, `snapshot restore FILE ID DEST`
+  and `snapshot delete FILE ID` keep verified per-file copies under
+  `/SNAPSHOTS`. Restore never overwrites an existing destination and the
+  snapshot remains available; up to 32 snapshots are kept per file.
 - `mv SRC DST` to move or rename files
 - Add a `ram:` prefix to either side to use the in-memory disk: `cp /NOTES.TXT ram:NOTES.TXT`
   and `cp ram:NOTES.TXT /NOTES2.TXT` work in both directions. Existing destinations are
@@ -183,13 +214,16 @@ while unplugged. The idle timers apply at the shell prompt.
 ### Opening documents
 
 Use `open /NOTES.TXT` or select a file in the browser and press Enter.
-These actions never run programs. Press V in the browser for read-only
+File bookmarks such as `bookmarks add notes /NOTES.TXT` use the same rules.
+Use an absolute path to distinguish a file from an app command.
+Opening a file never runs its contents. Press V in the browser for read-only
 access regardless of the editor preference.
 
 | Extensions | Default action |
 | --- | --- |
-| TXT, BAS, C, H, MD, CFG, INI, FTH, PIL, CSV | Text reader. Use `settings set text edit` for the full-screen editor |
-| BIN, MAPP, BITE, UF2, ELF, BMP, PNG, WAV, ZIP | Read-only hex viewer |
+| TXT, BAS, C, H, MD, CFG, INI, FTH, PIL, CSV, SH, LOG, JSON, ASM | Text reader. Use `settings set text edit` for the full-screen editor |
+| BIN, MAPP, BITE, UF2, ELF, BMP, PNG, WAV, ZIP, JPG, JPEG, GIF, PDF, GZ | Read-only hex viewer |
+| MP3, SMJ | Audio or silent MJPEG on Pico 2 and Pico 2 W. Use trusted files only. |
 | Other names, including files without an extension | Text reader |
 
 Use `settings set text read` to restore the reader. Files larger than the
@@ -260,7 +294,7 @@ for the original line editor over serial or on the handheld.
 | --- | --- |
 | Arrows, Ctrl+A, Ctrl+E | Move, start of line, end of line |
 | Ctrl+S | Save to the current path |
-| Ctrl+R | Run the buffer as Tiny C, then return to editing |
+| Ctrl+R | Run by file extension, then return to editing |
 | Ctrl+X, Esc | Exit. Press Y to discard unsaved edits or N to return |
 | Ctrl+W, Enter | Find text, wrapping at the end |
 | Ctrl+G | Find next |
@@ -273,11 +307,23 @@ for the original line editor over serial or on the handheld.
 Use `settings set numbers off` or `settings set numbers on` to save the
 line-number default. A star in the title marks unsaved changes. The cursor
 position is shown as line and column. Long lines scroll horizontally.
-Ctrl+R runs the current buffer as Tiny C and returns to the editor; the
-file on the card is only changed when you save. Ctrl-C stops a long Tiny C
-loop. The line editor accepts `run` (or `tcc`) for the same purpose. A
-dirty `quit` there offers S save, D discard or C cancel; `quit!` discards
-immediately.
+Ctrl+R runs a copy of the buffer. Use `.bas` for BASIC, `.fth` or
+`.forth` for Forth, `.pil` or `.pilot` for HB PILOT and `.tc` for Tiny C.
+Other suffixes default to Tiny C. The editor writes the file only on save.
+
+In the line editor, `list` colors numbers, quoted strings, common keywords,
+PILOT command prefixes and comments. Run the buffer with `run basic`,
+`run forth`, `run pilot` or `run tcc`. Plain `run` retains Tiny C.
+Use `step` with the same language choices. At each pause press Enter to
+advance, C then Enter to continue or Q then Enter to stop. BASIC stops at
+program lines, PILOT at instructions, Forth at top-level words and Tiny C
+at complete top-level statements or blocks. A dirty `quit` offers save,
+discard or cancel. `quit!` discards edits immediately.
+
+From RASH use `services on` to allow scheduled reminders, pending clock
+synchronization and cooperative copies to advance while the editor waits
+for input. This setting is off at boot. `services off` restores shell-only
+polling. A save or automatic draft write can invalidate a pending copy.
 
 The screen editor accepts ASCII text with tabs and consistent LF or CRLF
 endings. Tabs occupy one cell. The saved file including line endings must
@@ -709,6 +755,8 @@ wifi connect
 
 You will be prompted for the SSID and password. Use `wifi once` for an unsaved connection, `wifi saved` to list remembered networks, and `wifi vault-reset` to erase the vault after confirmation. Once connected, the device has a full TCP/IP stack.
 
+`wifi diag on` enables a verbose connection trace on the serial console for troubleshooting. It is off by default and never prints the SSID, password, or saved credentials; use `wifi diag off` to quiet it again.
+
 ### Check connection status
 
 ```text
@@ -876,7 +924,7 @@ These smaller built-in commands are useful in scripts and day-to-day work:
 | `dirname PATH` | Print the directory part of a path |
 | `sdinfo` | Show SD card hardware status |
 | `sdread LBA` | Read a raw SD block (debugging) |
-| `sdcheck` | Read-only SD initialization and sector-0 check |
+| `sdcheck` | Check card and FAT geometry. Add `full` to read every file |
 | `true` / `false` | Return success or failure (for scripts) |
 | `read NAME` | Read a line into a shell variable |
 | `which CMD` | Locate a command, alias, or file |
@@ -920,3 +968,26 @@ A practical device-first session often looks like this:
 - Script lines are limited to 255 characters; longer lines are truncated
   with a warning
 - Maximum file size for in-memory operations is limited by available RAM
+- Interrupted SD writes can still leave unreferenced clusters or mismatched
+  FAT copies in this firmware. A bounded before-image recovery-log prototype
+  exists only in host tests and is not integrated into mount or file writes.
+  Remove a card only when no write is in progress, and keep a second copy of
+  important files.
+- Document snapshots keep up to 32 copies per SD file under `/SNAPSHOTS`
+  mirroring the source path. Directories, RAM files, paths too long for the
+  snapshot store and restoring onto an existing destination are refused.
+
+### Shell reminders in 4.0 Alpha development builds
+
+Enter `remind 300 Check the oven` for a reminder in five minutes.
+Use `jobs` or `ps` to see the remaining time and job number. To cancel
+job 2, enter `kill 2`. The shell accepts eight pending reminders, each
+with 1 to 86,400 seconds and up to 47 bytes of text.
+
+Reminders appear on the display and serial console. Delivery waits until
+the shell is polling and the previous notice has cleared. A running app
+can delay a reminder. A reboot clears the queue.
+
+## Testing 4.0
+
+At the RASH prompt type `startx`. Use B to browse files, H for the launcher, Tab for recent apps and Esc to return. The [4.0 test notes](release-4.0/RELEASE-NOTES.md) cover cooperative jobs, running editor buffers, media conversion, board compatibility, installation and rollback.

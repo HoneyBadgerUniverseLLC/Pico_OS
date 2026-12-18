@@ -100,8 +100,11 @@ set(PICOOS_SOURCES
     src/core/xmodem.c
     src/core/i2cdetect.c
     src/core/kbd_core.c
+    src/core/sd_core.c
     src/core/volume.c
     src/core/workbench.c
+    src/core/runstats.c
+    src/core/jobs.c
     src/net.c
     src/netapps.c
     src/credential_vault.c
@@ -110,6 +113,11 @@ set(PICOOS_SOURCES
 )
 
 add_executable(PicoOS ${PICOOS_SOURCES})
+if (NOT PICO_PLATFORM STREQUAL "rp2040")
+    target_sources(PicoOS PRIVATE src/media/player.c src/media/tjpgd.c)
+    target_compile_definitions(PicoOS PRIVATE SATCHEL_MEDIA=1)
+    set_property(SOURCE src/media/player.c src/media/tjpgd.c APPEND PROPERTY COMPILE_OPTIONS -Os -fstack-usage)
+endif()
 
 target_include_directories(PicoOS PRIVATE src)
 
@@ -124,9 +132,13 @@ if (CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         PROPERTIES COMPILE_OPTIONS "${PICOOS_WARNINGS}")
     # File browser and storage commands favor size on all boards.
     set_property(SOURCE src/apps/fs.c APPEND PROPERTY COMPILE_OPTIONS "$<$<CONFIG:Release>:-Os>")
-    # The original RP2040 has the tightest firmware growth budget.
+    if (NOT PICO_CYW43_SUPPORTED)
+        set_property(SOURCE src/core/volume.c src/main.c
+            APPEND PROPERTY COMPILE_OPTIONS "$<$<CONFIG:Release>:-Os>")
+    endif()
+    # Leave room for the RP2350 media decoders as well.
     # Optimize cold shell tools for size, without changing the SDK or hot paths.
-    if (PICO_PLATFORM STREQUAL "rp2040")
+    if (CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         set_property(SOURCE
             src/apps/app_tools.c src/apps/app_mpkg.c src/apps/app_setup.c
             src/apps/app_util.c src/apps/app_documents.c src/apps/app_settings.c src/apps/app_editor.c
@@ -136,13 +148,17 @@ if (CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     endif()
 endif()
 
+pico_add_linker_script_override_path(PicoOS ${CMAKE_CURRENT_LIST_DIR}/linker-stack
+    FILES memory_ram.incl memory_scratch.incl)
+
 option(PICOOS_SD_READ_ONLY "Disable SD writes for recovery builds" OFF)
 if (PICOOS_SD_READ_ONLY)
     target_compile_definitions(PicoOS PRIVATE PICOOS_SD_READ_ONLY=1)
 endif()
 
 target_compile_definitions(PicoOS PRIVATE
-    PICO_STACK_SIZE=0x1000
+    PICO_STACK_SIZE=0x4000
+    PICO_CORE1_STACK_SIZE=0x1000
     PICO_MALLOC_PANIC=0
     PICO_DEFAULT_UART_BAUD_RATE=115200
     PICOOS_VERSION="${PICOOS_VERSION}"

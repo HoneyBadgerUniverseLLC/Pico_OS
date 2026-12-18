@@ -330,6 +330,7 @@ void mapp_launch(const mapp_app_t *app);
 /* Resolve a shell command line to an app in /apps: matches the filename or
    its stem (with or without the extension). Returns true when launched. */
 bool mapp_run(const char *name);
+uint32_t mapp_open_file_count(void);
 
 #ifdef __cplusplus
 }

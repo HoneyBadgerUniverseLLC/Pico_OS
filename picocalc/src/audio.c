@@ -103,10 +103,58 @@ static void _drain_requests(void) {
     }
 }
 
+#ifdef SATCHEL_MEDIA
+#include "hardware/sync.h"
+// Core 0 produces samples. Its timer IRQ consumes them. Detach under IRQ mask.
+static uint8_t *volatile stream;
+// Count empty ticks only between real samples, excluding silence after EOF.
+static volatile uint32_t producer, consumer, starved, gap;
+static volatile bool paused;
+bool audio_stream_start(uint8_t *buffer) {
+    if (!_mixer_running) audio_init();
+    if (!_mixer_running || stream || !buffer) return false;
+    producer = consumer = starved = gap = 0;
+    paused = false;
+    stream = buffer;
+    return true;
+}
+bool audio_stream_push(uint8_t sample) {
+    if (producer - consumer >= STREAM_CAPACITY) return false;
+    stream[producer % STREAM_CAPACITY] = sample;
+    __compiler_memory_barrier();
+    ++producer;
+    return true;
+}
+bool audio_stream_empty(void) {
+    return producer == consumer;
+}
+void audio_stream_pause(bool value) {
+    paused = value;
+}
+uint32_t audio_stream_stop(void) {
+    uint32_t irq = save_and_disable_interrupts();
+    stream = NULL;
+    restore_interrupts(irq);
+    return starved;
+}
+#endif
+
 static bool _timer_tick(struct repeating_timer *timer) {
     (void)timer;
     _drain_requests();
     uint8_t level = mixer_sample(&_mixer);
+#ifdef SATCHEL_MEDIA
+    if (stream && !paused) {
+        if (consumer != producer) {
+            starved += gap;
+            gap = 0;
+            int sum = (int)level + stream[consumer % STREAM_CAPACITY] - 128;
+            level = (uint8_t)(sum < 0 ? 0 : sum > 255 ? 255 : sum);
+            ++consumer;
+        } else if (producer)
+            ++gap;
+    }
+#endif
     pwm_set_chan_level(_slice_l, _chan_l, level);
     pwm_set_chan_level(_slice_r, _chan_r, level);
     return true;

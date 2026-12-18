@@ -4,6 +4,21 @@ All notable changes to **Satchel/OS** are documented here.
 
 The format follows Keep a Changelog and Semantic Versioning.
 
+## [4.0.0]
+
+- Bound SD initialization recovery and keyboard, battery and backlight retries.
+- Add cancellable directory copies, read-only integrity scans, verified file trash/restore and document snapshots.
+- Add cooperative jobs, reminders, runtime diagnostics and bounded background copies.
+- Add the Burrows Micro keyboard desktop and recent-app launcher.
+- Run and step unsaved BASIC, Tiny C, Forth and HB PILOT buffers; add listing highlighting and editor service polling.
+- Add MP3 and silent SMJ video playback on RP2350 boards.
+- Validate NTP replies, support explicit time-sync jobs and add HB Link offer browsing and verified transfers.
+- Preserve older configuration handling and retain the RASH shell as the default.
+
+See [4.0.0 release notes](release-4.0/RELEASE-NOTES.md) for board evidence,
+installation, rollback and known limits. The FAT recovery-log prototype is
+host-only, not a firmware journal. Version 4.0 is the final feature release.
+
 ## [3.2.1]
 
 - Restore strict C11 host builds and simplify Base64 and Tiny C string handling.

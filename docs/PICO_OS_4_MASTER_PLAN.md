@@ -1,4 +1,4 @@
-# Satchel/OS 4.0 master plan
+# Satchel/OS 4.0 Ultimate — master plan
 
 This plan follows the definitive 4.0 directive. It supersedes the earlier
 internal milestone labels; the running evidence log remains
@@ -11,7 +11,7 @@ internal milestone labels; the running evidence log remains
 - Branch: `development/pico-4.0.0`
 - Target: 4.0.0, the final major feature release
 - License: GPL-3.0-only with the existing historical grants preserved
-- Version file: stays at `3.2.0` until candidate qualification
+- Version file: stays at `3.2.1` until candidate qualification
 
 4.0 is complete only when the acceptance criteria in section 20 of the
 directive are satisfied with evidence. Feature count, version labels and
@@ -32,23 +32,38 @@ Governing principles, in priority order:
 5. Preserve everything that already works.
 6. No unfinished or decorative functionality presented as complete.
 
-## Current baseline
+## The trip away from the desk
 
-Baseline `20feae1`; current work is on `development/pico-4.0.0`. The measured build in the qualification record includes the boot and `kbdtest` increments.
+Start offline at RASH. Open a note from Burrows Micro, edit a PILOT lesson,
+run it, fix a highlighted error and return to the same editor position.
+Copy the lesson to microSD while a reminder runs. Disconnect the network
+mid-transfer, keep working, then send a verified copy to the Mac with HB Link.
+Return to RASH without losing the open document. This is the end-to-end
+acceptance exercise for Pico 2 W. Use local export on non-wireless boards.
 
-- Host tests: 4200 checks, 0 failures under ASan/UBSan.
-- Warm boot: 3.87–4.40 s to the shell banner with no Wi-Fi connection.
-- All three firmware targets build with Arm GNU 14.3.Rel1 and patched Pico
-  SDK 2.3.1.
-- Keyboard state machine is host-tested and was flashed to the Pico 2 W;
-  the repaired image reports `Keyboard: OK, 0 failed polls` and 100% battery.
-- SD/RAM volume view and cross-volume copy are host-tested and exposed through
-  `df`, `cp` and `mv`.
-- The inherited 3.2 history is an ancestor; no post-`f158365` 3.2 fix is
-  outstanding.
+## Release baseline
 
-Exact sizes, startup timings and the physical evidence are in the
-qualification record.
+Start from v3.2.1 (affcafa). At planning time the remote development branch
+was eleven commits behind with no unique commits. Recheck ancestry and local
+work before integration. Preserve uncommitted work and use a fast-forward
+only if the branch still permits it. Keep the development version at 3.2.1
+until candidate qualification. Earlier measurements remain historical.
+
+The release passed 4,245 sanitized host checks and five PR checks.
+The local size gate reported these byte counts. Heap figures are build
+estimates, not runtime allocations available to a decoder.
+
+| Board | Flash | Static RAM | Heap estimate | Physical evidence |
+| --- | ---: | ---: | ---: | --- |
+| Pico | 438,212 | 183,348 | 74,356 | Build only |
+| Pico 2 | 444,476 | 246,976 | 272,280 | Build only |
+| Pico 2 W | 1,076,028 | 334,712 | 183,376 | Flash verified, serial checks |
+
+The [3.2.1 release](https://github.com/HoneyBadgerUniverseLLC/Satchel_OS/releases/tag/v3.2.1)
+records the exact tested image. After flashing, three CMD55 timeouts left
+the card unmounted. Manual mount and a small RAM–SD–RAM text copy passed.
+One warm reboot mounted on the first attempt. Repeated keyboard diagnostics
+reported zero failed polls or recoveries. Neither intermittent issue is closed.
 
 ## Assessment summary
 
@@ -59,7 +74,7 @@ Strengths to preserve:
 - Existing size budgets, stack reserve and Pico 2 W credential protection.
 - Reproducible build path with a pinned, patched SDK.
 
-Defects and gaps found in the initial review:
+Defects and gaps found in the initial review, updated for 3.2.1:
 
 - **Boot was blocked by Wi-Fi.** Warm reboot reached the shell banner only
   after 16–23 s because saved-network association and DHCP ran before the
@@ -75,7 +90,7 @@ Defects and gaps found in the initial review:
 - `i2cdetect --bus 1` uses the free GP2/GP3 mapping rather than the keyboard
   GP6/GP7, which limited the independent lockup diagnosis. A bounded
   `kbdtest` now reads the keyboard and battery registers under the driver
-  mutex; physical validation is pending.
+  mutex. Physical smoke checks passed, endurance remains open.
 - NETDIAG/DHCP trace output is verbose on the first lazy connection. It is
   useful during bring-up but is not release-quality console output.
 - Storage copy refuses existing destinations and has no file associations,
@@ -91,7 +106,7 @@ Work is ordered so defects are resolved before optional features.
 
 ### A. Boot and responsiveness (first)
 
-- Remove the boot-time dependency on Wi-Fi. (Verified: 3.87–4.40 s banner.)
+- Remove the boot-time dependency on Wi-Fi. (Earlier build measured a 3.87–4.40 s banner.)
 - Keep the shell usable while the radio is down. (Verified offline.)
 - Measure warm and cold startup separately.
 - Bound every network operation that can block the input loop.
@@ -149,37 +164,76 @@ Exit criteria: byte-verified recovery, documented limits, no silent data loss.
   `make flasher-check` honest.
 - Do not refresh committed size baselines without owner approval.
 
-## Milestones
+## Internal milestones
 
-These are checkpoints, not publication requirements.
+Follow the [implementation brief](../.github/prompts/pico-4-master.prompt.md).
+These checkpoints do not require public releases. Targets below are proposed
+acceptance tests. Record actual outcomes separately.
 
-| Milestone | Scope | Exit criteria |
+| Stage | Deliverable | Demonstration required to advance |
 | --- | --- | --- |
-| 3.2 Foundation | Inherited 3.2 work, application regressions, keyboard/display/storage stability, resource baselines | Baseline evidence recorded; no known trap in the tested scope |
-| 3.3 Programming | BASIC, Tiny C, Forth, HB PILOT, SDK and ABI documentation | All bundled programs run; diagnostics and cancellation covered |
-| 3.4 Personal computing | Dashboard/Burrows, productivity apps, keyboard conventions | All included apps launch, exit and release resources |
-| 3.5 System integration | Networking, HB Link, preferences, hardware abstraction and diagnostics | Offline and connected operation qualified on supported boards |
-| 3.6 Reliability | Extended storage, failure recovery, memory and resource defects | Endurance and failure-injection evidence recorded |
-| 4.0 Alpha | Feature-complete candidate | Scope freeze; no known critical defect |
-| 4.0 Beta | Defect, performance and usability fixes; emulator and hardware qualification | Reproducible candidate images and per-board results |
-| 4.0 RC | Interface, documentation and configuration freeze | Full release qualification, checksums, rollback |
-| 4.0 Final | Owner-approved release | All mandatory criteria satisfied |
+| 3.3 Reliability | Dependable boot, input and exits | Pass the startup and controller matrix below. Every app returns input and display ownership. |
+| 3.4 Storage | Unified file manager, associations, cancellable folder copy, trash, snapshots and integrity checks | On disposable FAT16/32 images interrupt every metadata transition. Compare bytes after remount. Preserve originals on failed moves and destination conflicts. |
+| 3.5 Jobs | Cooperative services, reminders and background copies with `ps`, `jobs`, `fg`, `bg`, `kill` | Cancel a copy, deliver a reminder and resume editing. No orphaned handles, stuck keys or duplicate foreground owners. |
+| 3.6 Connectivity | HB Link browsing, verified transfer, reconnect and optional print queue | Drop the connection mid-file. Preserve the prior file and local shell, retry and compare hashes. Keep remote access opt-in. |
+| 3.7 Development | Edit, run, stop and diagnose BASIC, Tiny C, Forth and HB PILOT. Support stepping where feasible. | Run bundled examples and existing BITE/MAPP fixtures. Verify error location, cancellation and preservation of unsaved edits. |
+| 3.8 Burrows Micro | Reversible `startx`, task switcher, readable light and dark themes, status indicators and shared file browser | Complete the trip above by keyboard alone. Restore cursor, scroll and focus. Exit to a working RASH prompt. |
+| 3.9 Stabilization | Freeze features, rehearse upgrades and rollback | Verify copied 3.1 and 3.2 profiles, low memory, corrupted settings, offline use, interrupted operations and overnight operation for each supported image. |
+| 4.0 Ultimate | Alpha scope freeze, beta hardware trials, RC artifact freeze and final approval | Repeat the full matrix on the exact candidate. Attach separate board results, hashes, recovery instructions and remaining limitations. |
 
-## Sequencing and blockers
+### First engineering cycle — 3.3
 
-1. Fix boot responsiveness; qualify it without Wi-Fi and with Wi-Fi.
-2. Close the keyboard lockup question with an endurance run.
-3. Reconcile core 1 and the NETDIAG output.
-4. Continue storage reliability and the application lifecycle matrix.
-5. Qualify networking and HB Link.
-6. Freeze scope and run the full acceptance matrix.
+1. Reproduce CMD55 loss using the actual SD driver with scripted transport
+   responses. Cover delayed readiness, no reply, removal and absent media.
+   Check that the shell remains usable, an absent card causes no writes,
+   and recovery never runs startup scripts twice. Capture timing and response
+   codes before changing retry policy.
+2. On Pico 2 W run ten cold starts, ten warm starts and a post-flash start.
+   Include offline, unavailable saved Wi-Fi and absent-card cases. Record
+   reset cause, time to usable prompt, mount attempts and result per run.
+   Proposed healthy-card target is five seconds to an interactive prompt.
+   Record degraded boot separately and require bounded fallback.
+3. Inject keyboard NACK, timeout, contention and lost release events. Then
+   exercise modifiers, held keys, battery polling, backlight, networking
+   and 50 sleep/wake cycles during an eight-hour hardware run. Capture
+   `kbdtest` counters and verify real keystrokes after wake.
+4. Run each app through 25 launch/exit cycles where automation permits.
+   Compare heap, stack high-water marks, open handles and input ownership
+   before and after. Include sprite controls on real hardware.
+5. Keep core 1 disabled until measured work justifies it. Correct stale
+   architecture claims, keep routine networking quiet and retain diagnostic
+   detail on demand. Do not change size limits to make a failing build pass.
 
-Decisions that need the owner or hardware:
+### Satchel Media — RP2350
 
-- Authorization for each physical flash or destructive media operation.
-- Whether core 1 should be enabled on Pico 2 W or the documentation corrected.
-- Whether committed size baselines should be refreshed at candidate time.
-- Any deferral of a directive requirement.
+Track [issue #11](https://github.com/HoneyBadgerUniverseLLC/Satchel_OS/issues/11).
+Prototype after 3.5 and integrate the same transport controls into RASH,
+the browser and Burrows Micro by 3.8. Keep the RP2040 build fully usable
+without the decoders.
+
+- Stream MP3 from SD into a bounded PCM ring and resample to the existing
+  16 kHz PWM path. Keep decoding and file reads outside interrupts.
+- Start video at 160×120 MJPEG, 10 fps, with tiled rendering and a host
+  conversion tool. Measure dropped frames, audio drift and input latency.
+  Try 320×240 or 15 fps only with measured headroom.
+- Run synthetic fixtures for 30 minutes on each RP2350 target. Record peak
+  memory, stack margin, underruns, pause, removal, malformed streams and
+  clean exit. Require no writes to media files and no regressions to input,
+  boot, Wi-Fi or system sounds. Review decoder licenses before inclusion.
+- Evaluate general MP4 support, retro CPU emulation, assembler tools, SSH,
+  FTP and text browsing separately. Document costs, compatibility and owner
+  decisions before expanding scope.
+
+### Candidate handoff
+
+Run the full build and quality commands in the implementation brief. Confirm
+static analysis actually ran. Check ELF and UF2 placement against the Pico
+2 W reserved flash range 0x3fd000–0x3fffff. Verify rollback on test media.
+Match the published UF2 hashes to the qualified images. Keep automated,
+simulated, physical and unavailable results separate. Block release on
+known data loss, input lockup or boot blockers. Record owner decisions on
+any proposed deferral. After 4.0, limit work to maintenance, compatibility,
+security and data integrity.
 
 ## Definition of done
 
