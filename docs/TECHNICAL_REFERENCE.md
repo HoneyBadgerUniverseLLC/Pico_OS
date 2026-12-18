@@ -1,6 +1,16 @@
-# Satchel/OS Technical Reference
+# Satchel/OS Technical Guide and Reference
 
-This document describes the firmware architecture, subsystem boundaries, runtime flow, persistence model, and current command surface for Satchel/OS.
+This is the technical companion to the [user guide](USER_GUIDE.md) for builders, firmware developers and people curious about the implementation. It describes the firmware architecture, subsystem boundaries, runtime flow, persistence model and current command surface.
+
+## Developer's reading map
+
+- [Architecture](ARCHITECTURE.md): boot, HAL and peripheral pipelines, persistence, app loading and watchdog.
+- [Hardware](HARDWARE.md): electrical interfaces, board differences and diagnostic procedures.
+- [Install/build](INSTALL.md) and [contributor workflow](CONTRIBUTING.md): SDK revision, toolchain, build targets and host checks.
+- [BITE ABI](ABI.md): native application header, relocation, imports, lifecycle and compatibility.
+- [Programming](PROGRAMMING_GUIDE.md): interpreter semantics and examples.
+- [Commands](COMMANDS.md), [user reference](USER_REFERENCE.md) and [HB Link app integration](HB-LINK-APPS.md): public interfaces.
+- [4.0 release evidence](release-4.0/GOLDEN-QUALIFICATION.md) and [limitations](release-4.0/RELEASE-NOTES.md): what was actually measured.
 
 ## 1. Hardware Target
 
@@ -246,7 +256,8 @@ Main limits:
 `app_tinyc_source()` executes a NUL-terminated buffer in place, so `tcc FILE`
 and the editors share one execution path. The line editor's `run` command
 and the full-screen editor's Ctrl+R execute the current buffer without
-writing it to the card.
+writing it to the card. In 4.0 the line editor also accepts run basic,
+run forth, run pilot and run tcc; the full-screen editor selects by suffix.
 
 ## 10. Network Layer (Pico 2W Only)
 
@@ -344,3 +355,76 @@ picocalc/build-pico2w/PicoOS_pico2w.uf2
 The maintained product is the PicoCalc firmware for RP2040 and RP2350
 boards. Host builds are used for tests of portable logic; hardware drivers
 and interactive display behavior still require on-device validation.
+
+## 15. 4.0 execution model and application boundaries
+
+RASH is the default entry point. Burrows Micro and the dashboard delegate
+screen ownership to one application at a time. Returning to the desktop
+or reopening a recent application invokes the application's entry point;
+it is not a suspended address space. Core 1 is disabled in the release.
+The scheduler is cooperative rather than a preemptive multitasking kernel.
+
+The bounded job structures live in `picocalc/src/core/jobs.c`. Reminders
+are wall-time requests that are delivered when the shell polls. One
+background SD copy can exist at a time, for a new destination up to 16 KiB.
+SD writes or remounts invalidate the pending copy; the final write is
+synchronous. Editor-input polling is opt-in with services on. Network
+clock jobs are conditional on the Pico 2 W build. These are individual
+services, not arbitrary child processes. Limit changes require tests of
+resource use, cancellation and failure paths.
+
+## 16. Document safety and recovery boundaries
+
+The FAT layer supports bounded, verified copy/rename operations, trash
+and snapshots. Snapshot restores refuse existing destinations; the trash
+copy must verify before deletion. The snapshot namespace mirrors document
+paths in /SNAPSHOTS and stores up to 32 versions. A backup is a directory
+snapshot, not a full physical disk image.
+
+Editor draft recovery persists one plaintext checkpoint in /HBEDIT.SES
+with path, cursor, line endings and a corruption-detection checksum. It
+does not authenticate a hostile card and does not replace an independent
+backup. Recovery can lag the last keystrokes. The on-card directory
+backup does not capture the onboard credential vault.
+
+The before-image FAT recovery log in core/recovery_log.c is a host-tested
+prototype; it is not connected to the released FAT write/mount path.
+An interrupted write may still leave inconsistent FAT copies or orphaned
+clusters. Use disposable images for fault experiments and retain an
+off-device backup. See the release qualification for the distinction
+between synthetic and physical power-loss evidence.
+
+## 17. Media and interpreter dispatch
+
+The document dispatcher selects a reader, editor, hex viewer, MP3 or
+SMJ player by file type; opening a document is not executable loading.
+RP2350 media support lives under picocalc/src/media and audio.c. SMJ is
+silent Motion JPEG at 160 x 120 and 10 frames per second. The converter
+at ../tools/media/convert.py creates that format rather than an MP4 player.
+Media is not present in the RP2040 build. Native BITE loading is a
+separate execution path; see the ABI for bounds, relocations and the
+lack of memory isolation. Only run trusted native code.
+
+## 18. Build, measurement and qualification
+
+Build from the root Makefile with make picocalc, make pico2, or make
+pico2w. Host tests are available through make test without the device
+SDK. See INSTALL.md for pinned prerequisites and output paths. The
+release distribution contains exact qualified images rather than a
+rebuild produced from the version tag. The published measurements are:
+
+| Board | Firmware text (bytes) | Static RAM (bytes) | Evidence |
+| --- | ---: | ---: | --- |
+| Pico | 444,676 | 185,832 | Build, size, UF2 checks |
+| Pico 2 | 451,084 | 248,956 | Build, size, UF2 checks |
+| Pico 2 W | 1,104,892 | 336,716 | Build, size, UF2, physical flash/rollback, eight-hour passive monitor |
+
+Use sysinfo for live heap/stack diagnostics, kbdtest for keyboard
+diagnostics, and sdcheck (read-only) for media and geometry. Keep a
+known-good matching UF2 and separate test card before experimenting.
+The root cause of the prior keyboard/battery issue is unresolved;
+absence of recurrence during passive monitoring does not qualify every
+physical key interaction. See the evidence and remaining gaps in the
+[4.0 release notes](release-4.0/RELEASE-NOTES.md). Version 4.0 is in
+maintenance mode; changes should address documented defects, not expand
+the feature scope.
