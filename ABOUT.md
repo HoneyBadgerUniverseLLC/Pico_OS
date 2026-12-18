@@ -4,7 +4,7 @@
 
 Satchel/OS is an independent, open-source handheld operating environment for Clockwork PicoCalc, designed for programming, personal organization, creative work and hardware experimentation.
 
-**Current release:** [Satchel/OS 4.0.0 Ultimate (Golden)](https://github.com/HoneyBadgerUniverseLLC/Satchel_OS/releases/tag/v4.0.0), published December 17, 2026. This is the final feature release; future updates are maintenance only.
+**Current release:** [Satchel/OS 4.0.0](https://github.com/HoneyBadgerUniverseLLC/Satchel_OS/releases/tag/v4.0.0), published December 17, 2026. This is the final feature release; future updates are maintenance only.
 
 ## Features
 
@@ -18,6 +18,6 @@ Satchel/OS is an independent, open-source handheld operating environment for Clo
 
 ## Hardware
 
-Version 4.0.0 supports Pico (RP2040), Pico 2 and Pico 2 W (RP2350). The exact Golden Pico 2 W firmware passed physical flash, rollback and eight-hour passive monitoring. Pico and Pico 2 passed build, size and UF2 checks only. See the release notes for hardware limitations.
+Version 4.0.0 supports Pico (RP2040), Pico 2 and Pico 2 W (RP2350). The released Pico 2 W firmware passed physical flash, rollback and eight-hour passive monitoring. Pico and Pico 2 passed build, size and UF2 checks only. See the release notes for hardware limitations.
 
-See [README](README.md), [user guide](docs/USER_GUIDE.md), [Golden qualification](docs/release-4.0/GOLDEN-QUALIFICATION.md), [release notes](docs/release-4.0/RELEASE-NOTES.md) and [security policy](SECURITY.md).
+See [README](README.md), [user guide](docs/USER_GUIDE.md), [Qualification results](docs/release-4.0/GOLDEN-QUALIFICATION.md), [release notes](docs/release-4.0/RELEASE-NOTES.md) and [security policy](SECURITY.md).

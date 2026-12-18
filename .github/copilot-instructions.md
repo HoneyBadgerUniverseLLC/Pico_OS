@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-# Satchel/OS 4.0 Ultimate
+# Satchel/OS 4.0
 
 Read AGENTS.md, HBSS.md, docs/PICO_OS_4_MASTER_PLAN.md, the latest
 docs/release-4.0/STATUS.md and .github/prompts/pico-4-master.prompt.md.

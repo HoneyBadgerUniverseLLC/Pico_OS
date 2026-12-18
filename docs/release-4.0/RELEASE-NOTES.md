@@ -1,12 +1,12 @@
-# Satchel/OS 4.0.0 Ultimate
+# Satchel/OS 4.0.0
 
 The final feature release of Satchel/OS. RASH remains the default shell.
 Future work is restricted to bug fixes and necessary reliability, security
 and compatibility corrections. This release is based on 7c64346 with
-the Golden version-label and packaging changes; the distributed UF2 files
-are the exact staged Golden images, not a tag-triggered rebuild.
+the release version-label and packaging changes; the distributed UF2 files
+are the exact tested release images, not a tag-triggered rebuild.
 
-See [Golden qualification](GOLDEN-QUALIFICATION.md) for evidence and limitations.
+See [Qualification results](GOLDEN-QUALIFICATION.md) for evidence and limitations.
 
 ## Getting started
 
@@ -40,7 +40,7 @@ On Pico 2 W, connect to Wi-Fi before `bg ntp IPv4`. Use `fg ntp` or `kill ntp`. 
 
 ## Known limitations
 
-- Pico 2 W ran the exact Golden image for an eight-hour read-only monitored
+- Pico 2 W ran the exact release image for an eight-hour read-only monitored
   session. The keyboard/battery issue did not recur in that session; its
   original cause is not established. Save regularly and use USB serial
   `kbdtest` if input stops.
@@ -52,8 +52,8 @@ On Pico 2 W, connect to Wi-Fi before `bg ntp IPv4`. Use `fg ntp` or `kill ntp`. 
   cards independently. Do not use irreplaceable data for fault tests.
 - Eight-hour monitoring was passive, not continuous physical typing or
   repeated real-key wake. Cold/warm boot matrices were owner-observed on
-  the Alpha; exact Golden boot, flash, rollback and endurance were checked,
-  but a full repeated Golden boot matrix was not instrumented.
+  the Alpha; release image boot, flash, rollback and endurance were checked,
+  but a full repeated release-image boot matrix was not instrumented.
 - Extended media playback, physical keypad wake, absent-card startup,
   wireless interruption and reconnect, and physical power-cut behavior
   were not exhaustively qualified. The short synthetic media tests apply
