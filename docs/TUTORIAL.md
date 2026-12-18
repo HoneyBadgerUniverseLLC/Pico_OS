@@ -1,5 +1,8 @@
 # Satchel/OS Tutorial
 
+New to the handheld or installing for the first time? Begin with the
+[User guide](USER_GUIDE.md); this tutorial supplies additional exercises.
+
 This tutorial walks through a realistic first session on Satchel/OS. By the end, you will have mounted storage, created files, used the built-in apps, and tried the programming tools.
 
 ## 1. Boot the Device

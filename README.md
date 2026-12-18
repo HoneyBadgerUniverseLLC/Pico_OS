@@ -6,7 +6,7 @@ Released December 17, 2026. Independent of ClockworkPi and Raspberry Pi.
 
 Satchel/OS turns the Clockwork PicoCalc into a small, self-contained computer. You can write a BASIC program, edit notes, manage files and play games directly on the handheld. It boots into RASH (Ratel Shell), with output on both the LCD and the USB serial console.
 
-[Download 4.0.0](https://github.com/HoneyBadgerUniverseLLC/Satchel_OS/releases/tag/v4.0.0) · [Installation](docs/INSTALL.md) · [User guide](docs/USER_GUIDE.md) · [Programming guide](docs/PROGRAMMING_GUIDE.md)
+[Download 4.0.0](https://github.com/HoneyBadgerUniverseLLC/Satchel_OS/releases/tag/v4.0.0) · [Start here: User guide](docs/USER_GUIDE.md) · [Installation and development](docs/INSTALL.md) · [Programming guide](docs/PROGRAMMING_GUIDE.md) · [Technical guide](docs/TECHNICAL_REFERENCE.md)
 
 [Release notes and known limitations](docs/release-4.0/RELEASE-NOTES.md) · [Qualification results](docs/release-4.0/GOLDEN-QUALIFICATION.md) · [Previous 3.2.1 release](https://github.com/HoneyBadgerUniverseLLC/Satchel_OS/releases/tag/v3.2.1)
 
@@ -23,6 +23,8 @@ Satchel/OS is now in maintenance mode. Future updates are limited to bug fixes a
 - **RP2350 media** — MP3 audio and silent SMJ video playback on Pico 2 and Pico 2 W.
 
 ## Getting started
+
+New to PicoCalc? The [user guide](docs/USER_GUIDE.md) walks through installing the firmware, writing and saving a note, using the organizer, managing files, programming in BASIC and protecting your work. The [user reference](docs/USER_REFERENCE.md) covers detailed commands, apps and limitations.
 
 Download the UF2 that matches the Raspberry Pi board inside your PicoCalc. Choose the file ending in `_pico.uf2`, `_pico2.uf2` or `_pico2w.uf2`. Hold **BOOTSEL** while connecting USB, then copy the UF2 to the drive that appears. The board reboots automatically.
 

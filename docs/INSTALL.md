@@ -1,7 +1,9 @@
 # Installation and Development Setup
 
 This guide covers building Satchel/OS, flashing a board, preparing
-storage, and diagnosing common setup problems.
+storage, and diagnosing common setup problems. If you only want to install
+and use the released firmware, start with the [user guide](USER_GUIDE.md).
+No build tools are needed for the published UF2 files.
 
 ## Supported hardware
 
